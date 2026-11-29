@@ -5,11 +5,17 @@ final class StatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private let captureCoordinator: CaptureCoordinator
     private let settingsWindowController: SettingsWindowController
+    private let openFolder: @MainActor (URL) -> Void
     private var menu: NSMenu?
 
-    init(captureCoordinator: CaptureCoordinator, settingsWindowController: SettingsWindowController) {
+    init(
+        captureCoordinator: CaptureCoordinator,
+        settingsWindowController: SettingsWindowController,
+        openFolder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+    ) {
         self.captureCoordinator = captureCoordinator
         self.settingsWindowController = settingsWindowController
+        self.openFolder = openFolder
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
@@ -81,6 +87,7 @@ final class StatusItemController: NSObject {
 
         menu.addItem(.separator())
 
+        menu.addItem(makeItem(String(localized: "Open Save Folder"), #selector(openSaveFolder)))
         let settingsItem = makeItem(String(localized: "Settings…"), #selector(showSettings))
         settingsItem.keyEquivalent = ","
         menu.addItem(settingsItem)
@@ -141,6 +148,12 @@ final class StatusItemController: NSObject {
 
     @objc private func stopRecording() {
         captureCoordinator.stopRecording()
+    }
+
+    /// The folder Settings shows under Save to, read on each click so that
+    /// it follows a change there.
+    @objc private func openSaveFolder() {
+        openFolder(Preferences.saveDirectory())
     }
 
     @objc private func showSettings() {

@@ -451,6 +451,16 @@
         }
       }
     },
+    "Open Save Folder" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存先フォルダを開く"
+          }
+        }
+      }
+    },
     "Open System Settings" : {
       "localizations" : {
         "ja" : {
