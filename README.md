@@ -37,7 +37,7 @@ A menu bar screenshot and screen recording app for macOS, written in Swift.
     circles, when drawing and when dragging an end or a corner
 - Saves PNG files at full Retina resolution, and MP4 files for recordings
   (up to 4,096 pixels on the longer side), to the Desktop or a folder of
-  your choice
+  your choice. Open Save Folder in the menu bar opens it in the Finder
 - Names files like `pashari-20260728-bnan.png` (or `.mp4`): the date, then
   the time of day as four letters, so sorting by name keeps them in the
   order taken
@@ -179,7 +179,8 @@ Pashari needs macOS 14 or later.
 Download `Pashari-<version>.dmg` from the
 [latest release](https://github.com/juninaba/pashari/releases/latest),
 open it, and drag Pashari to Applications. Or download the `.zip` there,
-unzip it, and move Pashari to Applications.
+unzip it, and move Pashari to Applications. Settings shows the version
+you have under its title.
 
 Releases are not signed with an Apple Developer ID or notarized by Apple,
 so macOS blocks each new version the first time you open it:
