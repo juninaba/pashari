@@ -1181,6 +1181,16 @@
         }
       }
     },
+    "Version %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン %@"
+          }
+        }
+      }
+    },
     "White" : {
       "localizations" : {
         "ja" : {

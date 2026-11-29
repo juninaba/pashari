@@ -12,8 +12,12 @@ struct SettingsView: View {
     /// For the folder's name: quieter than the labels, yet as readable on the
     /// paper (5.7:1) as on the old dark form. The system grey reaches 3.9:1.
     private static let quietText = Color.black.opacity(0.6)
+    /// Such as 0.5.0. Updates are installed by hand, so the header shows
+    /// which version is running.
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
 
     @Bindable var model: SettingsModel
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -33,8 +37,9 @@ struct SettingsView: View {
             .background(SettingsDesk())
     }
 
-    /// The app's icon and the window's title, on the colour of the editor's
-    /// toolbar. The title bar above shows the same colour.
+    /// The app's icon and the window's title, with the version under it, on
+    /// the colour of the editor's toolbar. The title bar above shows the
+    /// same colour.
     private var header: some View {
         HStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -42,8 +47,19 @@ struct SettingsView: View {
                 .interpolation(.high)
                 .frame(width: 36, height: 36)
                 .accessibilityHidden(true)
-            Text("Pashari Settings")
-                .font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Pashari Settings")
+                    .font(.system(size: 15, weight: .semibold))
+                if let version = Self.version {
+                    Text("Version \(version)")
+                        .font(.system(size: 11))
+                        // As quiet as the folder's name, and as readable on
+                        // the header, which is light (5.5:1) or dark (6.4:1)
+                        // as the app is. The system grey reaches 3.9:1 on
+                        // the light one.
+                        .foregroundStyle((colorScheme == .dark ? Color.white : .black).opacity(0.6))
+                }
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
