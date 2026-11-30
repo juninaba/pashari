@@ -451,6 +451,16 @@
         }
       }
     },
+    "Open Save Folder" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存先フォルダを開く"
+          }
+        }
+      }
+    },
     "Open System Settings" : {
       "localizations" : {
         "ja" : {
@@ -1177,6 +1187,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "サムネイル、ピン、エディタ、プレーヤーにある未保存の作業が失われます。"
+          }
+        }
+      }
+    },
+    "Version %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バージョン %@"
           }
         }
       }
