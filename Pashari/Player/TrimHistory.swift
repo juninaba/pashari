@@ -7,7 +7,6 @@ struct TrimHistory {
     private var ranges: [CMTimeRange]
     private var index = 0
 
-    /// `full` is the whole recording.
     init(full: CMTimeRange) {
         ranges = [full]
     }
@@ -17,7 +16,6 @@ struct TrimHistory {
     var canUndo: Bool { index > 0 }
     var canRedo: Bool { index < ranges.count - 1 }
 
-    /// Whether the current part leaves anything out, by more than a frame.
     var isTrimmed: Bool {
         Self.differ(current.start, full.start) || Self.differ(current.end, full.end)
     }

@@ -184,7 +184,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             } else {
                 _ = try await RecordingFiles.move(recording.url, into: saveDirectory())
             }
-            // Its working folder is not needed any more.
             try? FileManager.default.removeItem(at: folder)
         }
     }

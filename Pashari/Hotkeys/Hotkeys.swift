@@ -23,9 +23,7 @@ extension KeyboardShortcuts.Name {
     // No shortcuts until the user records them under Settings.
     static let captureScrollingArea = Self("captureScrollingArea")
     static let captureText = Self("captureText")
-    // None either. Pressed again, it starts the recording, and then stops it.
     static let recordArea = Self("recordArea")
-    // None either. Pressed again while recording, it stops it.
     static let recordWindow = Self("recordWindow")
     static let recordFullscreen = Self("recordFullscreen")
 }

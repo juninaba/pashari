@@ -100,7 +100,6 @@ struct SettingsView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .foregroundStyle(Self.quietText)
-                            // A form let the name be selected and copied.
                             .textSelection(.enabled)
                             .help(model.saveDirectory.path)
                         Button("Choose…") {
@@ -124,7 +123,6 @@ struct SettingsView: View {
                     .fixedSize()
                     .onChange(of: model.shutterSound) { _, newValue in
                         Preferences.setShutterSound(newValue)
-                        // So that the user hears what they picked.
                         newValue.play()
                     }
                 }
@@ -291,7 +289,6 @@ private struct SettingsRowStyle: LabeledContentStyle {
     }
 }
 
-/// A card of the prints' paper, with a soft shadow on the desk.
 private struct SettingsCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: ThumbnailStyle.cornerRadius, style: .continuous)
@@ -302,7 +299,6 @@ private struct SettingsCard: View {
     }
 }
 
-/// The editor's dotted desk.
 private struct SettingsDesk: NSViewRepresentable {
     func makeNSView(context: Context) -> EditorDeskView {
         EditorDeskView()

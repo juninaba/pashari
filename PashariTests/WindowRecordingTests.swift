@@ -98,7 +98,6 @@ struct WindowRecordingTests {
         try await Task.sleep(for: .milliseconds(350))
         let coveredTime = 0.25
 
-        // Move and resize the window, and change its colour underneath the cover.
         let moved = page.window.frame.offsetBy(dx: -40, dy: -20)
         page.window.setFrame(CGRect(origin: moved.origin, size: CGSize(width: 320, height: 140)), display: true)
         page.fill(.pageRed)

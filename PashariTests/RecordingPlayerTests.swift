@@ -306,7 +306,6 @@ struct RecordingPlayerTests {
         defer { sample.remove() }
         let folder = sample.root.appending(path: "saved")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // A file of the same name is already there.
         let existing = folder.appending(path: sample.recording.url.lastPathComponent)
         try Data("someone else's".utf8).write(to: existing)
 
@@ -491,7 +490,6 @@ struct RecordingPlayerTests {
     @Test func aFailedSaveOfATrimmedRecordingKeepsItAndItsTrims() async throws {
         let sample = try await SampleRecording()
         defer { sample.remove() }
-        // A file where the folder should be.
         let notAFolder = sample.root.appending(path: "not-a-folder")
         try Data().write(to: notAFolder)
         var errors = 0

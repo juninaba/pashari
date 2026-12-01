@@ -469,7 +469,6 @@ struct ThumbnailControllerTests {
         let newest = panel.convertToScreen(cards[0].frame)
         stack.pointerLocation = { CGPoint(x: newest.midX, y: newest.midY) }
         stack.setSpread(true)
-        // Settle at once.
         cards.forEach { $0.paper.removeAllAnimations() }
         CATransaction.flush()
         let middle = cards[1]

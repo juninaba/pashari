@@ -20,7 +20,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         case full
     }
 
-    /// Recordings stop at five minutes.
     static let maximumDuration = CMTime(value: 300, timescale: 1)
     static let audioSampleRate = AudioMixer.sampleRate
     static let audioChannelCount = AudioMixer.channelCount

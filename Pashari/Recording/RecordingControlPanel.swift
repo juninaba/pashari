@@ -11,7 +11,6 @@ final class RecordingControlPanel: NSPanel {
     enum Status: Equatable {
         /// The frame's size, in points.
         case adjusting(CGSize)
-        /// Recording has not begun yet.
         case preparing
         /// `bytes` is how much of the recording is on disk.
         case recording(elapsed: TimeInterval, bytes: Int)
@@ -31,7 +30,6 @@ final class RecordingControlPanel: NSPanel {
 
     private(set) var status: Status = .preparing
     private let dot = NSView()
-    /// The frame's size, while it is adjusted.
     private let sizeLabel = NSTextField(labelWithString: "")
     let systemAudioButton = AudioToggleButton(
         onSymbol: "speaker.wave.2.fill",
@@ -49,7 +47,6 @@ final class RecordingControlPanel: NSPanel {
         offToolTip: String(localized: "Microphone: Off"),
         identifier: "recording.microphone"
     )
-    /// "Getting ready…", then how long the recording is so far.
     private let timeLabel = NSTextField(labelWithString: "")
     private let bytesLabel = NSTextField(labelWithString: "")
     private let cancelButton = PanelButton(title: String(localized: "Cancel"))
@@ -111,7 +108,6 @@ final class RecordingControlPanel: NSPanel {
         setContentSize(contentView?.fittingSize ?? frame.size)
     }
 
-    /// Once the user has decided, the buttons have done their part.
     func disableButtons() {
         [systemAudioButton, microphoneButton, cancelButton, recordButton, stopButton].forEach { $0.isEnabled = false }
     }
@@ -140,7 +136,6 @@ final class RecordingControlPanel: NSPanel {
         }
     }
 
-    /// "0:12", "4:59".
     static func time(_ seconds: TimeInterval) -> String {
         let whole = max(0, Int(seconds.rounded(.down)))
         return String(format: "%d:%02d", whole / 60, whole % 60)

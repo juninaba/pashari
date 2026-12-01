@@ -1,6 +1,5 @@
 import AppKit
 
-/// What the user picked in area selection.
 struct AreaSelection {
     let frozen: FrozenScreen
     /// In points, with the origin at the top-left corner of the screen.
