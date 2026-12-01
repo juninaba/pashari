@@ -47,6 +47,8 @@ struct RecordingThumbnailTests {
         }
 
         #expect(!controller.hasPendingCaptures)
+        let feedback = try #require(card.subviews.compactMap { $0 as? NSVisualEffectView }.first)
+        #expect(feedback.subviews.compactMap { ($0 as? NSTextField)?.stringValue } == [String(localized: "Copied")])
         let copied = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL]
         #expect(copied == [sample.recording.url])
         #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
@@ -77,6 +79,8 @@ struct RecordingThumbnailTests {
         let saved = destination.appending(path: sample.recording.url.lastPathComponent)
         #expect(FileManager.default.fileExists(atPath: saved.path))
         #expect(!FileManager.default.fileExists(atPath: sample.recording.url.deletingLastPathComponent().path))
+        let feedback = try #require(card.subviews.compactMap { $0 as? NSVisualEffectView }.first)
+        #expect(feedback.subviews.compactMap { ($0 as? NSTextField)?.stringValue } == [String(localized: "Saved")])
     }
 
     @Test func playingARecordingHandsItsFileToThePlayer() async throws {

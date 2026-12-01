@@ -171,6 +171,16 @@
         }
       }
     },
+    "Copied" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コピーしました"
+          }
+        }
+      }
+    },
     "Copy" : {
       "localizations" : {
         "ja" : {
@@ -737,6 +747,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "スクリーンショットと録画の保存先"
+          }
+        }
+      }
+    },
+    "Saved" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存しました"
           }
         }
       }

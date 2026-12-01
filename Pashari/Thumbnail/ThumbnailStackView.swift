@@ -25,6 +25,7 @@ final class ThumbnailStackView: NSView {
     /// The display's visible frame, in screen coordinates.
     private var area = CGRect.zero
     private var leavingCount = 0
+    private var hasFeedback: Bool { cards.contains(where: \.showsFeedback) }
 
     private var hoverArea: NSTrackingArea?
     private var isPointerInside = false
@@ -80,7 +81,9 @@ final class ThumbnailStackView: NSView {
         cards = newCards
         self.pendingCount = pendingCount
         self.area = area
-        if cards.count < 2 {
+        if hasFeedback {
+            isSpread = true
+        } else if cards.count < 2 {
             isSpread = false
         }
         layoutCards(animated: isSameArea && window?.isVisible == true, arriving: arriving)
@@ -164,9 +167,9 @@ final class ThumbnailStackView: NSView {
             card.place(
                 at: placement.frame.offsetBy(dx: -origin.x, dy: -origin.y),
                 angle: placement.angle,
-                animated: animated && !isArriving
+                animated: animated && !isArriving && !card.showsFeedback
             )
-            if isArriving {
+            if isArriving, !card.showsFeedback {
                 if index == 0 { card.popIn() } else { card.fadeIn() }
             }
             let showsCount = index == 0 && !isSpread && pendingCount > 1
@@ -252,7 +255,7 @@ final class ThumbnailStackView: NSView {
     }
 
     func setSpread(_ spread: Bool) {
-        guard cards.count > 1, spread != isSpread else { return }
+        guard cards.count > 1, spread != isSpread, spread || !hasFeedback else { return }
         isSpread = spread
         layoutCards(animated: true)
     }

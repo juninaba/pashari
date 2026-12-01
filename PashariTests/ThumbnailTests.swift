@@ -226,6 +226,58 @@ struct ThumbnailControllerTests {
         let saved = destination.appending(path: ScreenshotWriter.fileName(capturedAt: screenshot.capturedAt))
         let expected = try await ScreenshotWriter.pngData(for: screenshot)
         #expect(try Data(contentsOf: saved) == expected)
+
+        let feedback = try #require(card.subviews.compactMap { $0 as? NSVisualEffectView }.first)
+        let label = try #require(feedback.subviews.compactMap { $0 as? NSTextField }.first)
+        #expect(label.stringValue == String(localized: "Saved"))
+        #expect(feedback.subviews.count == 1)
+        #expect(feedback.frame == card.bounds.insetBy(dx: 3, dy: 3))
+        #expect(abs(label.frame.midX - feedback.bounds.midX) < 1)
+        #expect(abs(label.frame.midY - feedback.bounds.midY) < 1)
+    }
+
+    @Test func completingACardFromThePileKeepsItsFeedbackWhenAnotherCaptureIsCopied() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let destination = root.appending(path: "saved")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        let controller = ThumbnailController(
+            storage: CaptureStorage(rootDirectory: root.appending(path: "working")),
+            saveDirectory: { destination },
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard
+        )
+        let screenshot = makeScreenshot()
+        controller.show(screenshot)
+        let saving = try #require(controller.cards.first)
+        controller.show(makeScreenshot())
+        let stack = try #require(saving.superview as? ThumbnailStackView)
+        stack.setSpread(true)
+        saving.onSave?()
+        stack.setSpread(false)
+        #expect(!stack.isSpread)
+        for _ in 0..<200 where controller.pendingCount == 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(stack.isSpread)
+        #expect(saving.showsFeedback)
+
+        controller.show(screenshot)
+        let card = try #require(controller.cards.first)
+        card.onCopy?()
+        for _ in 0..<200 where controller.pendingCount == 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(controller.pendingCount == 1)
+        #expect(saving.superview === stack)
+        #expect(card.superview === stack)
+        #expect(stack.isSpread)
+        #expect(pasteboard.data(forType: .png) == (try await ScreenshotWriter.pngData(for: screenshot)))
+        let feedback = try #require(card.subviews.compactMap { $0 as? NSVisualEffectView }.first)
+        #expect(feedback.subviews.compactMap { ($0 as? NSTextField)?.stringValue } == [String(localized: "Copied")])
     }
 
     @Test func aFailedSaveReenablesActionsAndKeepsTheCapture() async throws {
@@ -251,6 +303,7 @@ struct ThumbnailControllerTests {
         }
         #expect(errors == 1)
         #expect(controller.pendingCount == 1)
+        #expect(!card.subviews.contains { $0 is NSVisualEffectView })
         let buttons = card.subviews.flatMap(\.subviews).compactMap { $0 as? NSButton }
         #expect(buttons.allSatisfy { $0.isEnabled })
         let file = try #require(card.previewView.fileURL?())
