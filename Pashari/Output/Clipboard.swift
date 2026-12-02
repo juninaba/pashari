@@ -17,8 +17,9 @@ enum Clipboard {
 
     /// The file itself, as Finder copies it: apps such as Slack, Messages
     /// and browsers take it from there when it is pasted.
-    static func copy(fileURL url: URL, to pasteboard: NSPasteboard = .general) {
+    @discardableResult
+    static func copy(fileURL url: URL, to pasteboard: NSPasteboard = .general) -> Bool {
         pasteboard.clearContents()
-        pasteboard.writeObjects([url as NSURL])
+        return pasteboard.writeObjects([url as NSURL])
     }
 }

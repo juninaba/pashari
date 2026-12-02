@@ -16,6 +16,8 @@ final class ThumbnailController {
         let capture: PendingCapture
         var card: ThumbnailCardView?
         var previewTask: Task<Void, Never>?
+        var shouldStartFeedbackTimer = false
+        var isDelivered: Bool { card?.showsFeedback == true }
         /// The display the thumbnail is on. Not an `NSScreen`: that describes
         /// the display as it was when the thumbnail appeared, and says
         /// nothing useful once the display is unplugged. The ID can be
@@ -40,11 +42,13 @@ final class ThumbnailController {
     private var capturesBeingDelivered: Set<ObjectIdentifier> = []
 
     /// Includes captures waiting for room in the visible stack.
-    var hasPendingCaptures: Bool { !entries.isEmpty }
-    var pendingCount: Int { entries.count }
+    var hasPendingCaptures: Bool { entries.contains { !$0.isDelivered } }
+    var pendingCount: Int { entries.count { !$0.isDelivered } }
 
-    /// Only visible captures have cards. Newest first; also used by tests.
-    var cards: [ThumbnailCardView] { entries.compactMap(\.card) }
+    /// The visible pending captures. Newest first; also used by tests.
+    var cards: [ThumbnailCardView] {
+        entries.compactMap(\.card).filter { $0.superview != nil && !$0.showsFeedback }
+    }
 
     init(
         storage: CaptureStorage = .current,
@@ -151,9 +155,10 @@ final class ThumbnailController {
     // MARK: - Actions
 
     private func copy(_ capture: PendingCapture) {
+        let message = String(localized: "Copied")
         switch capture.kind {
         case .screenshot:
-            deliver(capture, errorTitle: String(localized: "The screenshot could not be copied")) { capture in
+            deliver(capture, message: message, errorTitle: String(localized: "The screenshot could not be copied")) { capture in
                 let file = try await capture.file()
                 try Clipboard.copy(pngData: file.data, to: self.pasteboard)
             }
@@ -162,20 +167,24 @@ final class ThumbnailController {
             // it has been pasted: until Pashari quits, as after a drop.
             deliver(
                 capture,
+                message: message,
                 keepingFile: true,
                 errorTitle: String(localized: "The recording could not be copied")
             ) { capture in
                 let url = try await capture.fileURL()
-                Clipboard.copy(fileURL: url, to: self.pasteboard)
+                guard Clipboard.copy(fileURL: url, to: self.pasteboard) else {
+                    throw CaptureError.cannotWriteClipboard
+                }
                 self.storage.recordDelivery(of: url)
             }
         }
     }
 
     private func save(_ capture: PendingCapture) {
+        let message = String(localized: "Saved")
         switch capture.kind {
         case .screenshot:
-            deliver(capture, errorTitle: String(localized: "The screenshot could not be saved")) { capture in
+            deliver(capture, message: message, errorTitle: String(localized: "The screenshot could not be saved")) { capture in
                 let file = try await capture.file()
                 _ = try await ScreenshotWriter.write(
                     file.data,
@@ -184,7 +193,7 @@ final class ThumbnailController {
                 )
             }
         case .recording:
-            deliver(capture, errorTitle: String(localized: "The recording could not be saved")) { capture in
+            deliver(capture, message: message, errorTitle: String(localized: "The recording could not be saved")) { capture in
                 _ = try await RecordingFiles.move(try await capture.fileURL(), into: self.saveDirectory())
             }
         }
@@ -195,6 +204,7 @@ final class ThumbnailController {
     /// a double-click does not save the same screenshot twice.
     private func deliver(
         _ capture: PendingCapture,
+        message: String,
         keepingFile: Bool = false,
         errorTitle: String,
         to output: @escaping (PendingCapture) async throws -> Void
@@ -208,11 +218,26 @@ final class ThumbnailController {
             }
             do {
                 try await output(capture)
-                dismiss(capture, keepingFile: keepingFile)
+                complete(capture, keepingFile: keepingFile, message: message)
             } catch {
                 showError(error, errorTitle)
             }
         }
+    }
+
+    private func complete(_ capture: PendingCapture, keepingFile: Bool, message: String) {
+        guard let entry = entries.first(where: { $0.capture === capture }), let card = entry.card else {
+            dismiss(capture, keepingFile: keepingFile)
+            return
+        }
+        entry.previewTask?.cancel()
+        entry.previewTask = nil
+        card.showFeedback(CaptureFeedbackView(message: message))
+        entry.shouldStartFeedbackTimer = true
+        if !keepingFile {
+            Task { await capture.removeFile() }
+        }
+        layout()
     }
 
     private func play(_ capture: PendingCapture) {
@@ -256,7 +281,7 @@ final class ThumbnailController {
     }
 
     private func updateActions(for capture: PendingCapture) {
-        let entry = entries.first { $0.capture === capture }
+        let entry = entries.first { $0.capture === capture && !$0.isDelivered }
         entry?.card?.setActionsEnabled(!capturesBeingDelivered.contains(ObjectIdentifier(capture)))
     }
 
@@ -289,6 +314,10 @@ final class ThumbnailController {
         entry.card = nil
     }
 
+    private func needsCard(_ entry: Entry) -> Bool {
+        entry.isDelivered || capturesBeingDelivered.contains(ObjectIdentifier(entry.capture))
+    }
+
     /// Piles the thumbnails up in the bottom-left corner of their screen,
     /// newest in front; spread out, they stand in a column, newest at the
     /// bottom. Older captures wait off-screen until there is room in that
@@ -306,13 +335,16 @@ final class ThumbnailController {
         }
         for (displayID, group) in groups {
             guard let screen = Self.screen(for: displayID) else { continue }
+            // Keep a card the user just acted on in view when a new capture arrives.
+            let prioritized = group.sorted { needsCard($0) && !needsCard($1) }
             let fitting = ThumbnailLayout.fittingCount(
-                for: group.map { ThumbnailLayout.cardSize(for: $0.capture.pointSize) },
+                for: prioritized.map { ThumbnailLayout.cardSize(for: $0.capture.pointSize) },
                 in: screen.visibleFrame
             )
             let visibleCount = min(fitting, ThumbnailLayout.maximumCount)
-            let visible = group.prefix(visibleCount)
-            for entry in group.dropFirst(visibleCount) {
+            let visibleIDs = Set(prioritized.prefix(visibleCount).map(ObjectIdentifier.init))
+            let visible = group.filter { visibleIDs.contains(ObjectIdentifier($0)) }
+            for entry in group where !needsCard(entry) && !visibleIDs.contains(ObjectIdentifier(entry)) {
                 release(entry)
             }
             for entry in visible where entry.card == nil {
@@ -320,7 +352,18 @@ final class ThumbnailController {
             }
             let panel = panels[displayID] ?? ThumbnailPanel()
             panels[displayID] = panel
-            panel.stackView.show(visible.compactMap(\.card), pendingCount: group.count, in: screen.visibleFrame)
+            panel.stackView.show(
+                visible.compactMap(\.card), pendingCount: group.count { !$0.isDelivered }, in: screen.visibleFrame
+            )
+            for entry in visible where entry.shouldStartFeedbackTimer {
+                // A display change can leave the card waiting for room. Count
+                // the notification's time from when the card can be seen.
+                entry.shouldStartFeedbackTimer = false
+                Task { [weak self, capture = entry.capture] in
+                    try? await Task.sleep(for: CaptureFeedbackView.duration)
+                    self?.dismiss(capture, keepingFile: true)
+                }
+            }
         }
     }
 

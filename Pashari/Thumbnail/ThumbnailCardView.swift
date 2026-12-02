@@ -24,6 +24,8 @@ final class ThumbnailCardView: NSView {
     let previewView: ThumbnailPreviewView
     private let toolbar: NSView
     private var actionButtons: [ThumbnailButton] = []
+    private var feedbackView: CaptureFeedbackView?
+    var showsFeedback: Bool { feedbackView != nil }
 
     /// The photo as it shows on screen.
     let paper = CALayer()
@@ -80,8 +82,18 @@ final class ThumbnailCardView: NSView {
         actionButtons.forEach { $0.isEnabled = enabled }
     }
 
+    func showFeedback(_ feedback: CaptureFeedbackView) {
+        setBadgeCount(nil, animated: false)
+        previewView.isHidden = true
+        toolbar.isHidden = true
+        CALayer.withoutAnimation { actionButtons.forEach { $0.look.isHidden = true } }
+        feedback.cover(bounds.insetBy(dx: 3, dy: 3))
+        addSubview(feedback)
+        feedbackView = feedback
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
-        isLeaving ? nil : super.hitTest(point)
+        isLeaving || showsFeedback ? nil : super.hitTest(point)
     }
 
     /// Where the photo shows now, in the superview. While it glides to a
@@ -326,6 +338,7 @@ final class ThumbnailCardView: NSView {
     /// Fades the photo away, shrinking it a little, then calls `completion`.
     func fadeOut(completion: @escaping () -> Void) {
         isLeaving = true
+        feedbackView?.isHidden = true
         setBadgeCount(nil, animated: false)
         guard !ThumbnailMotion.isReduced else {
             CALayer.withoutAnimation { paper.opacity = 0 }

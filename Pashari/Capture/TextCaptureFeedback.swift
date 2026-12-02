@@ -21,21 +21,8 @@ enum TextCaptureFeedback {
 
     func show() {
         guard let screen = NSScreen.underMouse ?? NSScreen.main else { return }
-        let label = NSTextField(labelWithString: message)
-        label.font = .systemFont(ofSize: 13, weight: .medium)
-        label.sizeToFit()
-        label.setFrameOrigin(CGPoint(x: 16, y: 8))
-
-        let background = NSVisualEffectView(frame: CGRect(
-            x: 0, y: 0, width: label.frame.width + 32, height: label.frame.height + 16
-        ))
-        background.material = .hudWindow
+        let background = CaptureFeedbackView(message: message)
         background.blendingMode = .behindWindow
-        background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = 10
-        background.layer?.masksToBounds = true
-        background.addSubview(label)
 
         let panel = NSPanel(
             contentRect: background.frame,
@@ -60,7 +47,7 @@ enum TextCaptureFeedback {
         Self.panel = panel
         panel.orderFrontRegardless()
         Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: CaptureFeedbackView.duration)
             panel.orderOut(nil)
             if Self.panel === panel { Self.panel = nil }
         }
