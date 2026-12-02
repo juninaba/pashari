@@ -182,9 +182,12 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
                     // untrimmed source MP4 on a crash.
                     let deliveredFolder = try storage.makeCaptureDirectory()
                     let deliveredGIF = deliveredFolder.appending(path: recording.gifURL.lastPathComponent)
+                    let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
                     // Mark delivered before writing so a crash mid-export
-                    // never offers the staging copy beside the untouched source.
+                    // never offers the staging copy beside the untouched source,
+                    // and keep the selected GIF format on the source folder.
                     storage.recordDelivery(of: deliveredGIF)
+                    CaptureStorage.setPendingGIF(true, in: folder)
                     do {
                         model.exportKind = .convertingToGIF
                         model.isExporting = true
@@ -195,6 +198,9 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
                         }
                     } catch {
                         try? FileManager.default.removeItem(at: deliveredFolder)
+                        if !hadPendingMarker {
+                            CaptureStorage.setPendingGIF(false, in: folder)
+                        }
                         throw error
                     }
                     try? FileManager.default.removeItem(at: folder)
@@ -311,12 +317,30 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         model.isExporting = true
         defer { model.isExporting = false }
         // Invalidate any cached untrimmed GIF before replacing the source MP4
-        // so a crash can never pair the old GIF with the trimmed video.
+        // so a crash or locked file can never pair the old GIF with trimmed footage.
+        let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
         if model.format == .gif {
             CaptureStorage.setPendingGIF(true, in: folder)
         }
-        try? FileManager.default.removeItem(at: recording.gifURL)
-        try await RecordingFiles.trim(recording.url, to: range)
+        let hadCachedGIF = FileManager.default.fileExists(atPath: recording.gifURL.path)
+        if hadCachedGIF {
+            do {
+                try FileManager.default.removeItem(at: recording.gifURL)
+            } catch {
+                if !hadPendingMarker {
+                    CaptureStorage.setPendingGIF(false, in: folder)
+                }
+                throw error
+            }
+        }
+        do {
+            try await RecordingFiles.trim(recording.url, to: range)
+        } catch {
+            if !hadPendingMarker, !hadCachedGIF, recording.format != .gif {
+                CaptureStorage.setPendingGIF(false, in: folder)
+            }
+            throw error
+        }
         CaptureStorage.setPendingGIF(model.format == .gif, in: folder)
         recording = Recording(
             url: recording.url,

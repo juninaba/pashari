@@ -106,17 +106,28 @@ struct GIFScheduleTests {
         #expect(sparseResult.frames.count == 30)
         #expect(sparseResult.size == (width: 1280, height: 720))
 
-        // 5-minute continuous motion (15 fps = 4,500 timestamps) is bounded in both frame count and total pixels.
+        // 5-minute continuous motion (15 fps = 4,500 timestamps) is strictly bounded in frame count and total pixels.
         let fiveMinBusy = (0..<4500).map { time(Double($0) / 15.0) }
         let capped = GIFEncoder.budgetedPlanAndSize(
             timestamps: fiveMinBusy,
             range: range(0, 300),
             pixelSize: CGSize(width: 3840, height: 2160)
         )
-        #expect(capped.frames.count <= GIFEncoder.maximumFrameCount + 1)
+        #expect(capped.frames.count <= GIFEncoder.maximumFrameCount)
         let totalPixels = capped.frames.count * capped.size.width * capped.size.height
         #expect(totalPixels <= GIFEncoder.maximumTotalPixels)
         #expect(abs(Double(capped.frames.reduce(0) { $0 + $1.delayCentiseconds }) / 100.0 - 300.0) < 0.05)
+
+        // Clips longer than maximumFrameCount seconds drop below 1 fps to enforce the frame cap strictly.
+        let tenMinBusy = (0..<1200).map { time(Double($0) * 0.5) }
+        let tenMinCapped = GIFEncoder.budgetedPlanAndSize(
+            timestamps: tenMinBusy,
+            range: range(0, 600),
+            pixelSize: CGSize(width: 2560, height: 1440)
+        )
+        #expect(tenMinCapped.frames.count <= GIFEncoder.maximumFrameCount)
+        #expect(tenMinCapped.frames.count * tenMinCapped.size.width * tenMinCapped.size.height <= GIFEncoder.maximumTotalPixels)
+        #expect(abs(Double(tenMinCapped.frames.reduce(0) { $0 + $1.delayCentiseconds }) / 100.0 - 600.0) < 0.05)
     }
 }
 
@@ -665,6 +676,34 @@ struct GIFThumbnailAndPlayerTests {
             #expect(abs(returned.duration - 0.5) < 0.02)
             #expect(!FileManager.default.fileExists(atPath: sample.recording.gifURL.path))
             #expect(CaptureStorage.isPendingGIF(in: sample.recording.url.deletingLastPathComponent()))
+        }
+
+        // If removing the cached untrimmed GIF fails, trimming aborts before touching the source MP4.
+        do {
+            let sample = try await SampleRecording(format: .gif)
+            defer { sample.remove() }
+            try await RecordingFiles.exportGIF(sample.recording.url, to: sample.recording.gifURL)
+            let folder = sample.recording.url.deletingLastPathComponent()
+            var errors = 0
+            let player = RecordingPlayerWindowController(
+                recording: sample.recording,
+                storage: sample.storage,
+                showError: { _, _ in errors += 1 }
+            )
+            let results = PlayerResults()
+            player.onClose = { results.values.append($0) }
+
+            player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+            player.window.close()
+            try await results.waitForOne()
+
+            #expect(errors == 1)
+            let returned = try #require(results.values.first ?? nil)
+            #expect(abs(returned.duration - 1.0) < 0.02)
+            #expect(abs((try #require(RecordingFileInfo(contentsOf: sample.recording.url))).duration - 1.0) < 0.02)
+            #expect(FileManager.default.fileExists(atPath: sample.recording.gifURL.path))
         }
     }
 

@@ -152,6 +152,84 @@ struct RecordingRecoveryTests {
         #expect(!FileManager.default.fileExists(atPath: mp4.path))
     }
 
+    @Test func aFinishedGIFRecordingWithDSStoreRestoresAtomicallyAndWithExtraFilesKeepsThem() async throws {
+        // .DS_Store still uses the atomic whole-folder move.
+        do {
+            let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            let (mp4, gif) = try await writeGIFRecordingAndReleaseRun(root: root, end: 1.0)
+            let oldFolder = gif.deletingLastPathComponent()
+            try Data("finder".utf8).write(to: oldFolder.appending(path: ".DS_Store"))
+
+            let storage = CaptureStorage(rootDirectory: root)
+            var restored: PendingCapture?
+            try storage.withInterruptedFiles(includeLegacy: { false }) { files in
+                restored = try PendingCapture(restoring: try #require(files.first), storage: storage, screenScale: 2)
+            }
+
+            let capture = try #require(restored)
+            #expect(!FileManager.default.fileExists(atPath: oldFolder.path))
+            #expect(capture.readyFileURL?.lastPathComponent == gif.lastPathComponent)
+            #expect(capture.recording?.url.lastPathComponent == mp4.lastPathComponent)
+            storage.removeFiles()
+        }
+
+        // Unrelated user files stay untouched while GIF and sibling MP4 are restored together.
+        do {
+            let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            let (mp4, gif) = try await writeGIFRecordingAndReleaseRun(root: root, end: 1.0)
+            let oldFolder = gif.deletingLastPathComponent()
+            let note = oldFolder.appending(path: "notes.txt")
+            try Data("keep".utf8).write(to: note)
+
+            let storage = CaptureStorage(rootDirectory: root)
+            var restored: PendingCapture?
+            try storage.withInterruptedFiles(includeLegacy: { false }) { files in
+                restored = try PendingCapture(restoring: try #require(files.first), storage: storage, screenScale: 2)
+            }
+
+            let capture = try #require(restored)
+            #expect(FileManager.default.fileExists(atPath: note.path))
+            #expect(!FileManager.default.fileExists(atPath: gif.path))
+            #expect(!FileManager.default.fileExists(atPath: mp4.path))
+            #expect(capture.readyFileURL?.lastPathComponent == gif.lastPathComponent)
+            #expect(capture.recording?.url.lastPathComponent == mp4.lastPathComponent)
+            #expect(FileManager.default.fileExists(atPath: try #require(capture.recording).url.path))
+            storage.removeFiles()
+        }
+    }
+
+    @Test func interruptedDropCleanupRemovesDeliveredGIFAndSurvivingSiblingMP4() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mp4: URL
+        let gif: URL
+        do {
+            let run = CaptureStorage(rootDirectory: root)
+            let folder = try run.makeCaptureDirectory()
+            mp4 = folder.appending(path: ScreenshotWriter.fileName(capturedAt: Date(), pathExtension: "mp4"))
+            try await TestVideos.makeMP4(at: mp4, frames: [(.blue, 0)], end: 1.0)
+            gif = RecordingFiles.gifURL(for: mp4)
+            try await RecordingFiles.exportGIF(mp4, to: gif)
+            // Crash after recordDelivery(of: gif) but before deleting sibling MP4.
+            run.recordDelivery(of: gif)
+            withExtendedLifetime(run) {}
+        }
+
+        let next = CaptureStorage(rootDirectory: root)
+        try next.withInterruptedFiles(includeLegacy: { false }) { files in
+            #expect(files.isEmpty)
+        }
+        next.removeFiles()
+
+        #expect(!FileManager.default.fileExists(atPath: gif.path))
+        #expect(!FileManager.default.fileExists(atPath: mp4.path))
+        try CaptureStorage(rootDirectory: root).withInterruptedFiles(includeLegacy: { false }) { files in
+            #expect(files.isEmpty)
+        }
+    }
+
     @Test func anInterruptedGIFConversionRestoresAsGIFCleansTempFileAndFinishesEncoding() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

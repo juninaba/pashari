@@ -210,9 +210,9 @@ nonisolated enum GIFEncoder {
     }
 
     private static func minimumFrameInterval(for maxFramesPerSecond: Double) -> CMTime {
-        let clamped = max(maxFramesPerSecond, 1)
+        let clamped = max(maxFramesPerSecond, 1.0 / Double(maximumDelayCentiseconds))
         let rounded = clamped.rounded()
-        if abs(clamped - rounded) < 1e-9, rounded <= Double(CMTimeScale.max) {
+        if rounded >= 1, abs(clamped - rounded) < 1e-9, rounded <= Double(CMTimeScale.max) {
             return CMTime(value: 1, timescale: CMTimeScale(rounded))
         }
         return CMTime(seconds: 1.0 / clamped, preferredTimescale: 60_000)
@@ -236,12 +236,28 @@ nonisolated enum GIFEncoder {
         )
         let frameCap = max(1, maximumFrameCount)
         if frames.count > frameCap, range.duration.isNumeric, range.duration.seconds > 0 {
-            let budgetFPS = max(1.0, min(maxFramesPerSecond, Double(frameCap) / range.duration.seconds))
+            let budgetFPS = min(maxFramesPerSecond, Double(max(1, frameCap - 1)) / range.duration.seconds)
             frames = planFrames(
                 timestamps: timestamps,
                 range: range,
                 maxFramesPerSecond: budgetFPS
             )
+            // If interval rounding still admitted an extra frame, fold tail
+            // frames into the preceding delay while preserving total duration.
+            while frames.count > frameCap, frames.count > 1 {
+                let tail = frames.removeLast()
+                let lastIndex = frames.count - 1
+                let combined = frames[lastIndex].delayCentiseconds + tail.delayCentiseconds
+                if combined <= maximumDelayCentiseconds {
+                    frames[lastIndex] = PlannedFrame(
+                        sourceTime: frames[lastIndex].sourceTime,
+                        delayCentiseconds: combined
+                    )
+                } else {
+                    frames.append(tail)
+                    break
+                }
+            }
         }
         var size = outputSize(for: pixelSize, maximumSide: maximumSide)
         let pixelCap = Double(max(1, maximumTotalPixels))

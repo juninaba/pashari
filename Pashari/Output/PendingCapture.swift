@@ -243,9 +243,6 @@ final class PendingCapture {
                 let url = try await task.value
                 original = nil
                 backing = .ready(url)
-                if url.pathExtension == RecordingFormat.gif.pathExtension {
-                    CaptureStorage.setPendingGIF(false, in: url.deletingLastPathComponent())
-                }
                 return url
             } catch {
                 if !(error is CancellationError), sourceRecording?.format == .gif,
@@ -397,6 +394,7 @@ final class PendingCapture {
                     throw CancellationError()
                 }
                 try RecordingFiles.publishTemporaryGIF(temp, to: gifURL)
+                CaptureStorage.setPendingGIF(false, in: folder)
                 return gifURL
             } catch {
                 try? FileManager.default.removeItem(at: temp)

@@ -91,6 +91,7 @@ final class CaptureStorage {
         let formatMarker = Self.gifFormatMarker(in: capture)
 
         if file.pathExtension == "gif" {
+            removeInterruptedEncodingTempFiles(in: capture)
             let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
             let hasValidSiblingMP4 = isRegularFile(siblingMP4) && RecordingFileInfo(contentsOf: siblingMP4) != nil
             if isRegularFile(siblingMP4), !hasValidSiblingMP4 {
@@ -101,7 +102,7 @@ final class CaptureStorage {
             }
             if hasValidSiblingMP4,
                let entries = try? manager.contentsOfDirectory(atPath: capture.path),
-               Set(entries) == [file.lastPathComponent, siblingMP4.lastPathComponent] {
+               Set(entries.filter { $0 != ".DS_Store" }) == [file.lastPathComponent, siblingMP4.lastPathComponent] {
                 // Move the capture directory atomically as one unit so the GIF
                 // and its sibling source MP4 can never be split across runs.
                 let oldRun = capture.deletingLastPathComponent()
@@ -111,21 +112,36 @@ final class CaptureStorage {
                 _ = rmdir(oldRun.path)
                 return targetDirectory.appending(path: file.lastPathComponent)
             }
+            if hasValidSiblingMP4 {
+                // Another entry (e.g. a non-Pashari file) prevents moving the
+                // whole capture folder. Hard-link both files into a non-UUID
+                // staging folder and rename it into place so failures leave
+                // the originals untouched and never destroy the GIF.
+                try ensureRunDirectory()
+                let staging = directory.appending(path: "restoring-\(UUID().uuidString)")
+                let targetDirectory = directory.appending(path: UUID().uuidString)
+                try manager.createDirectory(at: staging, withIntermediateDirectories: false)
+                do {
+                    try manager.linkItem(at: file, to: staging.appending(path: file.lastPathComponent))
+                    try manager.linkItem(at: siblingMP4, to: staging.appending(path: siblingMP4.lastPathComponent))
+                    try manager.moveItem(at: staging, to: targetDirectory)
+                } catch {
+                    try? manager.removeItem(at: staging)
+                    throw error
+                }
+                // Remove sibling MP4 first so an interruption cannot leave an
+                // orphaned MP4 separated from its GIF.
+                try? manager.removeItem(at: siblingMP4)
+                try? manager.removeItem(at: file)
+                removeEmptyCaptureDirectory(capture)
+                return targetDirectory.appending(path: file.lastPathComponent)
+            }
             let targetDirectory = try makeCaptureDirectory()
             let destination = targetDirectory.appending(path: file.lastPathComponent)
             do {
                 try manager.moveItem(at: file, to: destination)
-                if hasValidSiblingMP4 {
-                    try manager.moveItem(
-                        at: siblingMP4,
-                        to: targetDirectory.appending(path: siblingMP4.lastPathComponent)
-                    )
-                }
             } catch {
-                if manager.fileExists(atPath: destination.path) {
-                    try? manager.moveItem(at: destination, to: file)
-                }
-                try? manager.removeItem(at: targetDirectory)
+                _ = rmdir(targetDirectory.path)
                 throw error
             }
             removeEmptyCaptureDirectory(capture)
@@ -143,7 +159,10 @@ final class CaptureStorage {
         do {
             try manager.moveItem(at: file, to: destination)
         } catch {
-            try? manager.removeItem(at: targetDirectory)
+            if pendingGIF {
+                Self.setPendingGIF(false, in: targetDirectory)
+            }
+            _ = rmdir(targetDirectory.path)
             throw error
         }
         if pendingGIF {
@@ -156,8 +175,10 @@ final class CaptureStorage {
     func discard(_ file: URL) throws {
         let capture = file.deletingLastPathComponent()
         try clearAmbiguousDropMarker(in: capture)
+        // Remove companions before the primary file so an interruption can
+        // never resurrect a discarded source MP4 as unsaved work.
+        try removeGIFCompanions(of: file, in: capture)
         try FileManager.default.removeItem(at: file)
-        removeGIFCompanions(of: file, in: capture)
         removeEmptyCaptureDirectory(capture)
     }
 
@@ -192,8 +213,11 @@ final class CaptureStorage {
                     let marker = dropMarker(in: capture)
                     do {
                         guard let file = droppedFile(in: try captureFiles(in: capture), markedBy: marker) else { continue }
+                        // Remove companions before the delivered file so an
+                        // interruption never turns a surviving sibling MP4 into
+                        // unsaved work.
+                        try removeGIFCompanions(of: file, in: capture)
                         try manager.removeItem(at: file)
-                        removeGIFCompanions(of: file, in: capture)
                         try manager.removeItem(at: marker)
                         removeEmptyCaptureDirectory(capture)
                     } catch {
@@ -253,6 +277,7 @@ final class CaptureStorage {
     }
 
     private func scanFiles(in run: URL) throws -> (pending: [URL], hasDrop: Bool) {
+        removeInterruptedRestoreStagingDirectories(in: run)
         var pending: [URL] = []
         var hasDrop = false
         for capture in try captureDirectories(in: run) {
@@ -316,17 +341,24 @@ final class CaptureStorage {
         (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
 
-    private func removeGIFCompanions(of file: URL, in capture: URL) {
+    private func removeGIFCompanions(of file: URL, in capture: URL) throws {
         let manager = FileManager.default
         if file.pathExtension == "gif" {
             let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
             if isRegularFile(siblingMP4) {
-                try? manager.removeItem(at: siblingMP4)
+                try manager.removeItem(at: siblingMP4)
             }
         }
         let formatMarker = Self.gifFormatMarker(in: capture)
         if isRegularFile(formatMarker) {
             try? manager.removeItem(at: formatMarker)
+        }
+    }
+
+    private func removeInterruptedRestoreStagingDirectories(in run: URL) {
+        guard let entries = try? directories(in: run) else { return }
+        for entry in entries where entry.lastPathComponent.hasPrefix("restoring-") {
+            try? FileManager.default.removeItem(at: entry)
         }
     }
 
