@@ -366,8 +366,9 @@ struct GIFThumbnailAndPlayerTests {
         controller.show(sample.recording)
         let card = try #require(controller.cards.first)
 
+        let workingFolder = sample.recording.url.deletingLastPathComponent()
         card.onSave?()
-        for _ in 0..<400 where controller.hasPendingCaptures {
+        for _ in 0..<400 where controller.hasPendingCaptures || FileManager.default.fileExists(atPath: workingFolder.path) {
             try await Task.sleep(for: .milliseconds(10))
         }
 
@@ -375,7 +376,7 @@ struct GIFThumbnailAndPlayerTests {
         let saved = destination.appending(path: sample.recording.gifURL.lastPathComponent)
         #expect(FileManager.default.fileExists(atPath: saved.path))
         #expect(GIFFileInfo(contentsOf: saved) != nil)
-        #expect(!FileManager.default.fileExists(atPath: sample.recording.url.deletingLastPathComponent().path))
+        #expect(!FileManager.default.fileExists(atPath: workingFolder.path))
     }
 
     @Test func playingAGIFRecordingHandsItsSourceMP4AndGIFFormatToThePlayer() async throws {
@@ -521,7 +522,7 @@ struct GIFThumbnailAndPlayerTests {
         try FileManager.default.removeItem(at: mp4URL)
         try await TestVideos.makeMP4(at: mp4URL, width: 64, height: 48, frames: [(.blue, 0), (.red, 0.5)], end: 1.0)
         card.onSave?()
-        for _ in 0..<400 where controller.hasPendingCaptures {
+        for _ in 0..<400 where controller.hasPendingCaptures || FileManager.default.fileExists(atPath: folder.path) {
             try await Task.sleep(for: .milliseconds(10))
         }
 
