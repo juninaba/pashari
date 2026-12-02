@@ -35,11 +35,12 @@ A menu bar screenshot and screen recording app for macOS, written in Swift.
     text to edit it again
   - Hold Shift to snap arrows and lines in 45° steps, and for squares and
     circles, when drawing and when dragging an end or a corner
-- Saves PNG files at full Retina resolution, and MP4 files for recordings
-  (up to 4,096 pixels on the longer side), to the Desktop or a folder of
-  your choice. Open Save Folder in the menu bar opens it in the Finder
-- Names files like `pashari-20260728-bnan.png` (or `.mp4`): the date, then
-  the time of day as four letters, so sorting by name keeps them in the
+- Saves PNG files at full Retina resolution, and MP4 (up to 4,096 pixels on
+  the longer side) or animated GIF (up to 1,280 pixels) files for recordings,
+  to the Desktop or a folder of your choice. Open Save Folder in the menu bar
+  opens it in the Finder
+- Names files like `pashari-20260728-bnan.png` (or `.mp4` / `.gif`): the date,
+  then the time of day as four letters, so sorting by name keeps them in the
   order taken
 
 <p align="center">
@@ -153,22 +154,26 @@ To stop, click Stop on the bar, click the menu bar icon, which has
 turned into a stop button, or press the hotkey again. A recording stops
 by itself at five minutes.
 
+- Choose MP4 or GIF from the Record Area bar or under Settings. Your choice
+  is remembered and applies to area, window and fullscreen recordings.
 - Recordings are silent until you turn on system audio or the microphone,
   either from the buttons on the Record Area bar or under Settings. Your
   choice is remembered and applies to area, window (recording that window's
-  app audio) and fullscreen recordings. Turning the microphone on asks for
-  the Microphone permission.
+  app audio) and fullscreen recordings when recording as MP4. GIF recordings
+  are always silent. Turning the microphone on asks for the Microphone
+  permission.
 - The pointer is in the video. Pashari's bar, frame, thumbnails and
   sounds stay out.
-- Recordings are MP4 (H.264, with stereo AAC audio when sound is enabled)
+- MP4 recordings use H.264 (with stereo AAC audio when sound is enabled)
   at the screen's full resolution, up to 4,096 pixels on the longer side.
-  Larger recordings are scaled down to fit, and a window recording keeps
-  the size it started at if you resize the window.
+  GIF recordings loop continuously at up to 15 frames per second and up to
+  1,280 pixels on the longer side. Larger recordings are scaled down to fit,
+  and a window recording keeps the size it started at if you resize the window.
 - The bar shows how long the recording is, and how large its file is so
   far.
 - In the thumbnail, Play opens the recording in a window where you can
-  trim it with the yellow handles (⌘T), undo or redo trims, and copy or
-  save it.
+  trim it with the yellow handles (⌘T), undo or redo trims, switch between
+  MP4 and GIF, and copy or save it.
 - Copy puts the file itself on the clipboard: paste it into Slack,
   Messages, Finder or a browser. Pashari keeps the file until it quits.
 

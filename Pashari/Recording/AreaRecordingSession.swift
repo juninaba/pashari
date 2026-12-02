@@ -28,9 +28,12 @@ final class AreaRecordingSession: RecordingSession {
 
     private let storage: CaptureStorage
     private let rememberArea: @MainActor (RecordingArea) -> Void
+    private let readFormat: @MainActor () -> RecordingFormat
+    private let setFormat: @MainActor (RecordingFormat) -> Void
     private let readAudio: @MainActor () -> RecordingAudio
     private let setSystemAudio: @MainActor (Bool) -> Void
     private let setMicrophone: @MainActor (Bool) -> Void
+    private var format: RecordingFormat
     private var audio: RecordingAudio
     private let microphoneAuthorizationStatus: @MainActor () -> AVAuthorizationStatus
     private let requestMicrophoneAccess: @MainActor () async -> Bool
@@ -44,6 +47,7 @@ final class AreaRecordingSession: RecordingSession {
     private var overlays: [(panel: OverlayPanel, view: RecordingAreaView, screen: NSScreen)] = []
     private var choice: CheckedContinuation<RecordingArea?, Never>?
     private var spaceObserver: SpaceChangeObserver?
+    private var formatObserver: NSObjectProtocol?
     private var audioObserver: NSObjectProtocol?
     private var isRequestingMicrophonePermission = false
 
@@ -58,6 +62,8 @@ final class AreaRecordingSession: RecordingSession {
                 Preferences.setRecordingArea(area.rect, onDisplay: displayID)
             }
         },
+        readFormat: @escaping @MainActor () -> RecordingFormat = { Preferences.recordingFormat() },
+        setFormat: @escaping @MainActor (RecordingFormat) -> Void = { Preferences.setRecordingFormat($0) },
         readAudio: @escaping @MainActor () -> RecordingAudio = { Preferences.recordingAudio() },
         setSystemAudio: @escaping @MainActor (Bool) -> Void = { Preferences.setRecordSystemAudio($0) },
         setMicrophone: @escaping @MainActor (Bool) -> Void = { Preferences.setRecordMicrophone($0) },
@@ -76,9 +82,12 @@ final class AreaRecordingSession: RecordingSession {
     ) {
         self.storage = storage
         self.rememberArea = rememberArea
+        self.readFormat = readFormat
+        self.setFormat = setFormat
         self.readAudio = readAudio
         self.setSystemAudio = setSystemAudio
         self.setMicrophone = setMicrophone
+        self.format = readFormat()
         self.audio = readAudio()
         self.microphoneAuthorizationStatus = microphoneAuthorizationStatus
         self.requestMicrophoneAccess = requestMicrophoneAccess
@@ -101,7 +110,8 @@ final class AreaRecordingSession: RecordingSession {
     /// recording began, or nothing was recorded.
     func run() async throws -> Recording? {
         guard let area = await choose() else { return nil }
-        let chosenAudio = audio
+        let chosenFormat = format
+        let chosenAudio = chosenFormat.supportsAudio ? audio : .none
         if chosenAudio.microphone {
             // Hide the `.screenSaver`-level bar before permission resolution
             // so a system prompt or denied alert is never covered by it.
@@ -115,7 +125,7 @@ final class AreaRecordingSession: RecordingSession {
             return nil
         }
         rememberArea(area)
-        return try await record(area, audio: resolvedAudio)
+        return try await record(area, audio: resolvedAudio, format: chosenFormat)
     }
 
     /// The hotkey again: begins recording while the frame is adjusted, and
@@ -173,12 +183,24 @@ final class AreaRecordingSession: RecordingSession {
             overlays.append((panel, view, screen))
         }
 
+        format = readFormat()
         audio = readAudio()
+        controls.format = format
         controls.audio = audio
+        controls.onSelectFormat = { [weak self] in self?.selectFormat($0) }
         controls.onToggleSystemAudio = { [weak self] in self?.toggleSystemAudio() }
         controls.onToggleMicrophone = { [weak self] in self?.toggleMicrophone() }
         controls.onRecord = { [weak self] in self?.confirm() }
         controls.onCancel = { [weak self] in self?.finishChoosing(with: nil) }
+        formatObserver = NotificationCenter.default.addObserver(
+            forName: Preferences.recordingFormatDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.syncFormatFromPreferences()
+            }
+        }
         audioObserver = NotificationCenter.default.addObserver(
             forName: Preferences.recordingAudioDidChangeNotification,
             object: nil,
@@ -199,14 +221,27 @@ final class AreaRecordingSession: RecordingSession {
         Log.selection.info("Recording area overlay shown on \(self.overlays.count) screen(s)")
     }
 
+    private func syncFormatFromPreferences() {
+        guard choice != nil else { return }
+        format = readFormat()
+        controls.format = format
+    }
+
     private func syncAudioFromPreferences() {
         guard choice != nil else { return }
         audio = readAudio()
         controls.audio = audio
     }
 
+    private func selectFormat(_ newFormat: RecordingFormat) {
+        guard choice != nil, !isRequestingMicrophonePermission, format != newFormat else { return }
+        format = newFormat
+        controls.format = newFormat
+        setFormat(newFormat)
+    }
+
     private func toggleSystemAudio() {
-        guard choice != nil, !isRequestingMicrophonePermission else { return }
+        guard choice != nil, !isRequestingMicrophonePermission, format.supportsAudio else { return }
         let enabled = !audio.systemAudio
         audio.systemAudio = enabled
         controls.audio = audio
@@ -214,7 +249,7 @@ final class AreaRecordingSession: RecordingSession {
     }
 
     private func toggleMicrophone() {
-        guard choice != nil, !isRequestingMicrophonePermission else { return }
+        guard choice != nil, !isRequestingMicrophonePermission, format.supportsAudio else { return }
         if audio.microphone {
             audio.microphone = false
             controls.audio = audio
@@ -240,6 +275,7 @@ final class AreaRecordingSession: RecordingSession {
                     finishChoosing(with: nil)
                     return
                 }
+                format = readFormat()
                 audio = readAudio()
                 if granted {
                     audio.microphone = true
@@ -256,6 +292,7 @@ final class AreaRecordingSession: RecordingSession {
             if openedSettings || NSApp.modalWindow != nil {
                 finishChoosing(with: nil)
             } else {
+                format = readFormat()
                 audio = readAudio()
                 restoreChoosingUI()
             }
@@ -272,6 +309,7 @@ final class AreaRecordingSession: RecordingSession {
 
     private func restoreChoosingUI() {
         overlays.forEach { $0.panel.orderFrontRegardless() }
+        controls.format = format
         controls.audio = audio
         showFrame()
         OverlayPanel.focus(overlays.map(\.panel))
@@ -310,6 +348,10 @@ final class AreaRecordingSession: RecordingSession {
 
         spaceObserver?.stop()
         spaceObserver = nil
+        if let formatObserver {
+            NotificationCenter.default.removeObserver(formatObserver)
+            self.formatObserver = nil
+        }
         if let audioObserver {
             NotificationCenter.default.removeObserver(audioObserver)
             self.audioObserver = nil
@@ -327,7 +369,7 @@ final class AreaRecordingSession: RecordingSession {
 
     // MARK: - Recording
 
-    private func record(_ area: RecordingArea, audio: RecordingAudio) async throws -> Recording? {
+    private func record(_ area: RecordingArea, audio: RecordingAudio, format: RecordingFormat) async throws -> Recording? {
         let screen = area.screen
         let overlay = OverlayPanel(screen: screen)
         overlay.ignoresMouseEvents = true
@@ -338,6 +380,7 @@ final class AreaRecordingSession: RecordingSession {
         let anchor = (rect: Self.onScreenRect(area.rect, on: screen), screen: screen)
         return try await runner.record(
             storage: storage,
+            format: format,
             barAnchor: anchor,
             overlay: overlay,
             makeRecorder: { [runner] url, onStart, onFailure in

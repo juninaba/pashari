@@ -64,6 +64,7 @@ final class RecordingRunner {
     /// the recorder, or returns nil if the session was ended while preparing.
     func record(
         storage: CaptureStorage,
+        format: RecordingFormat = .mp4,
         barAnchor: (rect: CGRect, screen: NSScreen)?,
         overlay: OverlayPanel? = nil,
         shouldEnd: (() -> Bool)? = nil,
@@ -89,6 +90,9 @@ final class RecordingRunner {
 
         let capturedAt = Date()
         let folder = try storage.makeCaptureDirectory()
+        if format == .gif {
+            CaptureStorage.setPendingGIF(true, in: folder)
+        }
         let url = folder.appending(path: ScreenshotWriter.fileName(capturedAt: capturedAt, pathExtension: "mp4"))
         recordingURL = url
         let recorder: ScreenRecorder
@@ -140,7 +144,13 @@ final class RecordingRunner {
         }
         // After a failure too, what was recorded until then is kept.
         Log.capture.info("Recording ended after \(duration, format: .fixed(precision: 1)) s")
-        return Recording(url: url, pointSize: recorder.pointSize, duration: duration, capturedAt: capturedAt)
+        return Recording(
+            url: url,
+            pointSize: recorder.pointSize,
+            duration: duration,
+            capturedAt: capturedAt,
+            format: format
+        )
     }
 
     private func didStartRecording() {

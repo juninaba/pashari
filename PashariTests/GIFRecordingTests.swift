@@ -1,0 +1,570 @@
+import AppKit
+import AVFoundation
+import CoreGraphics
+import CoreMedia
+import CoreVideo
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+
+@testable import Pashari
+
+struct GIFScheduleTests {
+    private func time(_ seconds: Double) -> CMTime {
+        CMTime(seconds: seconds, preferredTimescale: 600)
+    }
+
+    private func range(_ start: Double, _ end: Double) -> CMTimeRange {
+        CMTimeRange(start: time(start), end: time(end))
+    }
+
+    @Test func outputSizeScalesDownLargeRecordingsAndNeverUpscalesSmallOnes() {
+        #expect(GIFEncoder.outputSize(for: CGSize(width: 3840, height: 2160)) == (width: 1280, height: 720))
+        #expect(GIFEncoder.outputSize(for: CGSize(width: 1000, height: 2000)) == (width: 640, height: 1280))
+        #expect(GIFEncoder.outputSize(for: CGSize(width: 640, height: 480)) == (width: 640, height: 480))
+        #expect(GIFEncoder.outputSize(for: CGSize(width: 1280, height: 800)) == (width: 1280, height: 800))
+    }
+
+    @Test func planFramesPreservesVariableCadenceAndTotalDuration() {
+        let staticPlan = GIFEncoder.planFrames(
+            timestamps: [time(0)],
+            range: range(0, 3)
+        )
+        #expect(staticPlan == [GIFEncoder.PlannedFrame(sourceTime: time(0), delayCentiseconds: 300)])
+
+        let twoFrames = GIFEncoder.planFrames(
+            timestamps: [time(0), time(0.5)],
+            range: range(0, 2)
+        )
+        #expect(twoFrames == [
+            GIFEncoder.PlannedFrame(sourceTime: time(0), delayCentiseconds: 50),
+            GIFEncoder.PlannedFrame(sourceTime: time(0.5), delayCentiseconds: 150),
+        ])
+    }
+
+    @Test func planFramesCapsHighFrameRateWithoutCumulativeDrift() {
+        let timestamps = (0..<60).map { time(Double($0) / 60.0) }
+
+        let plan = GIFEncoder.planFrames(
+            timestamps: timestamps,
+            range: range(0, 1),
+            maxFramesPerSecond: 15
+        )
+
+        #expect(plan.count == 15)
+        #expect(plan.allSatisfy { $0.delayCentiseconds >= GIFEncoder.minimumDelayCentiseconds })
+        #expect(plan.reduce(0) { $0 + $1.delayCentiseconds } == 100)
+    }
+
+    @Test func planFramesKeepsSettledFrameAfterARapidBurst() {
+        // Screen changes at 30 ms (faster than 15 fps) then stays still for ~2 s.
+        let plan = GIFEncoder.planFrames(
+            timestamps: [time(0), time(0.03)],
+            range: range(0, 2),
+            maxFramesPerSecond: 15
+        )
+
+        #expect(plan.count == 2)
+        #expect(plan[0].sourceTime == time(0))
+        #expect(plan[1].sourceTime == time(0.03))
+        #expect(plan.reduce(0) { $0 + $1.delayCentiseconds } == 200)
+    }
+
+    @Test func planFramesHandlesTrimStartingInTheMiddleOfAStillFrame() {
+        let plan = GIFEncoder.planFrames(
+            timestamps: [time(0), time(5)],
+            range: range(2, 3)
+        )
+
+        #expect(plan == [GIFEncoder.PlannedFrame(sourceTime: time(0), delayCentiseconds: 100)])
+    }
+
+    @Test func planFramesReturnsEmptyWhenNoFramesCoverTheRange() {
+        #expect(GIFEncoder.planFrames(timestamps: [], range: range(0, 1)).isEmpty)
+        #expect(GIFEncoder.planFrames(timestamps: [time(2)], range: range(0, 1)).isEmpty)
+        #expect(GIFEncoder.planFrames(timestamps: [time(0)], range: range(1, 1)).isEmpty)
+    }
+}
+
+@MainActor
+struct GIFEncoderTests {
+    @Test func encodingAnMP4ProducesALoopingGIFWithExpectedFramesDelaysColorsAndOrientation() async throws {
+        let mp4URL = try TestVideos.temporaryURL()
+        defer { try? FileManager.default.removeItem(at: mp4URL.deletingLastPathComponent()) }
+        let gifURL = RecordingFiles.gifURL(for: mp4URL)
+        let gray = TestImages.RGBA(red: 128, green: 128, blue: 128, alpha: 255)
+
+        // Frame 0: top half blue, bottom half red (checks upright orientation).
+        // Frame 1 at 0.5 s: solid gray.
+        let writer = try RecordingWriter(url: mp4URL, width: 64, height: 48, isRealTime: false)
+        let split = makeTwoToneFrame(width: 64, height: 48, top: .blue, bottom: .red)
+        #expect(try writer.append(split, at: TestVideos.time(0)) == .appended)
+        #expect(try writer.append(TestVideos.frame(width: 64, height: 48, color: gray), at: TestVideos.time(0.5)) == .appended)
+        _ = try await TestVideos.finish(writer, at: 1.0)
+
+        try await GIFEncoder.encode(from: mp4URL, to: gifURL)
+
+        let info = try #require(GIFFileInfo(contentsOf: gifURL))
+        #expect(info.pixelSize == CGSize(width: 64, height: 48))
+        #expect(abs(info.duration - 1.0) < 0.02)
+
+        let source = try #require(CGImageSourceCreateWithURL(gifURL as CFURL, nil))
+        #expect(CGImageSourceGetType(source) == UTType.gif.identifier as CFString)
+        #expect(CGImageSourceGetCount(source) == 2)
+
+        let containerProps = try #require(CGImageSourceCopyProperties(source, nil) as? [CFString: Any])
+        let gifContainer = try #require(containerProps[kCGImagePropertyGIFDictionary] as? [CFString: Any])
+        #expect((gifContainer[kCGImagePropertyGIFLoopCount] as? NSNumber)?.intValue == 0)
+
+        let frame0 = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let frame1 = try #require(CGImageSourceCreateImageAtIndex(source, 1, nil))
+        #expect(TestImages.pixel(of: frame0, x: 32, y: 10).isClose(to: .blue, within: 12))
+        #expect(TestImages.pixel(of: frame0, x: 32, y: 38).isClose(to: .red, within: 12))
+        #expect(TestImages.pixel(of: frame1, x: 32, y: 24).isClose(to: gray, within: 12))
+    }
+
+    @Test func encodingScalesDownRecordingsLargerThanMaximumSide() async throws {
+        let mp4URL = try TestVideos.temporaryURL()
+        defer { try? FileManager.default.removeItem(at: mp4URL.deletingLastPathComponent()) }
+        let gifURL = RecordingFiles.gifURL(for: mp4URL)
+        try await TestVideos.makeMP4(at: mp4URL, width: 320, height: 160, frames: [(.blue, 0)], end: 0.5)
+
+        try await GIFEncoder.encode(from: mp4URL, to: gifURL, maximumSide: 160)
+
+        let info = try #require(GIFFileInfo(contentsOf: gifURL))
+        #expect(info.pixelSize == CGSize(width: 160, height: 80))
+    }
+
+    @Test func encodingARangeKeepsOnlyTheTrimmedFramesAndColors() async throws {
+        let mp4URL = try TestVideos.temporaryURL()
+        defer { try? FileManager.default.removeItem(at: mp4URL.deletingLastPathComponent()) }
+        let gifURL = RecordingFiles.gifURL(for: mp4URL)
+        let green = TestImages.RGBA(red: 0, green: 200, blue: 0, alpha: 255)
+        let gray = TestImages.RGBA(red: 128, green: 128, blue: 128, alpha: 255)
+        try await TestVideos.makeMP4(
+            at: mp4URL,
+            frames: [(.blue, 0), (.red, 0.5), (green, 1.0), (gray, 1.5)],
+            end: 2.0
+        )
+
+        try await GIFEncoder.encode(
+            from: mp4URL,
+            range: CMTimeRange(
+                start: CMTime(value: 300, timescale: 600),
+                end: CMTime(value: 900, timescale: 600)
+            ),
+            to: gifURL
+        )
+
+        let info = try #require(GIFFileInfo(contentsOf: gifURL))
+        #expect(abs(info.duration - 1.0) < 0.02)
+        let source = try #require(CGImageSourceCreateWithURL(gifURL as CFURL, nil))
+        #expect(CGImageSourceGetCount(source) == 2)
+        let first = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let second = try #require(CGImageSourceCreateImageAtIndex(source, 1, nil))
+        #expect(TestImages.pixel(of: first, x: 32, y: 24).isClose(to: .red, within: 12))
+        #expect(TestImages.pixel(of: second, x: 32, y: 24).isClose(to: green, within: 12))
+    }
+
+    @Test func encodingPastTheEndFailsAndLeavesNoPartialFile() async throws {
+        let mp4URL = try TestVideos.temporaryURL()
+        defer { try? FileManager.default.removeItem(at: mp4URL.deletingLastPathComponent()) }
+        let gifURL = RecordingFiles.gifURL(for: mp4URL)
+        try await TestVideos.makeMP4(at: mp4URL, frames: [(.blue, 0)], end: 1.0)
+
+        await #expect(throws: CaptureError.self) {
+            try await GIFEncoder.encode(
+                from: mp4URL,
+                range: CMTimeRange(start: CMTime(value: 5, timescale: 1), end: CMTime(value: 6, timescale: 1)),
+                to: gifURL
+            )
+        }
+        #expect(!FileManager.default.fileExists(atPath: gifURL.path))
+    }
+
+    @Test func gifFileInfoRejectsTruncatedAndInvalidFiles() async throws {
+        let mp4URL = try TestVideos.temporaryURL()
+        defer { try? FileManager.default.removeItem(at: mp4URL.deletingLastPathComponent()) }
+        let gifURL = RecordingFiles.gifURL(for: mp4URL)
+        try await TestVideos.makeMP4(at: mp4URL, frames: [(.blue, 0)], end: 0.5)
+        try await GIFEncoder.encode(from: mp4URL, to: gifURL)
+
+        #expect(GIFFileInfo(contentsOf: gifURL) != nil)
+
+        // Removing the trailing 0x3B byte invalidates the GIF.
+        let data = try Data(contentsOf: gifURL)
+        try data.dropLast().write(to: gifURL)
+        #expect(GIFFileInfo(contentsOf: gifURL) == nil)
+
+        try Data("not a gif".utf8).write(to: gifURL)
+        #expect(GIFFileInfo(contentsOf: gifURL) == nil)
+    }
+
+    private func makeTwoToneFrame(
+        width: Int,
+        height: Int,
+        top: TestImages.RGBA,
+        bottom: TestImages.RGBA
+    ) -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        let attributes: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any]]
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attributes as CFDictionary, &buffer)
+        let frame = buffer!
+        CVBufferSetAttachment(
+            frame,
+            kCVImageBufferCGColorSpaceKey,
+            CGColorSpace(name: CGColorSpace.sRGB)!,
+            .shouldPropagate
+        )
+        CVPixelBufferLockBaseAddress(frame, [])
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(frame)
+        let pixels = CVPixelBufferGetBaseAddress(frame)!.assumingMemoryBound(to: UInt8.self)
+        for y in 0..<height {
+            let color = y < height / 2 ? top : bottom
+            for x in 0..<width {
+                let offset = y * bytesPerRow + x * 4
+                pixels[offset] = color.blue
+                pixels[offset + 1] = color.green
+                pixels[offset + 2] = color.red
+                pixels[offset + 3] = 255
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(frame, [])
+        return frame
+    }
+}
+
+@MainActor
+struct GIFThumbnailAndPlayerTests {
+    @Test func aGIFCardShowsGIFTagAndOmitsPlayOnlyWhenNoSourceMP4Exists() {
+        let playableCard = ThumbnailCardView(
+            imageSize: CGSize(width: 400, height: 300),
+            duration: 12.4,
+            recordingFormat: .gif,
+            canPlay: true
+        )
+        let playableButtons = playableCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+        #expect(playableButtons.map { $0.accessibilityLabel() } == [
+            String(localized: "Copy"), String(localized: "Save"), String(localized: "Play"), String(localized: "Close"),
+        ])
+        #expect(playableCard.recordingFormat == .gif)
+        #expect(ThumbnailCardView.durationTagText(12.4, format: .gif) == "GIF 0:12")
+        #expect(ThumbnailCardView.durationTagText(12.4, format: .mp4) == "0:12")
+
+        let standaloneCard = ThumbnailCardView(
+            imageSize: CGSize(width: 400, height: 300),
+            duration: 4.0,
+            recordingFormat: .gif,
+            canPlay: false
+        )
+        let standaloneButtons = standaloneCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+        #expect(standaloneButtons.map { $0.accessibilityLabel() } == [
+            String(localized: "Copy"), String(localized: "Save"), String(localized: "Close"),
+        ])
+    }
+
+    @Test func copyingAGIFRecordingFromThumbnailEncodesCopiesGIFAndDeletesSourceMP4() async throws {
+        let sample = try await SampleRecording(format: .gif)
+        defer { sample.remove() }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        let controller = ThumbnailController(
+            storage: sample.storage,
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard
+        )
+        controller.show(sample.recording)
+        let card = try #require(controller.cards.first)
+
+        card.onCopy?()
+        for _ in 0..<400 where controller.hasPendingCaptures {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(!controller.hasPendingCaptures)
+        let copied = try #require(pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL])
+        #expect(copied == [sample.recording.gifURL])
+        #expect(FileManager.default.fileExists(atPath: sample.recording.gifURL.path))
+        #expect(!FileManager.default.fileExists(atPath: sample.recording.url.path))
+        #expect(GIFFileInfo(contentsOf: sample.recording.gifURL) != nil)
+        sample.storage.removeFiles()
+        #expect(!FileManager.default.fileExists(atPath: sample.recording.gifURL.path))
+    }
+
+    @Test func savingAGIFRecordingFromThumbnailMovesGIFIntoFolderAndCleansUpWorkingDirectory() async throws {
+        let sample = try await SampleRecording(format: .gif)
+        defer { sample.remove() }
+        let destination = sample.root.appending(path: "saved")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let controller = ThumbnailController(
+            storage: sample.storage,
+            saveDirectory: { destination },
+            showError: { error, _ in Issue.record(error) }
+        )
+        controller.show(sample.recording)
+        let card = try #require(controller.cards.first)
+
+        card.onSave?()
+        for _ in 0..<400 where controller.hasPendingCaptures {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(!controller.hasPendingCaptures)
+        let saved = destination.appending(path: sample.recording.gifURL.lastPathComponent)
+        #expect(FileManager.default.fileExists(atPath: saved.path))
+        #expect(GIFFileInfo(contentsOf: saved) != nil)
+        #expect(!FileManager.default.fileExists(atPath: sample.recording.url.deletingLastPathComponent().path))
+    }
+
+    @Test func playingAGIFRecordingHandsItsSourceMP4AndGIFFormatToThePlayer() async throws {
+        let sample = try await SampleRecording(format: .gif)
+        defer { sample.remove() }
+        let controller = ThumbnailController(storage: sample.storage)
+        var played: Recording?
+        controller.onPlay = { played = $0 }
+        controller.show(sample.recording)
+        let card = try #require(controller.cards.first)
+
+        card.onPlay?()
+
+        let recording = try #require(played)
+        #expect(recording.url == sample.recording.url)
+        #expect(recording.format == .gif)
+        #expect(!controller.hasPendingCaptures)
+        #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
+    }
+
+    @Test func aGIFThumbnailShowsConvertingStatusUntilReadyAndSurfacesEncodingErrors() async throws {
+        // Normal GIF recording transitions from converting tag to GIF duration tag once ready.
+        do {
+            let sample = try await SampleRecording(format: .gif)
+            defer { sample.remove() }
+            let controller = ThumbnailController(
+                storage: sample.storage,
+                showError: { error, _ in Issue.record(error) }
+            )
+            controller.show(sample.recording)
+            let card = try #require(controller.cards.first)
+
+            for _ in 0..<400 where card.isConvertingGIF {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+
+            #expect(!card.isConvertingGIF)
+            #expect(card.durationTagDisplayText == "GIF 0:01")
+            #expect(card.previewView.fileURL?() == sample.recording.gifURL)
+            card.onClose?()
+        }
+
+        // Corrupt source video surfaces GIF conversion error on the thumbnail without needing Copy/Save.
+        do {
+            let storage = try TestStorage()
+            defer { storage.remove() }
+            let folder = try storage.storage.makeCaptureDirectory()
+            let badMP4 = folder.appending(path: ScreenshotWriter.fileName(capturedAt: Date(), pathExtension: "mp4"))
+            try Data("not a video".utf8).write(to: badMP4)
+            let recording = Recording(
+                url: badMP4,
+                pointSize: CGSize(width: 200, height: 120),
+                duration: 1.0,
+                capturedAt: Date(),
+                format: .gif
+            )
+            var errorTitles: [String] = []
+            let controller = ThumbnailController(
+                storage: storage.storage,
+                showError: { _, title in errorTitles.append(title) }
+            )
+            controller.show(recording)
+            let card = try #require(controller.cards.first)
+
+            let expectedTitle = String(localized: "The recording could not be converted to GIF")
+            for _ in 0..<200 where errorTitles.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            // Give the parallel preview task time to settle and verify no duplicate alert fires.
+            try await Task.sleep(for: .milliseconds(50))
+
+            #expect(errorTitles == [expectedTitle])
+            #expect(!card.isConvertingGIF)
+            card.onClose?()
+        }
+
+        // Clicking Save while a failing GIF conversion runs reports only one alert.
+        do {
+            let storage = try TestStorage()
+            defer { storage.remove() }
+            let folder = try storage.storage.makeCaptureDirectory()
+            let badMP4 = folder.appending(path: ScreenshotWriter.fileName(capturedAt: Date(), pathExtension: "mp4"))
+            try Data("not a video".utf8).write(to: badMP4)
+            let recording = Recording(
+                url: badMP4,
+                pointSize: CGSize(width: 200, height: 120),
+                duration: 1.0,
+                capturedAt: Date(),
+                format: .gif
+            )
+            var errorTitles: [String] = []
+            let controller = ThumbnailController(
+                storage: storage.storage,
+                saveDirectory: { storage.root },
+                showError: { _, title in errorTitles.append(title) }
+            )
+            controller.show(recording)
+            let card = try #require(controller.cards.first)
+            card.onSave?()
+
+            for _ in 0..<200 where errorTitles.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try await Task.sleep(for: .milliseconds(50))
+
+            #expect(errorTitles.count == 1)
+            #expect(!card.isConvertingGIF)
+            card.onClose?()
+        }
+    }
+
+    @Test func switchingAnMP4ToGIFAndTrimmingInThePlayerSavesTheTrimmedGIF() async throws {
+        let sample = try await SampleRecording(format: .mp4)
+        defer { sample.remove() }
+        let destination = sample.root.appending(path: "saved")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let player = RecordingPlayerWindowController(
+            recording: sample.recording,
+            storage: sample.storage,
+            saveDirectory: { destination },
+            showError: { error, _ in Issue.record(error) }
+        )
+        let results = PlayerResults()
+        player.onClose = { results.values.append($0) }
+
+        #expect(player.model.format == .mp4)
+        player.model.format = .gif
+        player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
+        player.saveDocument(nil)
+        try await results.waitForOne()
+
+        let saved = destination.appending(path: sample.recording.gifURL.lastPathComponent)
+        let info = try #require(GIFFileInfo(contentsOf: saved))
+        #expect(abs(info.duration - 0.5) < 0.02)
+        let source = try #require(CGImageSourceCreateWithURL(saved as CFURL, nil))
+        let first = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(TestImages.pixel(of: first, x: 200, y: 120).isClose(to: .red, within: 12))
+        #expect(!FileManager.default.fileExists(atPath: sample.recording.url.deletingLastPathComponent().path))
+    }
+
+    @Test func copyingATrimmedGIFInThePlayerPutsTheTrimmedGIFOnTheClipboardAndDeletesTheSourceMP4() async throws {
+        let sample = try await SampleRecording(format: .gif)
+        defer { sample.remove() }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        let player = RecordingPlayerWindowController(
+            recording: sample.recording,
+            storage: sample.storage,
+            pasteboard: pasteboard,
+            showError: { error, _ in Issue.record(error) }
+        )
+        let results = PlayerResults()
+        player.onClose = { results.values.append($0) }
+
+        #expect(player.model.format == .gif)
+        player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
+        player.copyRecording(nil)
+        try await results.waitForOne()
+
+        #expect(results.values.first! == nil)
+        #expect(pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] == [sample.recording.gifURL])
+        let info = try #require(GIFFileInfo(contentsOf: sample.recording.gifURL))
+        #expect(abs(info.duration - 0.5) < 0.02)
+        #expect(!FileManager.default.fileExists(atPath: sample.recording.url.path))
+    }
+
+    @Test func closingPlayerAfterSwitchingFormatReturnsTheNewFormatAndCleansStaleGIFWhenSwitchingToMP4() async throws {
+        // MP4 -> GIF
+        do {
+            let sample = try await SampleRecording(format: .mp4)
+            defer { sample.remove() }
+            let player = RecordingPlayerWindowController(
+                recording: sample.recording,
+                storage: sample.storage,
+                showError: { error, _ in Issue.record(error) }
+            )
+            let results = PlayerResults()
+            player.onClose = { results.values.append($0) }
+
+            player.model.format = .gif
+            player.window.close()
+            try await results.waitForOne()
+
+            let returned = try #require(results.values.first ?? nil)
+            #expect(returned.format == .gif)
+            #expect(returned.url == sample.recording.url)
+        }
+
+        // GIF -> MP4 removes existing companion GIF
+        do {
+            let sample = try await SampleRecording(format: .gif)
+            defer { sample.remove() }
+            try await RecordingFiles.exportGIF(sample.recording.url, to: sample.recording.gifURL)
+            #expect(FileManager.default.fileExists(atPath: sample.recording.gifURL.path))
+
+            let player = RecordingPlayerWindowController(
+                recording: sample.recording,
+                storage: sample.storage,
+                showError: { error, _ in Issue.record(error) }
+            )
+            let results = PlayerResults()
+            player.onClose = { results.values.append($0) }
+
+            player.model.format = .mp4
+            player.window.close()
+            try await results.waitForOne()
+
+            let returned = try #require(results.values.first ?? nil)
+            #expect(returned.format == .mp4)
+            #expect(!FileManager.default.fileExists(atPath: sample.recording.gifURL.path))
+            #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
+        }
+    }
+
+    @Test func aFailedGIFSaveInThePlayerKeepsTheSourceRecordingAndItsTrims() async throws {
+        let sample = try await SampleRecording(format: .gif)
+        defer { sample.remove() }
+        let notAFolder = sample.root.appending(path: "not-a-folder")
+        try Data().write(to: notAFolder)
+        var errors = 0
+        let player = RecordingPlayerWindowController(
+            recording: sample.recording,
+            storage: sample.storage,
+            saveDirectory: { notAFolder },
+            showError: { _, _ in errors += 1 }
+        )
+        player.onClose = { _ in Issue.record("The player closed") }
+
+        player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
+        player.saveDocument(nil)
+        for _ in 0..<400 where errors == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(errors == 1)
+        #expect(!player.model.isBusy)
+        #expect(player.model.canUndo)
+        #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
+        player.onClose = nil
+        player.window.close()
+    }
+
+    @MainActor
+    private final class PlayerResults {
+        var values: [Recording?] = []
+
+        func waitForOne() async throws {
+            for _ in 0..<400 where values.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(values.count == 1)
+        }
+    }
+}

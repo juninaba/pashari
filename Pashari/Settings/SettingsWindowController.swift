@@ -11,11 +11,19 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             self, selector: #selector(windowDidChangeScreen(_:)),
             name: NSApplication.didChangeScreenParametersNotification, object: nil
         )
-        // The Record Area bar can turn sound on or off while Settings is open.
+        // The Record Area bar can change format or sound while Settings is open.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(recordingFormatDidChange(_:)),
+            name: Preferences.recordingFormatDidChangeNotification, object: nil
+        )
         NotificationCenter.default.addObserver(
             self, selector: #selector(recordingAudioDidChange(_:)),
             name: Preferences.recordingAudioDidChangeNotification, object: nil
         )
+    }
+
+    @objc private func recordingFormatDidChange(_ notification: Notification) {
+        model.reloadRecordingFormat()
     }
 
     @objc private func recordingAudioDidChange(_ notification: Notification) {

@@ -41,6 +41,16 @@
         }
       }
     },
+    "Audio is not available for GIF" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFでは音声を録音できません"
+          }
+        }
+      }
+    },
     "Black" : {
       "localizations" : {
         "ja" : {
@@ -171,6 +181,16 @@
         }
       }
     },
+    "Converting to GIF…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFに変換中…"
+          }
+        }
+      }
+    },
     "Copied" : {
       "localizations" : {
         "ja" : {
@@ -297,6 +317,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "フィルムカメラ"
+          }
+        }
+      }
+    },
+    "Format" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "形式"
           }
         }
       }
@@ -671,6 +701,16 @@
         }
       }
     },
+    "Recording format" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画形式"
+          }
+        }
+      }
+    },
     "Recover unsaved screenshots and recordings?" : {
       "localizations" : {
         "ja" : {
@@ -937,6 +977,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "テキストをコピーしました"
+          }
+        }
+      }
+    },
+    "The recording could not be converted to GIF" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画をGIFに変換できませんでした"
+          }
+        }
+      }
+    },
+    "The recording could not be converted to GIF." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画をGIFに変換できませんでした。"
           }
         }
       }

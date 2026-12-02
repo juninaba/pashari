@@ -17,7 +17,7 @@ final class PendingCapture {
 
     enum Kind: Equatable {
         case screenshot
-        case recording(duration: TimeInterval)
+        case recording(duration: TimeInterval, format: RecordingFormat)
     }
 
     let kind: Kind
@@ -26,6 +26,9 @@ final class PendingCapture {
     var screenFrame: CGRect?
     private let scale: CGFloat
     private var original: Screenshot?
+    private var sourceRecording: Recording?
+    private var folderURL: URL?
+    private var isPreparingCancelled = false
 
     private enum Backing {
         case preparing(Task<URL, Error>)
@@ -62,17 +65,44 @@ final class PendingCapture {
     }
 
     init(recording: Recording) {
-        kind = .recording(duration: recording.duration)
+        kind = .recording(duration: recording.duration, format: recording.format)
         pointSize = recording.pointSize
         capturedAt = recording.capturedAt
         scale = 1
-        backing = .ready(recording.url)
+        sourceRecording = recording
+        let folder = recording.url.deletingLastPathComponent()
+        folderURL = folder
+        switch recording.format {
+        case .mp4:
+            CaptureStorage.setPendingGIF(false, in: folder)
+            backing = .ready(recording.url)
+        case .gif:
+            let gifURL = recording.gifURL
+            if FileManager.default.fileExists(atPath: gifURL.path) {
+                CaptureStorage.setPendingGIF(false, in: folder)
+                backing = .ready(gifURL)
+            } else {
+                CaptureStorage.setPendingGIF(true, in: folder)
+                backing = .ready(recording.url)
+                startGIFEncoding(from: recording.url, to: gifURL)
+            }
+        }
     }
 
-    /// The recording, for a capture that is one, once its file is ready.
+    /// The playable source recording, when one is available (all MP4 recordings
+    /// and GIF recordings with their source MP4 still beside them).
     var recording: Recording? {
-        guard case .recording(let duration) = kind, let url = readyFileURL else { return nil }
-        return Recording(url: url, pointSize: pointSize, duration: duration, capturedAt: capturedAt)
+        sourceRecording
+    }
+
+    var recordingDuration: TimeInterval? {
+        guard case .recording(let duration, _) = kind else { return nil }
+        return duration
+    }
+
+    var recordingFormat: RecordingFormat? {
+        guard case .recording(_, let format) = kind else { return nil }
+        return format
     }
 
     /// `screenScale` stands in for the pixels per point of a recording,
@@ -86,11 +116,70 @@ final class PendingCapture {
             guard let info = RecordingFileInfo(contentsOf: file) else {
                 throw CaptureError.cannotReadRecording(file)
             }
-            kind = .recording(duration: info.duration)
-            scale = screenScale
-            pointSize = CGSize(width: info.pixelSize.width / screenScale, height: info.pixelSize.height / screenScale)
-            capturedAt = try file.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
-            backing = .ready(try storage.restore(file))
+            let pointSize = CGSize(
+                width: info.pixelSize.width / screenScale,
+                height: info.pixelSize.height / screenScale
+            )
+            let capturedAt = try file.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
+            let restored = try storage.restore(file)
+            let restoredFolder = restored.deletingLastPathComponent()
+            let format: RecordingFormat = CaptureStorage.isPendingGIF(in: restoredFolder) ? .gif : .mp4
+            let recording = Recording(
+                url: restored,
+                pointSize: pointSize,
+                duration: info.duration,
+                capturedAt: capturedAt,
+                format: format
+            )
+            self.kind = .recording(duration: info.duration, format: format)
+            self.scale = screenScale
+            self.pointSize = pointSize
+            self.capturedAt = capturedAt
+            self.sourceRecording = recording
+            self.folderURL = restoredFolder
+            if format == .gif {
+                self.backing = .ready(restored)
+                startGIFEncoding(from: recording.url, to: recording.gifURL)
+            } else {
+                self.backing = .ready(restored)
+            }
+            return
+        }
+        if file.pathExtension == "gif" {
+            guard let info = GIFFileInfo(contentsOf: file) else {
+                throw CaptureError.cannotReadRecording(file)
+            }
+            let capturedAt = try file.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
+            let restored = try storage.restore(file)
+            let siblingMP4 = restored.deletingPathExtension().appendingPathExtension("mp4")
+            if let mp4Info = RecordingFileInfo(contentsOf: siblingMP4) {
+                let pointSize = CGSize(
+                    width: mp4Info.pixelSize.width / screenScale,
+                    height: mp4Info.pixelSize.height / screenScale
+                )
+                self.kind = .recording(duration: mp4Info.duration, format: .gif)
+                self.scale = screenScale
+                self.pointSize = pointSize
+                self.capturedAt = capturedAt
+                self.sourceRecording = Recording(
+                    url: siblingMP4,
+                    pointSize: pointSize,
+                    duration: mp4Info.duration,
+                    capturedAt: capturedAt,
+                    format: .gif
+                )
+            } else {
+                self.kind = .recording(duration: info.duration, format: .gif)
+                self.scale = screenScale
+                self.pointSize = CGSize(
+                    width: info.pixelSize.width / screenScale,
+                    height: info.pixelSize.height / screenScale
+                )
+                self.capturedAt = capturedAt
+                self.sourceRecording = nil
+            }
+            self.folderURL = restored.deletingLastPathComponent()
+            self.backing = .ready(restored)
             return
         }
         guard try Self.hasPNGEnd(at: file),
@@ -108,7 +197,9 @@ final class PendingCapture {
         pointSize = CGSize(width: width / scale, height: height / scale)
         capturedAt = try file.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
         kind = .screenshot
-        backing = .ready(try storage.restore(file))
+        let restored = try storage.restore(file)
+        folderURL = restored.deletingLastPathComponent()
+        backing = .ready(restored)
     }
 
     private static func hasPNGEnd(at url: URL) throws -> Bool {
@@ -136,6 +227,9 @@ final class PendingCapture {
             let url = try await task.value
             original = nil
             backing = .ready(url)
+            if url.pathExtension == RecordingFormat.gif.pathExtension {
+                CaptureStorage.setPendingGIF(false, in: url.deletingLastPathComponent())
+            }
             return url
         }
     }
@@ -155,10 +249,18 @@ final class PendingCapture {
     /// corner), or of all of it.
     func thumbnail(of part: CGRect? = nil, maxPixelSize: Int) async throws -> CGImage {
         if case .recording = kind {
-            let frame = try await Self.firstFrame(of: fileURL(), maxPixelSize: part == nil ? maxPixelSize : nil)
-            guard let part else { return frame }
-            let screenshot = Screenshot(image: frame, scale: CGFloat(frame.width) / pointSize.width, capturedAt: capturedAt)
-            return try await Self.resize(screenshot.cropped(to: part)?.image ?? frame, maxPixelSize: maxPixelSize)
+            let frame: CGImage
+            if let sourceURL = sourceRecording?.url {
+                do {
+                    frame = try await Self.firstFrame(of: sourceURL, maxPixelSize: part == nil ? maxPixelSize : nil)
+                } catch {
+                    guard recordingFormat == .gif, let gifURL = readyFileURL else { throw error }
+                    frame = try await Self.readImage(from: gifURL, maxPixelSize: part == nil ? maxPixelSize : nil)
+                }
+            } else {
+                frame = try await Self.readImage(from: fileURL(), maxPixelSize: part == nil ? maxPixelSize : nil)
+            }
+            return try await croppedThumbnail(of: frame, part: part, maxPixelSize: maxPixelSize)
         }
         guard let part else {
             if let original {
@@ -179,6 +281,19 @@ final class PendingCapture {
         }
         let image = screenshot.cropped(to: part)?.image ?? screenshot.image
         return try await Self.resize(image, maxPixelSize: maxPixelSize)
+    }
+
+    /// Reads the first frame of the finished GIF file as a thumbnail fallback
+    /// when extracting the first frame from the source MP4 failed.
+    func gifThumbnail(of part: CGRect? = nil, maxPixelSize: Int) async throws -> CGImage {
+        let frame = try await Self.readImage(from: fileURL(), maxPixelSize: part == nil ? maxPixelSize : nil)
+        return try await croppedThumbnail(of: frame, part: part, maxPixelSize: maxPixelSize)
+    }
+
+    private func croppedThumbnail(of frame: CGImage, part: CGRect?, maxPixelSize: Int) async throws -> CGImage {
+        guard let part else { return frame }
+        let screenshot = Screenshot(image: frame, scale: CGFloat(frame.width) / pointSize.width, capturedAt: capturedAt)
+        return try await Self.resize(screenshot.cropped(to: part)?.image ?? frame, maxPixelSize: maxPixelSize)
     }
 
     @concurrent
@@ -245,12 +360,71 @@ final class PendingCapture {
 
     // MARK: - Working files
 
+    /// Encodes `sourceURL` off the main thread, then checks cancellation and
+    /// publishes `gifURL` synchronously on `MainActor` so ownership handoff to
+    /// the player can never race with publishing a stale GIF.
+    private func startGIFEncoding(from sourceURL: URL, to gifURL: URL) {
+        let folder = gifURL.deletingLastPathComponent()
+        backing = .preparing(Task { [weak self] in
+            let temp = folder.appending(path: "encoding-\(UUID().uuidString).gif")
+            do {
+                try await GIFEncoder.encode(from: sourceURL, to: temp)
+                guard let self, !self.isPreparingCancelled, !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: temp)
+                    throw CancellationError()
+                }
+                try RecordingFiles.publishTemporaryGIF(temp, to: gifURL)
+                return gifURL
+            } catch {
+                try? FileManager.default.removeItem(at: temp)
+                if error is CancellationError || error is CaptureError {
+                    throw error
+                }
+                throw CaptureError.cannotEncodeGIF
+            }
+        })
+        Task {
+            _ = try? await fileURL()
+        }
+    }
+
+    /// Cancels background GIF encoding without removing the source video, e.g.
+    /// when opening the recording in the player.
+    func cancelPreparing() {
+        isPreparingCancelled = true
+        if case .preparing(let task) = backing {
+            task.cancel()
+        }
+    }
+
+    /// Removes the source MP4 beside a delivered GIF so only the delivered GIF
+    /// remains on disk until quit.
+    func removeSourceVideoAfterDelivery() {
+        guard let sourceRecording, sourceRecording.format == .gif else { return }
+        CaptureStorage.setPendingGIF(false, in: sourceRecording.url.deletingLastPathComponent())
+        try? FileManager.default.removeItem(at: sourceRecording.url)
+        self.sourceRecording = nil
+    }
+
     /// Deletes the working file after delivery or discard. If the file is
     /// still being written, this waits for that first; otherwise the file
     /// would appear after it was meant to be deleted.
     func removeFile() async {
-        guard let url = try? await fileURL() else { return }
-        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        let folder: URL?
+        switch backing {
+        case .ready(let url):
+            folder = folderURL ?? url.deletingLastPathComponent()
+        case .preparing(let task):
+            if sourceRecording != nil {
+                isPreparingCancelled = true
+                task.cancel()
+            }
+            let url = try? await task.value
+            folder = folderURL ?? url?.deletingLastPathComponent()
+        }
+        if let folder {
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     @concurrent
