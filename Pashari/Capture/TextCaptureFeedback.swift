@@ -7,6 +7,7 @@ enum TextCaptureFeedback {
     case recognitionFailed
     case copyFailed
 
+    static let duration: Duration = .seconds(2)
     private static var panel: NSPanel?
 
     private var message: String {
@@ -47,7 +48,7 @@ enum TextCaptureFeedback {
         Self.panel = panel
         panel.orderFrontRegardless()
         Task {
-            try? await Task.sleep(for: CaptureFeedbackView.duration)
+            try? await Task.sleep(for: Self.duration)
             panel.orderOut(nil)
             if Self.panel === panel { Self.panel = nil }
         }

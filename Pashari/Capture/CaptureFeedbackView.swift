@@ -1,8 +1,6 @@
 import AppKit
 
 final class CaptureFeedbackView: NSVisualEffectView {
-    static let duration: Duration = .seconds(2)
-
     init(message: String) {
         let label = NSTextField(labelWithString: message)
         label.font = .systemFont(ofSize: 13, weight: .medium)
