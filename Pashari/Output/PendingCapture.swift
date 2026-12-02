@@ -33,6 +33,7 @@ final class PendingCapture {
     private enum Backing {
         case preparing(Task<URL, Error>)
         case ready(URL)
+        case failed
     }
     private var backing: Backing
 
@@ -41,6 +42,11 @@ final class PendingCapture {
     var readyFileURL: URL? {
         guard case .ready(let url) = backing else { return nil }
         return url
+    }
+
+    var isPreparingGIF: Bool {
+        guard recordingFormat == .gif, case .preparing = backing else { return false }
+        return true
     }
 
     init(screenshot: Screenshot, storage: CaptureStorage) {
@@ -219,18 +225,35 @@ final class PendingCapture {
     }
 
     /// Keeps the original if writing fails: it may be the only copy left.
+    /// A failed GIF conversion can be retried on the next Copy or Save from
+    /// the retained source MP4.
     func fileURL() async throws -> URL {
         switch backing {
         case .ready(let url):
             return url
-        case .preparing(let task):
-            let url = try await task.value
-            original = nil
-            backing = .ready(url)
-            if url.pathExtension == RecordingFormat.gif.pathExtension {
-                CaptureStorage.setPendingGIF(false, in: url.deletingLastPathComponent())
+        case .failed:
+            guard let sourceRecording, sourceRecording.format == .gif else {
+                throw CaptureError.cannotEncodeGIF
             }
-            return url
+            isPreparingCancelled = false
+            startGIFEncoding(from: sourceRecording.url, to: sourceRecording.gifURL, eager: false)
+            return try await fileURL()
+        case .preparing(let task):
+            do {
+                let url = try await task.value
+                original = nil
+                backing = .ready(url)
+                if url.pathExtension == RecordingFormat.gif.pathExtension {
+                    CaptureStorage.setPendingGIF(false, in: url.deletingLastPathComponent())
+                }
+                return url
+            } catch {
+                if !(error is CancellationError), sourceRecording?.format == .gif,
+                   case .preparing(let current) = backing, current == task {
+                    backing = .failed
+                }
+                throw error
+            }
         }
     }
 
@@ -363,7 +386,7 @@ final class PendingCapture {
     /// Encodes `sourceURL` off the main thread, then checks cancellation and
     /// publishes `gifURL` synchronously on `MainActor` so ownership handoff to
     /// the player can never race with publishing a stale GIF.
-    private func startGIFEncoding(from sourceURL: URL, to gifURL: URL) {
+    private func startGIFEncoding(from sourceURL: URL, to gifURL: URL, eager: Bool = true) {
         let folder = gifURL.deletingLastPathComponent()
         backing = .preparing(Task { [weak self] in
             let temp = folder.appending(path: "encoding-\(UUID().uuidString).gif")
@@ -383,8 +406,10 @@ final class PendingCapture {
                 throw CaptureError.cannotEncodeGIF
             }
         })
-        Task {
-            _ = try? await fileURL()
+        if eager {
+            Task {
+                _ = try? await fileURL()
+            }
         }
     }
 
@@ -414,6 +439,8 @@ final class PendingCapture {
         switch backing {
         case .ready(let url):
             folder = folderURL ?? url.deletingLastPathComponent()
+        case .failed:
+            folder = folderURL
         case .preparing(let task):
             if sourceRecording != nil {
                 isPreparingCancelled = true

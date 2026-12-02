@@ -147,7 +147,7 @@ final class ThumbnailController {
         // Keep Retina detail when a display change moves this card to another screen.
         let maxPixelSize = Int(ThumbnailLayout.maximumPreviewSize.width * max(2, screen.backingScaleFactor))
         let part = ThumbnailLayout.previewedPart(of: capture.pointSize)
-        let isEncodingGIF = capture.recordingFormat == .gif && capture.readyFileURL == nil
+        let isEncodingGIF = capture.isPreparingGIF
         entry.previewTask = Task { [weak self, weak card] in
             do {
                 try Task.checkCancellation()
@@ -162,13 +162,15 @@ final class ThumbnailController {
             }
         }
         if isEncodingGIF {
+            let previewTask = entry.previewTask
             card.setConvertingGIF(true)
             entry.encodeTask = Task { [weak self, weak card] in
                 do {
                     _ = try await capture.fileURL()
                     guard !Task.isCancelled else { return }
                     card?.setConvertingGIF(false)
-                    if let card, !card.hasPicture {
+                    await previewTask?.value
+                    if let card, !Task.isCancelled, !card.hasPicture {
                         if let image = try? await capture.gifThumbnail(of: part, maxPixelSize: maxPixelSize),
                            !Task.isCancelled {
                             card.show(image)
@@ -254,6 +256,10 @@ final class ThumbnailController {
     ) {
         guard capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted else { return }
         updateActions(for: capture)
+        if capture.recordingFormat == .gif, capture.readyFileURL == nil,
+           let entry = entries.first(where: { $0.capture === capture }) {
+            entry.card?.setConvertingGIF(true)
+        }
         Task {
             defer {
                 capturesBeingDelivered.remove(ObjectIdentifier(capture))
@@ -263,7 +269,8 @@ final class ThumbnailController {
                 try await output(capture)
                 complete(capture, keepingFile: keepingFile, message: message)
             } catch {
-                if let entry = entries.first(where: { $0.capture === capture }) {
+                if capture.recordingFormat == .gif,
+                   let entry = entries.first(where: { $0.capture === capture }) {
                     entry.hasReportedBackgroundError = true
                     entry.card?.setConvertingGIF(false)
                 }

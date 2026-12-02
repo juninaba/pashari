@@ -168,8 +168,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             switch model.format {
             case .mp4:
                 let recording = try await trimmedRecording()
-                CaptureStorage.setPendingGIF(false, in: recording.url.deletingLastPathComponent())
-                try? FileManager.default.removeItem(at: recording.gifURL)
                 guard Clipboard.copy(fileURL: recording.url, to: pasteboard) else {
                     throw CaptureError.cannotWriteClipboard
                 }
@@ -178,28 +176,54 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
                 storage.recordDelivery(of: recording.url)
             case .gif:
                 let folder = recording.url.deletingLastPathComponent()
-                let gifURL = recording.gifURL
-                let trimmed = history.isTrimmed
-                if trimmed || !FileManager.default.fileExists(atPath: gifURL.path) {
-                    CaptureStorage.setPendingGIF(true, in: folder)
-                    model.exportKind = .convertingToGIF
-                    model.isExporting = true
-                    defer { model.isExporting = false }
-                    try await RecordingFiles.exportGIF(
-                        recording.url,
-                        range: trimmed ? history.current : nil,
-                        to: gifURL
-                    )
-                }
-                guard Clipboard.copy(fileURL: gifURL, to: pasteboard) else {
-                    if trimmed {
-                        try? FileManager.default.removeItem(at: gifURL)
+                if history.isTrimmed {
+                    // Stage trimmed clipboard exports in a fresh delivered
+                    // folder so the trimmed GIF can never coexist with the
+                    // untrimmed source MP4 on a crash.
+                    let deliveredFolder = try storage.makeCaptureDirectory()
+                    let deliveredGIF = deliveredFolder.appending(path: recording.gifURL.lastPathComponent)
+                    // Mark delivered before writing so a crash mid-export
+                    // never offers the staging copy beside the untouched source.
+                    storage.recordDelivery(of: deliveredGIF)
+                    do {
+                        model.exportKind = .convertingToGIF
+                        model.isExporting = true
+                        defer { model.isExporting = false }
+                        try await RecordingFiles.exportGIF(recording.url, range: history.current, to: deliveredGIF)
+                        guard Clipboard.copy(fileURL: deliveredGIF, to: pasteboard) else {
+                            throw CaptureError.cannotWriteClipboard
+                        }
+                    } catch {
+                        try? FileManager.default.removeItem(at: deliveredFolder)
+                        throw error
                     }
-                    throw CaptureError.cannotWriteClipboard
+                    try? FileManager.default.removeItem(at: folder)
+                } else {
+                    let gifURL = recording.gifURL
+                    if !FileManager.default.fileExists(atPath: gifURL.path) {
+                        let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
+                        CaptureStorage.setPendingGIF(true, in: folder)
+                        model.exportKind = .convertingToGIF
+                        model.isExporting = true
+                        defer { model.isExporting = false }
+                        do {
+                            try await RecordingFiles.exportGIF(recording.url, to: gifURL)
+                        } catch {
+                            if !hadPendingMarker {
+                                CaptureStorage.setPendingGIF(false, in: folder)
+                            }
+                            throw error
+                        }
+                    }
+                    guard Clipboard.copy(fileURL: gifURL, to: pasteboard) else {
+                        throw CaptureError.cannotWriteClipboard
+                    }
+                    // Record delivery before removing the source MP4 so a crash
+                    // in between never brings the copied GIF back as unsaved work.
+                    storage.recordDelivery(of: gifURL)
+                    CaptureStorage.setPendingGIF(false, in: folder)
+                    try? FileManager.default.removeItem(at: recording.url)
                 }
-                CaptureStorage.setPendingGIF(false, in: folder)
-                try? FileManager.default.removeItem(at: recording.url)
-                storage.recordDelivery(of: gifURL)
             }
         }
     }
@@ -224,15 +248,23 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
                 if !history.isTrimmed, FileManager.default.fileExists(atPath: gifURL.path) {
                     _ = try await RecordingFiles.move(gifURL, into: saveDirectory())
                 } else {
+                    let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
                     CaptureStorage.setPendingGIF(true, in: folder)
                     model.exportKind = .convertingToGIF
                     model.isExporting = true
                     defer { model.isExporting = false }
-                    _ = try await RecordingFiles.exportGIF(
-                        recording.url,
-                        range: history.isTrimmed ? history.current : nil,
-                        into: saveDirectory()
-                    )
+                    do {
+                        _ = try await RecordingFiles.exportGIF(
+                            recording.url,
+                            range: history.isTrimmed ? history.current : nil,
+                            into: saveDirectory()
+                        )
+                    } catch {
+                        if !hadPendingMarker {
+                            CaptureStorage.setPendingGIF(false, in: folder)
+                        }
+                        throw error
+                    }
                 }
             }
             try? FileManager.default.removeItem(at: folder)
@@ -278,9 +310,14 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         model.exportKind = .trimming
         model.isExporting = true
         defer { model.isExporting = false }
+        // Invalidate any cached untrimmed GIF before replacing the source MP4
+        // so a crash can never pair the old GIF with the trimmed video.
+        if model.format == .gif {
+            CaptureStorage.setPendingGIF(true, in: folder)
+        }
+        try? FileManager.default.removeItem(at: recording.gifURL)
         try await RecordingFiles.trim(recording.url, to: range)
         CaptureStorage.setPendingGIF(model.format == .gif, in: folder)
-        try? FileManager.default.removeItem(at: recording.gifURL)
         recording = Recording(
             url: recording.url,
             pointSize: recording.pointSize,

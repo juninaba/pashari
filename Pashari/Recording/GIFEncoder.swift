@@ -14,18 +14,7 @@ nonisolated struct GIFFileInfo: Equatable, Sendable {
 
     /// Nil when the file is not a complete GIF.
     init?(contentsOf url: URL) {
-        guard Self.hasGIFHeaderAndTrailer(at: url),
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              CGImageSourceGetType(source) == UTType.gif.identifier as CFString else {
-            return nil
-        }
-        let count = CGImageSourceGetCount(source)
-        guard count > 0,
-              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
-              let firstProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = (firstProperties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
-              let height = (firstProperties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
-              width > 0, height > 0 else {
+        guard let (source, count, size) = Self.openValidatedGIF(at: url) else {
             return nil
         }
         var totalDuration: TimeInterval = 0
@@ -42,8 +31,32 @@ nonisolated struct GIFFileInfo: Equatable, Sendable {
                 ?? 0.1
             totalDuration += delay
         }
-        pixelSize = CGSize(width: width, height: height)
+        pixelSize = size
         duration = totalDuration
+    }
+
+    /// Cheap O(1) completeness check (header, trailer, and first frame only)
+    /// for scanning interrupted runs without decoding every frame's metadata.
+    static func isValidGIF(at url: URL) -> Bool {
+        openValidatedGIF(at: url) != nil
+    }
+
+    private static func openValidatedGIF(at url: URL) -> (source: CGImageSource, count: Int, size: CGSize)? {
+        guard hasGIFHeaderAndTrailer(at: url),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetType(source) == UTType.gif.identifier as CFString else {
+            return nil
+        }
+        let count = CGImageSourceGetCount(source)
+        guard count > 0,
+              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+              let firstProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (firstProperties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (firstProperties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              width > 0, height > 0 else {
+            return nil
+        }
+        return (source, count, CGSize(width: width, height: height))
     }
 
     private static func hasGIFHeaderAndTrailer(at url: URL) -> Bool {
@@ -74,6 +87,11 @@ nonisolated enum GIFEncoder {
     /// GIFs stay sharp enough for UI text without ballooning in size.
     static let maximumSide = 1280
     static let maxFramesPerSecond: Double = 15
+    /// Caps frame count and total rasterized pixels across all frames so long,
+    /// high-motion recordings stay bounded in memory and file size (ImageIO
+    /// buffers added GIF frames until finalize).
+    static let maximumFrameCount = 450
+    static let maximumTotalPixels = 150_000_000
     /// Browsers clamp 0–1 cs delays up to 10 cs; 2 cs (0.02 s) is the lowest
     /// universally respected delay.
     static let minimumDelayCentiseconds = 2
@@ -200,6 +218,44 @@ nonisolated enum GIFEncoder {
         return CMTime(seconds: 1.0 / clamped, preferredTimescale: 60_000)
     }
 
+    /// Plans frames and output size while staying within `maximumFrameCount`
+    /// and `maximumTotalPixels` on long, high-motion clips.
+    static func budgetedPlanAndSize(
+        timestamps: [CMTime],
+        range: CMTimeRange,
+        pixelSize: CGSize,
+        maximumSide: Int = maximumSide,
+        maxFramesPerSecond: Double = maxFramesPerSecond,
+        maximumFrameCount: Int = maximumFrameCount,
+        maximumTotalPixels: Int = maximumTotalPixels
+    ) -> (frames: [PlannedFrame], size: (width: Int, height: Int)) {
+        var frames = planFrames(
+            timestamps: timestamps,
+            range: range,
+            maxFramesPerSecond: maxFramesPerSecond
+        )
+        let frameCap = max(1, maximumFrameCount)
+        if frames.count > frameCap, range.duration.isNumeric, range.duration.seconds > 0 {
+            let budgetFPS = max(1.0, min(maxFramesPerSecond, Double(frameCap) / range.duration.seconds))
+            frames = planFrames(
+                timestamps: timestamps,
+                range: range,
+                maxFramesPerSecond: budgetFPS
+            )
+        }
+        var size = outputSize(for: pixelSize, maximumSide: maximumSide)
+        let pixelCap = Double(max(1, maximumTotalPixels))
+        let totalPixels = Double(max(frames.count, 1)) * Double(size.width) * Double(size.height)
+        if totalPixels > pixelCap {
+            let scale = sqrt(pixelCap / totalPixels)
+            size = (
+                width: max(1, Int((Double(size.width) * scale).rounded(.down))),
+                height: max(1, Int((Double(size.height) * scale).rounded(.down)))
+            )
+        }
+        return (frames, size)
+    }
+
     @concurrent
     static func encode(
         from url: URL,
@@ -239,16 +295,17 @@ nonisolated enum GIFEncoder {
 
             let timestamps = try readSampleTimestamps(asset: asset, track: track, range: exportRange)
             try Task.checkCancellation()
-            let schedule = planFrames(
+            let (schedule, targetSize) = budgetedPlanAndSize(
                 timestamps: timestamps,
                 range: exportRange,
+                pixelSize: naturalSize,
+                maximumSide: maximumSide,
                 maxFramesPerSecond: maxFramesPerSecond
             )
             guard !schedule.isEmpty else {
                 throw CaptureError.cannotEncodeGIF
             }
 
-            let targetSize = outputSize(for: naturalSize, maximumSide: maximumSide)
             guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
                   let context = CGContext(
                       data: nil,
@@ -289,19 +346,26 @@ nonisolated enum GIFEncoder {
             guard reader.startReading() else {
                 throw reader.error ?? CaptureError.cannotEncodeGIF
             }
+            defer {
+                if reader.status == .reading {
+                    reader.cancelReading()
+                }
+            }
 
-            func nextDecodedFrame() -> (buffer: CVPixelBuffer, pts: CMTime)? {
+            func nextDecodedFrame() throws -> (buffer: CVPixelBuffer, pts: CMTime)? {
                 while let sample = videoOutput.copyNextSampleBuffer() {
                     guard let buffer = sample.imageBuffer else { continue }
                     return (buffer, sample.presentationTimeStamp)
                 }
+                if reader.status == .failed {
+                    throw reader.error ?? CaptureError.cannotEncodeGIF
+                }
                 return nil
             }
 
-            var current = nextDecodedFrame()
-            var upcoming = nextDecodedFrame()
+            var current = try nextDecodedFrame()
+            var upcoming = try nextDecodedFrame()
             guard current != nil else {
-                reader.cancelReading()
                 throw CaptureError.cannotEncodeGIF
             }
 
@@ -311,10 +375,9 @@ nonisolated enum GIFEncoder {
                 try Task.checkCancellation()
                 while let next = upcoming, next.pts <= planned.sourceTime {
                     current = next
-                    upcoming = nextDecodedFrame()
+                    upcoming = try nextDecodedFrame()
                 }
                 guard let active = current else {
-                    reader.cancelReading()
                     throw CaptureError.cannotEncodeGIF
                 }
                 try autoreleasepool {
@@ -348,7 +411,6 @@ nonisolated enum GIFEncoder {
             if reader.status == .failed {
                 throw reader.error ?? CaptureError.cannotEncodeGIF
             }
-            reader.cancelReading()
             try Task.checkCancellation()
 
             guard CGImageDestinationFinalize(gifDestination) else {
@@ -376,8 +438,14 @@ nonisolated enum GIFEncoder {
         guard reader.startReading() else {
             throw reader.error ?? CaptureError.cannotEncodeGIF
         }
+        defer {
+            if reader.status == .reading {
+                reader.cancelReading()
+            }
+        }
         var timestamps: [CMTime] = []
         while let sample = output.copyNextSampleBuffer() {
+            try Task.checkCancellation()
             guard CMSampleBufferGetNumSamples(sample) > 0 else { continue }
             timestamps.append(sample.presentationTimeStamp)
         }

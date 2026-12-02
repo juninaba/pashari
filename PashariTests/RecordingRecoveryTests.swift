@@ -94,6 +94,7 @@ struct RecordingRecoveryTests {
         }
 
         let capture = try #require(restored)
+        #expect(!FileManager.default.fileExists(atPath: gif.deletingLastPathComponent().path))
         #expect(capture.kind == .recording(duration: 1.5, format: .gif))
         #expect(capture.pointSize == CGSize(width: 32, height: 24))
         #expect(capture.readyFileURL?.lastPathComponent == gif.lastPathComponent)

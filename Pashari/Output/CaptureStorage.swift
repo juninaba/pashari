@@ -22,17 +22,20 @@ final class CaptureStorage {
     }
 
     func makeCaptureDirectory() throws -> URL {
-        let manager = FileManager.default
-        if runLock == nil {
-            try manager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
-            try excludeRootFromBackup()
-            try manager.createDirectory(at: directory, withIntermediateDirectories: false)
-            // A scanner may briefly lock the empty directory before we do.
-            runLock = try RunLock(directory, wait: true)
-        }
+        try ensureRunDirectory()
         let capture = directory.appending(path: UUID().uuidString)
-        try manager.createDirectory(at: capture, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: capture, withIntermediateDirectories: false)
         return capture
+    }
+
+    private func ensureRunDirectory() throws {
+        guard runLock == nil else { return }
+        let manager = FileManager.default
+        try manager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+        try excludeRootFromBackup()
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        // A scanner may briefly lock the empty directory before we do.
+        runLock = try RunLock(directory, wait: true)
     }
 
     /// Holds the locks through the user's choice and the resulting file operations.
@@ -82,11 +85,55 @@ final class CaptureStorage {
     }
 
     func restore(_ file: URL) throws -> URL {
+        let manager = FileManager.default
         let capture = file.deletingLastPathComponent()
         try clearAmbiguousDropMarker(in: capture)
+        let formatMarker = Self.gifFormatMarker(in: capture)
+
+        if file.pathExtension == "gif" {
+            let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
+            let hasValidSiblingMP4 = isRegularFile(siblingMP4) && RecordingFileInfo(contentsOf: siblingMP4) != nil
+            if isRegularFile(siblingMP4), !hasValidSiblingMP4 {
+                try? manager.removeItem(at: siblingMP4)
+            }
+            if isRegularFile(formatMarker) {
+                try? manager.removeItem(at: formatMarker)
+            }
+            if hasValidSiblingMP4,
+               let entries = try? manager.contentsOfDirectory(atPath: capture.path),
+               Set(entries) == [file.lastPathComponent, siblingMP4.lastPathComponent] {
+                // Move the capture directory atomically as one unit so the GIF
+                // and its sibling source MP4 can never be split across runs.
+                let oldRun = capture.deletingLastPathComponent()
+                try ensureRunDirectory()
+                let targetDirectory = directory.appending(path: UUID().uuidString)
+                try manager.moveItem(at: capture, to: targetDirectory)
+                _ = rmdir(oldRun.path)
+                return targetDirectory.appending(path: file.lastPathComponent)
+            }
+            let targetDirectory = try makeCaptureDirectory()
+            let destination = targetDirectory.appending(path: file.lastPathComponent)
+            do {
+                try manager.moveItem(at: file, to: destination)
+                if hasValidSiblingMP4 {
+                    try manager.moveItem(
+                        at: siblingMP4,
+                        to: targetDirectory.appending(path: siblingMP4.lastPathComponent)
+                    )
+                }
+            } catch {
+                if manager.fileExists(atPath: destination.path) {
+                    try? manager.moveItem(at: destination, to: file)
+                }
+                try? manager.removeItem(at: targetDirectory)
+                throw error
+            }
+            removeEmptyCaptureDirectory(capture)
+            return destination
+        }
+
         let targetDirectory = try makeCaptureDirectory()
         let destination = targetDirectory.appending(path: file.lastPathComponent)
-        let formatMarker = Self.gifFormatMarker(in: capture)
         let pendingGIF = file.pathExtension == "mp4" && isRegularFile(formatMarker)
         if pendingGIF {
             // Establish the marker in the destination before moving the MP4 so
@@ -94,28 +141,13 @@ final class CaptureStorage {
             Self.setPendingGIF(true, in: targetDirectory)
         }
         do {
-            try FileManager.default.moveItem(at: file, to: destination)
+            try manager.moveItem(at: file, to: destination)
         } catch {
-            try? FileManager.default.removeItem(at: targetDirectory)
+            try? manager.removeItem(at: targetDirectory)
             throw error
         }
         if pendingGIF {
-            try? FileManager.default.removeItem(at: formatMarker)
-        } else if file.pathExtension == "gif" {
-            let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
-            if isRegularFile(siblingMP4) {
-                if RecordingFileInfo(contentsOf: siblingMP4) != nil {
-                    try? FileManager.default.moveItem(
-                        at: siblingMP4,
-                        to: targetDirectory.appending(path: siblingMP4.lastPathComponent)
-                    )
-                } else {
-                    try? FileManager.default.removeItem(at: siblingMP4)
-                }
-            }
-            if isRegularFile(formatMarker) {
-                try? FileManager.default.removeItem(at: formatMarker)
-            }
+            try? manager.removeItem(at: formatMarker)
         }
         removeEmptyCaptureDirectory(capture)
         return destination
@@ -125,16 +157,7 @@ final class CaptureStorage {
         let capture = file.deletingLastPathComponent()
         try clearAmbiguousDropMarker(in: capture)
         try FileManager.default.removeItem(at: file)
-        if file.pathExtension == "gif" {
-            let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
-            if isRegularFile(siblingMP4) {
-                try? FileManager.default.removeItem(at: siblingMP4)
-            }
-        }
-        let formatMarker = Self.gifFormatMarker(in: capture)
-        if isRegularFile(formatMarker) {
-            try? FileManager.default.removeItem(at: formatMarker)
-        }
+        removeGIFCompanions(of: file, in: capture)
         removeEmptyCaptureDirectory(capture)
     }
 
@@ -170,16 +193,7 @@ final class CaptureStorage {
                     do {
                         guard let file = droppedFile(in: try captureFiles(in: capture), markedBy: marker) else { continue }
                         try manager.removeItem(at: file)
-                        if file.pathExtension == "gif" {
-                            let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
-                            if isRegularFile(siblingMP4) {
-                                try? manager.removeItem(at: siblingMP4)
-                            }
-                        }
-                        let formatMarker = Self.gifFormatMarker(in: capture)
-                        if isRegularFile(formatMarker) {
-                            try? manager.removeItem(at: formatMarker)
-                        }
+                        removeGIFCompanions(of: file, in: capture)
                         try manager.removeItem(at: marker)
                         removeEmptyCaptureDirectory(capture)
                     } catch {
@@ -246,7 +260,7 @@ final class CaptureStorage {
             guard var files = try? captureFiles(in: capture) else { continue }
             let validGIFBaseNames = Set(
                 files
-                    .filter { $0.pathExtension == "gif" && GIFFileInfo(contentsOf: $0) != nil }
+                    .filter { $0.pathExtension == "gif" && GIFFileInfo.isValidGIF(at: $0) }
                     .map { $0.deletingPathExtension().lastPathComponent }
             )
             // A recording that was cut short cannot be played. Its folder
@@ -300,6 +314,20 @@ final class CaptureStorage {
 
     private func isRegularFile(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    }
+
+    private func removeGIFCompanions(of file: URL, in capture: URL) {
+        let manager = FileManager.default
+        if file.pathExtension == "gif" {
+            let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
+            if isRegularFile(siblingMP4) {
+                try? manager.removeItem(at: siblingMP4)
+            }
+        }
+        let formatMarker = Self.gifFormatMarker(in: capture)
+        if isRegularFile(formatMarker) {
+            try? manager.removeItem(at: formatMarker)
+        }
     }
 
     private func removeInterruptedEncodingTempFiles(in capture: URL) {
