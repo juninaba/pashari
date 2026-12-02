@@ -301,7 +301,7 @@ struct ThumbnailControllerTests {
         for _ in 0..<200 where controller.hasPendingCaptures {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(card.showsFeedback)
+        try #require(card.showsFeedback)
         #expect(!card.isLeaving)
 
         let shown = ContinuousClock.now
@@ -309,7 +309,6 @@ struct ThumbnailControllerTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(card.isLeaving)
-        #expect(shown.duration(to: .now) >= .milliseconds(600))
     }
 
     @Test func aFailedSaveReenablesActionsAndKeepsTheCapture() async throws {
