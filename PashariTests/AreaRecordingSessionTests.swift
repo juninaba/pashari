@@ -668,10 +668,11 @@ struct TestStorage {
     }
 }
 
-/// The texts of `view` and the views inside it that show.
+/// The texts of `view` and the views inside it that show, excluding internal
+/// label views AppKit creates inside buttons.
 @MainActor
 private func visibleTexts(in view: NSView?) -> [String] {
-    guard let view, !view.isHidden else { return [] }
+    guard let view, !view.isHidden, !(view is NSButton) else { return [] }
     let own = (view as? NSTextField).map { [$0.stringValue] } ?? []
     return own + view.subviews.flatMap { visibleTexts(in: $0) }
 }
