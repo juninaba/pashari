@@ -210,7 +210,7 @@ nonisolated enum GIFEncoder {
     }
 
     private static func minimumFrameInterval(for maxFramesPerSecond: Double) -> CMTime {
-        let clamped = max(maxFramesPerSecond, 1.0 / Double(maximumDelayCentiseconds))
+        let clamped = max(maxFramesPerSecond, 100.0 / Double(maximumDelayCentiseconds))
         let rounded = clamped.rounded()
         if rounded >= 1, abs(clamped - rounded) < 1e-9, rounded <= Double(CMTimeScale.max) {
             return CMTime(value: 1, timescale: CMTimeScale(rounded))
@@ -242,22 +242,7 @@ nonisolated enum GIFEncoder {
                 range: range,
                 maxFramesPerSecond: budgetFPS
             )
-            // If interval rounding still admitted an extra frame, fold tail
-            // frames into the preceding delay while preserving total duration.
-            while frames.count > frameCap, frames.count > 1 {
-                let tail = frames.removeLast()
-                let lastIndex = frames.count - 1
-                let combined = frames[lastIndex].delayCentiseconds + tail.delayCentiseconds
-                if combined <= maximumDelayCentiseconds {
-                    frames[lastIndex] = PlannedFrame(
-                        sourceTime: frames[lastIndex].sourceTime,
-                        delayCentiseconds: combined
-                    )
-                } else {
-                    frames.append(tail)
-                    break
-                }
-            }
+            frames = collapseToFrameCap(frames, cap: frameCap)
         }
         var size = outputSize(for: pixelSize, maximumSide: maximumSide)
         let pixelCap = Double(max(1, maximumTotalPixels))
@@ -270,6 +255,55 @@ nonisolated enum GIFEncoder {
             )
         }
         return (frames, size)
+    }
+
+    /// Folds trailing frame runs into their predecessor and re-splits delays
+    /// over `maximumDelayCentiseconds` so the frame count fits `cap` whenever
+    /// the total duration is representable in `cap` GIF frames.
+    private static func collapseToFrameCap(_ frames: [PlannedFrame], cap: Int) -> [PlannedFrame] {
+        let totalDelay = frames.reduce(0) { $0 + $1.delayCentiseconds }
+        let minimumPossible = max(1, (totalDelay + maximumDelayCentiseconds - 1) / maximumDelayCentiseconds)
+        let targetCap = max(cap, minimumPossible)
+        guard frames.count > targetCap else { return frames }
+
+        var runs: [(sourceTime: CMTime, delayCentiseconds: Int)] = []
+        for frame in frames {
+            if let last = runs.last, last.sourceTime == frame.sourceTime {
+                runs[runs.count - 1].delayCentiseconds += frame.delayCentiseconds
+            } else {
+                runs.append((frame.sourceTime, frame.delayCentiseconds))
+            }
+        }
+
+        func chunkCount(for delay: Int) -> Int {
+            max(1, (delay + maximumDelayCentiseconds - 1) / maximumDelayCentiseconds)
+        }
+
+        var totalFrames = runs.reduce(0) { $0 + chunkCount(for: $1.delayCentiseconds) }
+        while totalFrames > targetCap, runs.count > 1 {
+            let tail = runs.removeLast()
+            let prevIndex = runs.count - 1
+            totalFrames -= chunkCount(for: tail.delayCentiseconds)
+            totalFrames -= chunkCount(for: runs[prevIndex].delayCentiseconds)
+            runs[prevIndex].delayCentiseconds += tail.delayCentiseconds
+            totalFrames += chunkCount(for: runs[prevIndex].delayCentiseconds)
+        }
+
+        var result: [PlannedFrame] = []
+        for run in runs {
+            var remaining = run.delayCentiseconds
+            while remaining > maximumDelayCentiseconds {
+                result.append(PlannedFrame(sourceTime: run.sourceTime, delayCentiseconds: maximumDelayCentiseconds))
+                remaining -= maximumDelayCentiseconds
+            }
+            result.append(
+                PlannedFrame(
+                    sourceTime: run.sourceTime,
+                    delayCentiseconds: max(minimumDelayCentiseconds, remaining)
+                )
+            )
+        }
+        return result
     }
 
     @concurrent

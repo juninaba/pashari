@@ -230,6 +230,69 @@ struct RecordingRecoveryTests {
         }
     }
 
+    @Test func interruptedHardLinkRestoreDeduplicatesAcrossRunsAndFailedPendingMP4DiscardKeepsMarker() async throws {
+        // Simulate a crash after renaming the hard-link staging folder into the new run
+        // and before removing the original links beside an unrelated file.
+        do {
+            let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            let (oldMP4, oldGIF) = try await writeGIFRecordingAndReleaseRun(root: root, end: 1.0)
+            let oldFolder = oldGIF.deletingLastPathComponent()
+            let note = oldFolder.appending(path: "notes.txt")
+            try Data("keep".utf8).write(to: note)
+            let newGIF: URL
+            do {
+                let interruptedRestoreRun = CaptureStorage(rootDirectory: root)
+                let newFolder = try interruptedRestoreRun.makeCaptureDirectory()
+                newGIF = newFolder.appending(path: oldGIF.lastPathComponent)
+                try FileManager.default.linkItem(at: oldGIF, to: newGIF)
+                try FileManager.default.linkItem(at: oldMP4, to: newFolder.appending(path: oldMP4.lastPathComponent))
+                withExtendedLifetime(interruptedRestoreRun) {}
+            }
+
+            let next = CaptureStorage(rootDirectory: root)
+            var restored: PendingCapture?
+            try next.withInterruptedFiles(includeLegacy: { false }) { files in
+                #expect(files.count == 1)
+                #expect(files.first?.standardizedFileURL.path == newGIF.standardizedFileURL.path)
+                restored = try PendingCapture(restoring: try #require(files.first), storage: next, screenScale: 2)
+            }
+
+            let capture = try #require(restored)
+            #expect(capture.recording?.format == .gif)
+            #expect(FileManager.default.fileExists(atPath: note.path))
+            #expect(!FileManager.default.fileExists(atPath: oldGIF.path))
+            #expect(!FileManager.default.fileExists(atPath: oldMP4.path))
+            next.removeFiles()
+        }
+
+        // If discarding a pending-GIF MP4 fails, its .gif-format marker remains intact.
+        do {
+            let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            let mp4: URL
+            do {
+                let run = CaptureStorage(rootDirectory: root)
+                let folder = try run.makeCaptureDirectory()
+                mp4 = folder.appending(path: ScreenshotWriter.fileName(capturedAt: Date(), pathExtension: "mp4"))
+                try await TestVideos.makeMP4(at: mp4, frames: [(.blue, 0)], end: 1.0)
+                CaptureStorage.setPendingGIF(true, in: folder)
+                withExtendedLifetime(run) {}
+            }
+            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: mp4.path)
+            defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: mp4.path) }
+
+            let next = CaptureStorage(rootDirectory: root)
+            try next.withInterruptedFiles(includeLegacy: { false }) { files in
+                let file = try #require(files.first)
+                #expect(throws: Error.self) { try next.discard(file) }
+            }
+
+            #expect(FileManager.default.fileExists(atPath: mp4.path))
+            #expect(CaptureStorage.isPendingGIF(in: mp4.deletingLastPathComponent()))
+        }
+    }
+
     @Test func anInterruptedGIFConversionRestoresAsGIFCleansTempFileAndFinishesEncoding() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

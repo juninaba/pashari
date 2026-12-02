@@ -63,6 +63,7 @@ final class CaptureStorage {
             locks.append(lock)
             files.append(contentsOf: captures.pending)
         }
+        files = deduplicateInterruptedHardLinks(in: files)
         try withExtendedLifetime(locks) { try handle(files) }
     }
 
@@ -117,6 +118,9 @@ final class CaptureStorage {
                 // whole capture folder. Hard-link both files into a non-UUID
                 // staging folder and rename it into place so failures leave
                 // the originals untouched and never destroy the GIF.
+                guard access(capture.path, W_OK) == 0 else {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
                 try ensureRunDirectory()
                 let staging = directory.appending(path: "restoring-\(UUID().uuidString)")
                 let targetDirectory = directory.appending(path: UUID().uuidString)
@@ -129,10 +133,25 @@ final class CaptureStorage {
                     try? manager.removeItem(at: staging)
                     throw error
                 }
-                // Remove sibling MP4 first so an interruption cannot leave an
-                // orphaned MP4 separated from its GIF.
-                try? manager.removeItem(at: siblingMP4)
-                try? manager.removeItem(at: file)
+                // Remove sibling MP4 first, then the GIF. If unlinking fails,
+                // roll back targetDirectory whenever originals can be restored;
+                // a crash before cleanup finishes is deduplicated by file
+                // identity on the next launch.
+                do {
+                    try manager.removeItem(at: siblingMP4)
+                } catch {
+                    try? manager.removeItem(at: targetDirectory)
+                    throw error
+                }
+                do {
+                    try manager.removeItem(at: file)
+                } catch {
+                    let restoredMP4 = targetDirectory.appending(path: siblingMP4.lastPathComponent)
+                    if (try? manager.linkItem(at: restoredMP4, to: siblingMP4)) != nil {
+                        try? manager.removeItem(at: targetDirectory)
+                    }
+                    throw error
+                }
                 removeEmptyCaptureDirectory(capture)
                 return targetDirectory.appending(path: file.lastPathComponent)
             }
@@ -175,10 +194,12 @@ final class CaptureStorage {
     func discard(_ file: URL) throws {
         let capture = file.deletingLastPathComponent()
         try clearAmbiguousDropMarker(in: capture)
-        // Remove companions before the primary file so an interruption can
-        // never resurrect a discarded source MP4 as unsaved work.
-        try removeGIFCompanions(of: file, in: capture)
+        // Remove a GIF's sibling MP4 before the GIF so an interruption never
+        // resurrects a discarded source MP4, and clear .gif-format only after
+        // removing the primary file so a failed MP4 discard keeps its GIF intent.
+        try removeSiblingMP4(of: file)
         try FileManager.default.removeItem(at: file)
+        removeGIFFormatMarker(in: capture)
         removeEmptyCaptureDirectory(capture)
     }
 
@@ -213,11 +234,12 @@ final class CaptureStorage {
                     let marker = dropMarker(in: capture)
                     do {
                         guard let file = droppedFile(in: try captureFiles(in: capture), markedBy: marker) else { continue }
-                        // Remove companions before the delivered file so an
-                        // interruption never turns a surviving sibling MP4 into
-                        // unsaved work.
-                        try removeGIFCompanions(of: file, in: capture)
+                        // Remove any sibling MP4 before the delivered GIF so an
+                        // interruption never turns a surviving MP4 into unsaved
+                        // work, then clear .gif-format after removing the file.
+                        try removeSiblingMP4(of: file)
                         try manager.removeItem(at: file)
+                        removeGIFFormatMarker(in: capture)
                         try manager.removeItem(at: marker)
                         removeEmptyCaptureDirectory(capture)
                     } catch {
@@ -341,17 +363,103 @@ final class CaptureStorage {
         (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
 
-    private func removeGIFCompanions(of file: URL, in capture: URL) throws {
+    private struct FileIdentity: Hashable {
+        let device: dev_t
+        let inode: ino_t
+    }
+
+    private func fileIdentity(of url: URL) -> FileIdentity? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        return FileIdentity(device: info.st_dev, inode: info.st_ino)
+    }
+
+    /// Cleans up duplicate hard links left behind if a multi-file GIF+MP4
+    /// restore crashed after renaming its staging directory into place and
+    /// before removing the originals from the source folder.
+    private func deduplicateInterruptedHardLinks(in files: [URL]) -> [URL] {
+        guard files.count > 1 else { return files }
+        struct Candidate {
+            let index: Int
+            let file: URL
+            let primaryID: FileIdentity?
+            let siblingMP4: URL?
+            let siblingID: FileIdentity?
+            let isCleanPairFolder: Bool
+        }
         let manager = FileManager.default
-        if file.pathExtension == "gif" {
-            let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
-            if isRegularFile(siblingMP4) {
-                try manager.removeItem(at: siblingMP4)
+        let candidates: [Candidate] = files.enumerated().map { index, file in
+            let primaryID = fileIdentity(of: file)
+            if file.pathExtension == "gif" {
+                let sibling = file.deletingPathExtension().appendingPathExtension("mp4")
+                if isRegularFile(sibling), let siblingID = fileIdentity(of: sibling) {
+                    let entries = (try? manager.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)) ?? []
+                    let isClean = Set(entries.filter { $0 != ".DS_Store" }) == [
+                        file.lastPathComponent, sibling.lastPathComponent,
+                    ]
+                    return Candidate(
+                        index: index,
+                        file: file,
+                        primaryID: primaryID,
+                        siblingMP4: sibling,
+                        siblingID: siblingID,
+                        isCleanPairFolder: isClean
+                    )
+                }
+            }
+            return Candidate(
+                index: index,
+                file: file,
+                primaryID: primaryID,
+                siblingMP4: nil,
+                siblingID: nil,
+                isCleanPairFolder: false
+            )
+        }
+
+        // Prefer complete GIF+MP4 pairs (and clean capture folders over ones
+        // holding unrelated files) so duplicate originals next to extra files
+        // are the ones removed.
+        let ordered = candidates.sorted { lhs, rhs in
+            if (lhs.siblingID != nil) != (rhs.siblingID != nil) {
+                return lhs.siblingID != nil
+            }
+            if lhs.isCleanPairFolder != rhs.isCleanPairFolder {
+                return lhs.isCleanPairFolder
+            }
+            return lhs.index < rhs.index
+        }
+
+        var claimed: Set<FileIdentity> = []
+        var duplicateIndices: Set<Int> = []
+        for candidate in ordered {
+            let ids = [candidate.primaryID, candidate.siblingID].compactMap { $0 }
+            if ids.contains(where: { claimed.contains($0) }) {
+                duplicateIndices.insert(candidate.index)
+                let capture = candidate.file.deletingLastPathComponent()
+                try? removeSiblingMP4(of: candidate.file)
+                try? manager.removeItem(at: candidate.file)
+                removeGIFFormatMarker(in: capture)
+                removeEmptyCaptureDirectory(capture)
+            } else {
+                claimed.formUnion(ids)
             }
         }
+        return files.enumerated().compactMap { duplicateIndices.contains($0.offset) ? nil : $0.element }
+    }
+
+    private func removeSiblingMP4(of file: URL) throws {
+        guard file.pathExtension == "gif" else { return }
+        let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
+        if isRegularFile(siblingMP4) {
+            try FileManager.default.removeItem(at: siblingMP4)
+        }
+    }
+
+    private func removeGIFFormatMarker(in capture: URL) {
         let formatMarker = Self.gifFormatMarker(in: capture)
         if isRegularFile(formatMarker) {
-            try? manager.removeItem(at: formatMarker)
+            try? FileManager.default.removeItem(at: formatMarker)
         }
     }
 

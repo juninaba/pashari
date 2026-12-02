@@ -128,6 +128,17 @@ struct GIFScheduleTests {
         #expect(tenMinCapped.frames.count <= GIFEncoder.maximumFrameCount)
         #expect(tenMinCapped.frames.count * tenMinCapped.size.width * tenMinCapped.size.height <= GIFEncoder.maximumTotalPixels)
         #expect(abs(Double(tenMinCapped.frames.reduce(0) { $0 + $1.delayCentiseconds }) / 100.0 - 600.0) < 0.05)
+
+        // Multi-chunk delays exceeding UInt16.max cs still collapse to the frame cap when representable.
+        let longChunked = GIFEncoder.budgetedPlanAndSize(
+            timestamps: [time(0), time(680)],
+            range: range(0, 1500),
+            pixelSize: CGSize(width: 640, height: 480),
+            maximumFrameCount: 3
+        )
+        #expect(longChunked.frames.count == 3)
+        #expect(longChunked.frames.allSatisfy { $0.delayCentiseconds <= GIFEncoder.maximumDelayCentiseconds })
+        #expect(longChunked.frames.reduce(0) { $0 + $1.delayCentiseconds } == 150_000)
     }
 }
 
@@ -678,12 +689,12 @@ struct GIFThumbnailAndPlayerTests {
             #expect(CaptureStorage.isPendingGIF(in: sample.recording.url.deletingLastPathComponent()))
         }
 
-        // If removing the cached untrimmed GIF fails, trimming aborts before touching the source MP4.
+        // If removing the cached untrimmed GIF fails while the folder remains writable,
+        // trimming aborts before replacing the source MP4.
         do {
             let sample = try await SampleRecording(format: .gif)
             defer { sample.remove() }
             try await RecordingFiles.exportGIF(sample.recording.url, to: sample.recording.gifURL)
-            let folder = sample.recording.url.deletingLastPathComponent()
             var errors = 0
             let player = RecordingPlayerWindowController(
                 recording: sample.recording,
@@ -694,8 +705,8 @@ struct GIFThumbnailAndPlayerTests {
             player.onClose = { results.values.append($0) }
 
             player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
-            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
-            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: sample.recording.gifURL.path)
+            defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: sample.recording.gifURL.path) }
             player.window.close()
             try await results.waitForOne()
 
