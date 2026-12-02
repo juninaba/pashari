@@ -14,8 +14,6 @@ final class RecordingPlayerModel {
     var isExporting = false
 }
 
-/// The player's toolbar, like the editor's: Trim, Undo and Redo, then Copy
-/// and Save.
 struct RecordingToolbarView: View {
     @Bindable var model: RecordingPlayerModel
     let onTrim: () -> Void
@@ -58,7 +56,6 @@ struct RecordingToolbarView: View {
         .disabled(model.isBusy)
     }
 
-    /// Buttons that belong together, on a rounded tray.
     private func tray<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 2) {
             content()

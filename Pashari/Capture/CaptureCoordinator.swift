@@ -142,7 +142,6 @@ final class CaptureCoordinator {
         return task
     }
 
-    /// The menu bar icon's stop button.
     func stopRecording() {
         recordingSession?.stop()
     }

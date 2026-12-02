@@ -52,7 +52,6 @@ struct EditorToolbarView: View {
         .disabled(model.isExporting)
     }
 
-    /// Buttons that belong together, on a rounded tray.
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 2) {
             content()

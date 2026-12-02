@@ -197,7 +197,6 @@ struct TextToolTests {
         #expect(harness.model.color == .red)
         #expect(harness.model.size == .large)
 
-        // One undo step restores the original text.
         harness.model.undo()
         #expect(harness.shapes == [.text("Hello", origin: CGPoint(x: 20, y: 15))])
     }
@@ -384,7 +383,6 @@ struct TextToolTests {
     @Test func toolbarUndoRedoAvailabilityTracksTypingDuringTextEditing() throws {
         let harness = CanvasHarness()
         harness.model.add(.text("Hello", origin: CGPoint(x: 15, y: 15)))
-        // Document has undo history, no redo history.
         #expect(harness.model.canUndo)
         #expect(!harness.model.canRedo)
 

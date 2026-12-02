@@ -224,8 +224,6 @@ final class ThumbnailCardView: NSView {
         badgeLabel.fontSize = font.pointSize
         badgeLabel.foregroundColor = CGColor(gray: 1, alpha: 1)
         badgeLabel.alignmentMode = .center
-        // Text is drawn as pixels; two per point keeps it sharp on Retina
-        // displays and is merely sampled down on others.
         badgeLabel.contentsScale = 2
         badge.addSublayer(badgeLabel)
         paper.addSublayer(badge)

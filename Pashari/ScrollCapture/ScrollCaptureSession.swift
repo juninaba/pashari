@@ -182,7 +182,6 @@ final class ScrollCaptureSession {
 
     private func show(_ area: CGRect, on screen: NSScreen, areaOnScreen: CGRect) {
         let overlay = OverlayPanel(screen: screen)
-        // Every click and scroll goes through to the app underneath.
         overlay.ignoresMouseEvents = true
         overlay.contentView = RecordedAreaOverlayView(
             frame: CGRect(origin: .zero, size: screen.frame.size),

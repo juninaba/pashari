@@ -330,7 +330,6 @@ final class AreaRecordingSession: RecordingSession {
     private func record(_ area: RecordingArea, audio: RecordingAudio) async throws -> Recording? {
         let screen = area.screen
         let overlay = OverlayPanel(screen: screen)
-        // Every click and scroll goes through to the app underneath.
         overlay.ignoresMouseEvents = true
         overlay.contentView = RecordedAreaOverlayView(
             frame: CGRect(origin: .zero, size: screen.frame.size),
