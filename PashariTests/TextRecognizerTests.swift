@@ -85,6 +85,27 @@ struct TextRecognizerTests {
         #expect(text == line)
     }
 
+    @Test func recoversATallHeadlineSpanningBothOverlapCuts() async throws {
+        let width = 1200
+        let height = 4560
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+        // Tall enough (~320px) to touch both band 0's bottom cut (2400) and band 1's top cut (2160).
+        let font = NSFont.systemFont(ofSize: 320)
+        let string = NSAttributedString(string: "日本語", attributes: [.font: font, .foregroundColor: NSColor.black])
+        context.textPosition = CGPoint(x: 40, y: height - 2395)
+        CTLineDraw(CTLineCreateWithAttributedString(string), context)
+
+        let text = try await TextRecognizer.recognize(context.makeImage()!)
+
+        #expect(text == "日本語")
+    }
+
     @Test func copyingTextFromATallScrollCaptureThumbnailUsesVisionOCR() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -222,5 +243,73 @@ struct TextLayoutTests {
 
         let text = TextRecognizer.assemble(collected.map(\.fragment))
         #expect(text == "Top line\nShared left Shared right\nClean boundary Whole boundary\nBottom line")
+    }
+
+    @Test func mergeBandDoesNotReplaceAWholeLineWithAShorterFragment() {
+        let imageHeight = 4560
+        let firstBand = 0..<2400
+        let secondBand = 2160..<4560
+        func box(top: CGFloat, height: CGFloat, x: CGFloat, width: CGFloat, in band: Range<Int>) -> CGRect {
+            let bandHeight = CGFloat(band.count)
+            let localBottomFromTop = (top + height) - CGFloat(band.lowerBound)
+            let minY = (bandHeight - localBottomFromTop) / bandHeight
+            return CGRect(x: x, y: minY, width: width, height: height / bandHeight)
+        }
+
+        var collected: [TextRecognizer.BandFragment] = []
+        // Sits 80px above band 0's bottom cut; band 1 is farther (130px) but only sees "Quarterly".
+        TextRecognizer.mergeBand([
+            ("Quarterly Report", box(top: 2290, height: 30, x: 0.1, width: 0.4, in: firstBand)),
+            // Sits 6px above band 0's bottom cut; band 1 splits it into two fragments covering the whole width.
+            ("Split near edge", box(top: 2364, height: 30, x: 0.1, width: 0.4, in: firstBand)),
+        ], band: firstBand, imageHeight: imageHeight, into: &collected)
+
+        TextRecognizer.mergeBand([
+            ("Quarterly", box(top: 2290, height: 30, x: 0.1, width: 0.18, in: secondBand)),
+            ("Clean", box(top: 2364, height: 30, x: 0.1, width: 0.18, in: secondBand)),
+            ("Split", box(top: 2364, height: 30, x: 0.3, width: 0.2, in: secondBand)),
+        ], band: secondBand, imageHeight: imageHeight, into: &collected)
+
+        #expect(TextRecognizer.assemble(collected.map(\.fragment)) == "Quarterly Report\nClean Split")
+    }
+
+    @Test func mergeBandPreservesSplitFragmentsStraddlingOverlapMidpoint() {
+        let imageHeight = 4560
+        let firstBand = 0..<2400
+        let secondBand = 2160..<4560
+        func box(top: CGFloat, height: CGFloat, x: CGFloat, width: CGFloat, in band: Range<Int>) -> CGRect {
+            let bandHeight = CGFloat(band.count)
+            let localBottomFromTop = (top + height) - CGFloat(band.lowerBound)
+            let minY = (bandHeight - localBottomFromTop) / bandHeight
+            return CGRect(x: x, y: minY, width: width, height: height / bandHeight)
+        }
+
+        // Band 0 reads one box AB at edgeDistance 105; band 1 splits into B (104) and A (106).
+        var oneToTwo: [TextRecognizer.BandFragment] = []
+        TextRecognizer.mergeBand([
+            ("AB", box(top: 2265, height: 30, x: 0.1, width: 0.4, in: firstBand)),
+        ], band: firstBand, imageHeight: imageHeight, into: &oneToTwo)
+        TextRecognizer.mergeBand([
+            ("B", box(top: 2264, height: 30, x: 0.3, width: 0.2, in: secondBand)),
+            ("A", box(top: 2266, height: 30, x: 0.1, width: 0.2, in: secondBand)),
+        ], band: secondBand, imageHeight: imageHeight, into: &oneToTwo)
+        #expect(TextRecognizer.assemble(oneToTwo.map(\.fragment)) == "AB")
+
+        // Reverse: band 0 reads Left (106) and Right (104); band 1 merges them at edgeDistance 105.
+        var twoToOne: [TextRecognizer.BandFragment] = []
+        TextRecognizer.mergeBand([
+            ("Left", box(top: 2264, height: 30, x: 0.1, width: 0.2, in: firstBand)),
+            ("Right", box(top: 2266, height: 30, x: 0.3, width: 0.2, in: firstBand)),
+        ], band: firstBand, imageHeight: imageHeight, into: &twoToOne)
+        TextRecognizer.mergeBand([
+            ("Left Right", box(top: 2265, height: 30, x: 0.1, width: 0.4, in: secondBand)),
+        ], band: secondBand, imageHeight: imageHeight, into: &twoToOne)
+        #expect(TextRecognizer.assemble(twoToOne.map(\.fragment)) == "Left Right")
+    }
+
+    @Test func bridgeBandCentersOnSyntheticCutWithinImageBounds() {
+        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, imageHeight: 4560) == 1200..<3600)
+        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, imageHeight: 2880) == 480..<2880)
+        #expect(TextRecognizer.bridgeBand(centeredAt: 600, imageHeight: 4560) == 0..<2400)
     }
 }

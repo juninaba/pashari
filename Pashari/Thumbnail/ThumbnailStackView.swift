@@ -247,9 +247,8 @@ final class ThumbnailStackView: NSView {
 
     private func hoverTimerFired() {
         hoverTimer = nil
-        // Piling up under a drag or open menu would move the card it started from.
-        if !isPointerInside, cards.contains(where: { $0.previewView.isDragging || $0.isShowingMenu }) {
-            setPointerInside(false)
+        // Spreading or piling under a drag or open menu would move the card it started from.
+        if cards.contains(where: { $0.previewView.isDragging || $0.isShowingMenu }) {
             return
         }
         setSpread(isPointerInside)

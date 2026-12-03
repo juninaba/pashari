@@ -44,6 +44,7 @@ final class ThumbnailController {
     private let showTextFeedback: @MainActor (TextCaptureFeedback) -> Void
 
     private var capturesBeingDelivered: Set<ObjectIdentifier> = []
+    private var latestClipboardRequest: UInt64 = 0
 
     /// Includes captures waiting for room in the visible stack.
     var hasPendingCaptures: Bool { entries.contains { !$0.isDelivered } }
@@ -163,7 +164,14 @@ final class ThumbnailController {
 
     // MARK: - Actions
 
+    private func nextClipboardRequest() -> UInt64 {
+        latestClipboardRequest &+= 1
+        return latestClipboardRequest
+    }
+
     private func copy(_ capture: PendingCapture) {
+        guard !capturesBeingDelivered.contains(ObjectIdentifier(capture)) else { return }
+        _ = nextClipboardRequest()
         let message = String(localized: "Copied")
         switch capture.kind {
         case .screenshot:
@@ -194,6 +202,8 @@ final class ThumbnailController {
             capture.kind == .screenshot,
             capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted
         else { return }
+        let request = nextClipboardRequest()
+        let initialChangeCount = pasteboard.changeCount
         updateActions(for: capture)
         Task {
             defer {
@@ -210,19 +220,29 @@ final class ThumbnailController {
                 return
             }
             guard entries.contains(where: { $0.capture === capture }) else { return }
+            let text: String?
             do {
-                guard let text = try await recognizeText(image) else {
-                    guard entries.contains(where: { $0.capture === capture }) else { return }
-                    showTextFeedback(.noText)
-                    return
-                }
-                guard entries.contains(where: { $0.capture === capture }) else { return }
-                showTextFeedback(Clipboard.copy(text: text, to: pasteboard) ? .copied : .copyFailed)
+                text = try await recognizeText(image)
             } catch {
-                guard entries.contains(where: { $0.capture === capture }) else { return }
+                guard
+                    entries.contains(where: { $0.capture === capture }),
+                    request == latestClipboardRequest,
+                    pasteboard.changeCount == initialChangeCount
+                else { return }
                 Log.thumbnail.error("Text recognition failed: \(error.localizedDescription, privacy: .public)")
                 showTextFeedback(.recognitionFailed)
+                return
             }
+            guard
+                entries.contains(where: { $0.capture === capture }),
+                request == latestClipboardRequest,
+                pasteboard.changeCount == initialChangeCount
+            else { return }
+            guard let text else {
+                showTextFeedback(.noText)
+                return
+            }
+            showTextFeedback(Clipboard.copy(text: text, to: pasteboard) ? .copied : .copyFailed)
         }
     }
 
@@ -361,7 +381,9 @@ final class ThumbnailController {
     }
 
     private func needsCard(_ entry: Entry) -> Bool {
-        entry.isDelivered || capturesBeingDelivered.contains(ObjectIdentifier(entry.capture))
+        entry.isDelivered
+            || entry.card?.isShowingMenu == true
+            || capturesBeingDelivered.contains(ObjectIdentifier(entry.capture))
     }
 
     /// Piles the thumbnails up in the bottom-left corner of their screen,

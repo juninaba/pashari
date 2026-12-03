@@ -9,10 +9,16 @@ enum TextRecognizer {
     nonisolated static let maximumBandHeight = 2400
     nonisolated static let bandOverlap = 240
     private nonisolated static let bandEdgeMargin: CGFloat = 4
+    private nonisolated static let replacementCoverageThreshold: CGFloat = 0.75
 
     nonisolated struct BandFragment {
         let fragment: Fragment
         let edgeDistance: CGFloat
+    }
+
+    nonisolated struct SkippedEdge {
+        let bounds: CGRect
+        let cut: Int
     }
 
     @concurrent
@@ -23,11 +29,34 @@ enum TextRecognizer {
         }
 
         var fragments: [BandFragment] = []
+        var skippedEdges: [SkippedEdge] = []
         for band in bands {
             try Task.checkCancellation()
             let rect = CGRect(x: 0, y: band.lowerBound, width: image.width, height: band.count)
             guard let crop = image.cropping(to: rect) else { continue }
-            mergeBand(try recognizeBand(crop), band: band, imageHeight: image.height, into: &fragments)
+            let recognized = try autoreleasepool { try recognizeBand(crop) }
+            skippedEdges.append(contentsOf: mergeBand(
+                recognized,
+                band: band,
+                imageHeight: image.height,
+                into: &fragments
+            ))
+        }
+
+        // If a tall glyph touched synthetic cuts in adjacent bands and left no
+        // surviving candidate, re-read once with a band centered on that cut.
+        var triedBridges = Set(bands)
+        for skipped in skippedEdges {
+            guard !fragments.contains(where: { overlaps($0.fragment.bounds, skipped.bounds) }) else {
+                continue
+            }
+            let bridge = bridgeBand(centeredAt: skipped.cut, imageHeight: image.height)
+            guard triedBridges.insert(bridge).inserted else { continue }
+            try Task.checkCancellation()
+            let rect = CGRect(x: 0, y: bridge.lowerBound, width: image.width, height: bridge.count)
+            guard let crop = image.cropping(to: rect) else { continue }
+            let recognized = try autoreleasepool { try recognizeBand(crop) }
+            _ = mergeBand(recognized, band: bridge, imageHeight: image.height, into: &fragments)
         }
         return assemble(fragments.map(\.fragment))
     }
@@ -63,46 +92,109 @@ enum TextRecognizer {
         }
     }
 
+    nonisolated static func bridgeBand(centeredAt cut: Int, imageHeight: Int) -> Range<Int> {
+        let start = max(0, min(cut - maximumBandHeight / 2, imageHeight - maximumBandHeight))
+        return start..<(start + maximumBandHeight)
+    }
+
+    @discardableResult
     nonisolated static func mergeBand(
         _ fragments: [Fragment],
         band: Range<Int>,
         imageHeight: Int,
         into collected: inout [BandFragment]
-    ) {
+    ) -> [SkippedEdge] {
         let bandHeight = CGFloat(band.count)
         let totalHeight = CGFloat(imageHeight)
         let isFirst = band.lowerBound == 0
         let isLast = band.upperBound == imageHeight
         let fullBottom = CGFloat(imageHeight - band.upperBound)
-        var prior = collected
-        var added: [BandFragment] = []
 
+        var incoming: [BandFragment] = []
+        var skipped: [SkippedEdge] = []
         for fragment in fragments {
             let bounds = fragment.bounds
             // Vision's origin is at the bottom left of the band.
             let bottomDistance = isLast ? CGFloat.infinity : bounds.minY * bandHeight
             let topDistance = isFirst ? CGFloat.infinity : (1 - bounds.maxY) * bandHeight
             let edgeDistance = min(bottomDistance, topDistance)
-            // Skip fragments clipped by a synthetic band cut; the adjacent band sees them whole.
-            if edgeDistance < bandEdgeMargin { continue }
-
             let fullBounds = CGRect(
                 x: bounds.minX,
                 y: (fullBottom + bounds.minY * bandHeight) / totalHeight,
                 width: bounds.width,
                 height: (bounds.height * bandHeight) / totalHeight
             )
-            let overlapping = prior.indices.filter { overlaps(prior[$0].fragment.bounds, fullBounds) }
-            if overlapping.isEmpty {
-                added.append(BandFragment(fragment: (fragment.text, fullBounds), edgeDistance: edgeDistance))
-            } else if overlapping.allSatisfy({ edgeDistance > prior[$0].edgeDistance }) {
-                for index in overlapping.reversed() {
-                    prior.remove(at: index)
+            // Skip fragments clipped by a synthetic band cut; the adjacent band sees them whole.
+            if edgeDistance < bandEdgeMargin {
+                let cut = bottomDistance < topDistance ? band.upperBound : band.lowerBound
+                skipped.append(SkippedEdge(bounds: fullBounds, cut: cut))
+                continue
+            }
+            incoming.append(BandFragment(fragment: (fragment.text, fullBounds), edgeDistance: edgeDistance))
+        }
+
+        // Two-pass replacement against the unmutated prior set: a prior fragment
+        // is only replaced when every overlapping incoming fragment is farther
+        // from its cut, accepted consistently, and collectively covers its width.
+        let priorOverlaps: [[Int]] = collected.map { prior in
+            incoming.indices.filter { overlaps(prior.fragment.bounds, incoming[$0].fragment.bounds) }
+        }
+        let incomingOverlaps: [[Int]] = incoming.map { candidate in
+            collected.indices.filter { overlaps(collected[$0].fragment.bounds, candidate.fragment.bounds) }
+        }
+
+        var replaced: Set<Int> = Set(collected.indices.filter { priorIndex in
+            let matching = priorOverlaps[priorIndex]
+            guard !matching.isEmpty else { return false }
+            let prior = collected[priorIndex]
+            guard matching.allSatisfy({ incoming[$0].edgeDistance > prior.edgeDistance }) else {
+                return false
+            }
+            return coveredWidthFraction(
+                of: prior.fragment.bounds,
+                by: matching.map { incoming[$0].fragment.bounds }
+            ) >= replacementCoverageThreshold
+        })
+
+        var changed = true
+        while changed {
+            changed = false
+            for priorIndex in replaced {
+                let allAccepted = priorOverlaps[priorIndex].allSatisfy { incomingIndex in
+                    incomingOverlaps[incomingIndex].allSatisfy { replaced.contains($0) }
                 }
-                added.append(BandFragment(fragment: (fragment.text, fullBounds), edgeDistance: edgeDistance))
+                if !allAccepted {
+                    replaced.remove(priorIndex)
+                    changed = true
+                }
             }
         }
-        collected = prior + added
+
+        let keptPrior = collected.enumerated().compactMap { replaced.contains($0.offset) ? nil : $0.element }
+        let keptIncoming = incoming.enumerated().compactMap { index, candidate in
+            incomingOverlaps[index].allSatisfy { replaced.contains($0) } ? candidate : nil
+        }
+        collected = keptPrior + keptIncoming
+        return skipped
+    }
+
+    private nonisolated static func coveredWidthFraction(of target: CGRect, by boxes: [CGRect]) -> CGFloat {
+        guard target.width > 0 else { return 0 }
+        let intervals: [(CGFloat, CGFloat)] = boxes.compactMap { box in
+            let start = max(target.minX, box.minX)
+            let end = min(target.maxX, box.maxX)
+            return end > start ? (start, end) : nil
+        }.sorted { $0.0 < $1.0 }
+        var covered: CGFloat = 0
+        var currentEnd: CGFloat = -.infinity
+        for (start, end) in intervals {
+            let effectiveStart = max(start, currentEnd)
+            if end > effectiveStart {
+                covered += end - effectiveStart
+                currentEnd = end
+            }
+        }
+        return covered / target.width
     }
 
     private nonisolated static func overlaps(_ first: CGRect, _ second: CGRect) -> Bool {

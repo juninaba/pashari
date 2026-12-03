@@ -1018,7 +1018,63 @@ struct ThumbnailControllerTests {
         #expect(buttons.allSatisfy { $0.isEnabled })
     }
 
-    @Test func anOpenContextMenuKeepsThePileSpreadUntilItCloses() async throws {
+    @Test func copyingTextDoesNotOverwriteANewerClipboardChange() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        var feedback: [TextCaptureFeedback] = []
+        var continuations: [CheckedContinuation<String?, Error>] = []
+
+        let controller = ThumbnailController(
+            storage: CaptureStorage(rootDirectory: root.appending(path: "working")),
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard,
+            recognizeText: { _ in
+                try await withCheckedThrowingContinuation { continuations.append($0) }
+            },
+            showTextFeedback: { feedback.append($0) }
+        )
+        let first = makeScreenshot()
+        let second = makeScreenshot()
+        controller.show(first)
+        let firstCard = try #require(controller.cards.first)
+        defer {
+            while let card = controller.cards.first { close(card) }
+        }
+
+        // Case 1: another app changes the clipboard while OCR runs.
+        firstCard.onCopyText?()
+        for _ in 0..<100 where continuations.count < 1 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(Clipboard.copy(text: "External copy", to: pasteboard))
+        continuations[0].resume(returning: "Stale OCR")
+        let buttons = firstCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+        for _ in 0..<100 where !buttons.allSatisfy({ $0.isEnabled }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(pasteboard.string(forType: .string) == "External copy")
+        #expect(feedback.isEmpty)
+
+        // Case 2: copying another thumbnail supersedes an in-flight OCR request.
+        controller.show(second)
+        let secondCard = try #require(controller.cards.first)
+        firstCard.onCopyText?()
+        for _ in 0..<100 where continuations.count < 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        secondCard.onCopy?()
+        continuations[1].resume(returning: "Superseded OCR")
+        for _ in 0..<200 where controller.pendingCount > 1 || !buttons.allSatisfy({ $0.isEnabled }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(pasteboard.data(forType: .png) == (try await ScreenshotWriter.pngData(for: second)))
+        #expect(pasteboard.string(forType: .string) == nil)
+        #expect(feedback.isEmpty)
+    }
+
+    @Test func anOpenContextMenuKeepsThePileSpreadOrPiledUntilItCloses() async throws {
         let controller = ThumbnailController()
         defer {
             while let card = controller.cards.first { close(card) }
@@ -1029,23 +1085,89 @@ struct ThumbnailControllerTests {
         let stack = try #require(cards[0].superview as? ThumbnailStackView)
         let panel = try #require(stack.window)
         let newest = panel.convertToScreen(cards[0].frame)
-        stack.pointerLocation = { CGPoint(x: newest.midX, y: newest.midY) }
-        stack.setSpread(true)
 
-        let menu = cards[0].makeContextMenu()
-        cards[0].menuWillOpen(menu)
+        // While piled up, opening a menu before spreadDelay elapses must not spring the pile open.
+        stack.pointerLocation = { CGPoint(x: newest.midX, y: newest.midY) }
+        stack.mouseEntered(with: try enterExitEvent(.mouseEntered))
+        let pileMenu = cards[0].makeContextMenu()
+        cards[0].menuWillOpen(pileMenu)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!stack.isSpread)
+        cards[0].menuDidClose(pileMenu)
+        for _ in 0..<50 where !stack.isSpread {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(stack.isSpread)
+
+        // While spread out, leaving the stack must not collapse the pile until the menu closes.
+        let spreadMenu = cards[0].makeContextMenu()
+        cards[0].menuWillOpen(spreadMenu)
         #expect(cards[0].isShowingMenu)
         stack.pointerLocation = { CGPoint(x: -10_000, y: -10_000) }
         stack.mouseExited(with: try enterExitEvent(.mouseExited))
         try await Task.sleep(for: .milliseconds(550))
         #expect(stack.isSpread)
 
-        cards[0].menuDidClose(menu)
+        cards[0].menuDidClose(spreadMenu)
         #expect(!cards[0].isShowingMenu)
         for _ in 0..<100 where stack.isSpread {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(!stack.isSpread)
+    }
+
+    @Test func aCardWithAnOpenMenuStaysVisibleAndCancelsItsMenuIfRemoved() throws {
+        let controller = ThumbnailController()
+        defer {
+            while let card = controller.cards.first { close(card) }
+        }
+        controller.show(makeScreenshot())
+        let first = try #require(controller.cards.first)
+        let menu = first.makeContextMenu()
+        first.menuWillOpen(menu)
+        defer { first.menuDidClose(menu) }
+
+        for _ in 0...ThumbnailLayout.maximumCount {
+            controller.show(makeScreenshot())
+        }
+        #expect(first.superview != nil)
+        #expect(controller.cards.contains { $0 === first })
+
+        // Removing a card from its superview cancels an open menu cleanly.
+        let panel = try #require(first.window)
+        let stack = try #require(first.superview as? ThumbnailStackView)
+        stack.setSpread(true)
+        controller.cards.forEach { $0.paper.removeAllAnimations() }
+        CALayer.withoutAnimation { first.paper.transform = CATransform3DIdentity }
+        CATransaction.flush()
+        first.menuDidClose(menu)
+        var removedWhileOpen = false
+        let timer = Timer(timeInterval: 0.02, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard first.isShowingMenu else { return }
+                removedWhileOpen = true
+                first.removeFromSuperview()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        defer { timer.invalidate() }
+        let center = first.previewView.convert(
+            CGPoint(x: first.previewView.bounds.midX, y: first.previewView.bounds.midY),
+            to: nil
+        )
+        panel.sendEvent(try #require(NSEvent.mouseEvent(
+            with: .rightMouseDown,
+            location: center,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        )))
+        #expect(removedWhileOpen)
+        #expect(!first.isShowingMenu)
     }
 
     @Test func rightClickAndControlClickOpenTheContextMenuWithoutTriggeringButtons() throws {

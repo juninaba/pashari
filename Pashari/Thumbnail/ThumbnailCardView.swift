@@ -102,6 +102,13 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         feedbackView = feedback
     }
 
+    override func viewWillMove(toSuperview newSuperview: NSView?) {
+        if newSuperview == nil {
+            activeMenu?.cancelTracking()
+        }
+        super.viewWillMove(toSuperview: newSuperview)
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -149,6 +156,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             activeMenu = nil
         }
         isShowingMenu = false
+        actionButtons.forEach { $0.refreshHover() }
         onMenuEnd?()
     }
 
@@ -587,6 +595,15 @@ final class ThumbnailButton: NSButton {
     override func mouseExited(with event: NSEvent) {
         isHovered = false
         updateLook(animated: true)
+    }
+
+    func refreshHover() {
+        guard let window else { return }
+        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let hovered = bounds.contains(convert(point, from: nil))
+        guard hovered != isHovered else { return }
+        isHovered = hovered
+        updateLook(animated: false)
     }
 
     /// Follows the mouse until it goes up, and acts if that is over the
