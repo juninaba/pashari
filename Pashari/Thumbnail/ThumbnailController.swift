@@ -171,13 +171,15 @@ final class ThumbnailController {
 
     private func copy(_ capture: PendingCapture) {
         guard !capturesBeingDelivered.contains(ObjectIdentifier(capture)) else { return }
-        _ = nextClipboardRequest()
+        let request = nextClipboardRequest()
         let message = String(localized: "Copied")
         switch capture.kind {
         case .screenshot:
             deliver(capture, message: message, errorTitle: String(localized: "The screenshot could not be copied")) { capture in
                 let file = try await capture.file()
+                guard request == self.latestClipboardRequest else { return false }
                 try Clipboard.copy(pngData: file.data, to: self.pasteboard)
+                return true
             }
         case .recording:
             // The file itself goes on the clipboard, so it must stay until
@@ -189,10 +191,12 @@ final class ThumbnailController {
                 errorTitle: String(localized: "The recording could not be copied")
             ) { capture in
                 let url = try await capture.fileURL()
+                guard request == self.latestClipboardRequest else { return false }
                 guard Clipboard.copy(fileURL: url, to: self.pasteboard) else {
                     throw CaptureError.cannotWriteClipboard
                 }
                 self.storage.recordDelivery(of: url)
+                return true
             }
         }
     }
@@ -257,10 +261,12 @@ final class ThumbnailController {
                     in: self.saveDirectory(),
                     named: file.url.lastPathComponent
                 )
+                return true
             }
         case .recording:
             deliver(capture, message: message, errorTitle: String(localized: "The recording could not be saved")) { capture in
                 _ = try await RecordingFiles.move(try await capture.fileURL(), into: self.saveDirectory())
+                return true
             }
         }
     }
@@ -273,7 +279,7 @@ final class ThumbnailController {
         message: String,
         keepingFile: Bool = false,
         errorTitle: String,
-        to output: @escaping (PendingCapture) async throws -> Void
+        to output: @escaping (PendingCapture) async throws -> Bool
     ) {
         guard capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted else { return }
         updateActions(for: capture)
@@ -283,8 +289,9 @@ final class ThumbnailController {
                 updateActions(for: capture)
             }
             do {
-                try await output(capture)
-                complete(capture, keepingFile: keepingFile, message: message)
+                if try await output(capture) {
+                    complete(capture, keepingFile: keepingFile, message: message)
+                }
             } catch {
                 showError(error, errorTitle)
             }

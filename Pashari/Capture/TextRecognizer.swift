@@ -150,6 +150,13 @@ enum TextRecognizer {
             guard matching.allSatisfy({ incoming[$0].edgeDistance > prior.edgeDistance }) else {
                 return false
             }
+            if matching.count == 1 {
+                let priorText = prior.fragment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let incomingText = incoming[matching[0]].fragment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if incomingText.isEmpty || (incomingText != priorText && priorText.contains(incomingText)) {
+                    return false
+                }
+            }
             return coveredWidthFraction(
                 of: prior.fragment.bounds,
                 by: matching.map { incoming[$0].fragment.bounds }

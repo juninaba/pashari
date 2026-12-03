@@ -104,7 +104,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     override func viewWillMove(toSuperview newSuperview: NSView?) {
         if newSuperview == nil {
-            activeMenu?.cancelTracking()
+            cancelActiveMenu()
         }
         super.viewWillMove(toSuperview: newSuperview)
     }

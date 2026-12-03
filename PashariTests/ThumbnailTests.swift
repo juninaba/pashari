@@ -1048,6 +1048,7 @@ struct ThumbnailControllerTests {
         for _ in 0..<100 where continuations.count < 1 {
             try await Task.sleep(for: .milliseconds(10))
         }
+        try #require(continuations.count == 1)
         #expect(Clipboard.copy(text: "External copy", to: pasteboard))
         continuations[0].resume(returning: "Stale OCR")
         let buttons = firstCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
@@ -1064,6 +1065,7 @@ struct ThumbnailControllerTests {
         for _ in 0..<100 where continuations.count < 2 {
             try await Task.sleep(for: .milliseconds(10))
         }
+        try #require(continuations.count == 2)
         secondCard.onCopy?()
         continuations[1].resume(returning: "Superseded OCR")
         for _ in 0..<200 where controller.pendingCount > 1 || !buttons.allSatisfy({ $0.isEnabled }) {
@@ -1072,6 +1074,29 @@ struct ThumbnailControllerTests {
         #expect(pasteboard.data(forType: .png) == (try await ScreenshotWriter.pngData(for: second)))
         #expect(pasteboard.string(forType: .string) == nil)
         #expect(feedback.isEmpty)
+
+        // Case 3: starting Copy Text after an image Copy supersedes the older image Copy.
+        let third = makeScreenshot()
+        controller.show(third)
+        let thirdCard = try #require(controller.cards.first)
+        let thirdButtons = thirdCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+        thirdCard.onCopy?()
+        firstCard.onCopyText?()
+        for _ in 0..<100 where continuations.count < 3 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(continuations.count == 3)
+        continuations[2].resume(returning: "Later OCR")
+        for _ in 0..<200 where feedback.isEmpty || !thirdButtons.allSatisfy({ $0.isEnabled }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(feedback == [.copied])
+        #expect(pasteboard.string(forType: .string) == "Later OCR")
+        #expect(pasteboard.data(forType: .png) == nil)
+        #expect(controller.pendingCount == 2)
+        #expect(!thirdCard.showsFeedback)
+        let thirdFile = try #require(thirdCard.previewView.fileURL?())
+        #expect(FileManager.default.fileExists(atPath: thirdFile.path))
     }
 
     @Test func anOpenContextMenuKeepsThePileSpreadOrPiledUntilItCloses() async throws {
@@ -1125,7 +1150,6 @@ struct ThumbnailControllerTests {
         let first = try #require(controller.cards.first)
         let menu = first.makeContextMenu()
         first.menuWillOpen(menu)
-        defer { first.menuDidClose(menu) }
 
         for _ in 0...ThumbnailLayout.maximumCount {
             controller.show(makeScreenshot())
