@@ -18,6 +18,8 @@ final class ThumbnailController {
         let capture: PendingCapture
         var card: ThumbnailCardView?
         var previewTask: Task<Void, Never>?
+        var encodeTask: Task<Void, Never>?
+        var hasReportedBackgroundError = false
         var shouldStartFeedbackTimer = false
         var isDelivered: Bool { card?.showsFeedback == true }
         /// The display the thumbnail is on. Not an `NSScreen`: that describes
@@ -124,7 +126,12 @@ final class ThumbnailController {
 
     private func makeCard(for entry: Entry, on screen: NSScreen) -> ThumbnailCardView {
         let capture = entry.capture
-        let card = ThumbnailCardView(imageSize: capture.pointSize, duration: capture.recording?.duration)
+        let card = ThumbnailCardView(
+            imageSize: capture.pointSize,
+            duration: capture.recordingDuration,
+            recordingFormat: capture.recordingFormat,
+            canPlay: capture.recording != nil
+        )
         card.onCopy = { [weak self] in self?.copy(capture) }
         card.onSave = { [weak self] in self?.save(capture) }
         card.onAnnotate = { [weak self] in self?.annotate(capture) }
@@ -139,7 +146,10 @@ final class ThumbnailController {
             return capture.readyFileURL
         }
         card.previewView.onDrop = { [weak self] in
-            if let url = capture.readyFileURL { self?.storage.recordDelivery(of: url) }
+            if let url = capture.readyFileURL {
+                self?.storage.recordDelivery(of: url)
+                capture.removeSourceVideoAfterDelivery()
+            }
             self?.dismiss(capture, keepingFile: true)
         }
         card.setActionsEnabled(!capturesBeingDelivered.contains(ObjectIdentifier(capture)))
@@ -147,8 +157,8 @@ final class ThumbnailController {
         // Keep Retina detail when a display change moves this card to another screen.
         let maxPixelSize = Int(ThumbnailLayout.maximumPreviewSize.width * max(2, screen.backingScaleFactor))
         let part = ThumbnailLayout.previewedPart(of: capture.pointSize)
-        let showError = self.showError
-        entry.previewTask = Task { [weak card] in
+        let isEncodingGIF = capture.isPreparingGIF
+        entry.previewTask = Task { [weak self, weak card] in
             do {
                 try Task.checkCancellation()
                 let image = try await capture.thumbnail(of: part, maxPixelSize: maxPixelSize)
@@ -156,7 +166,41 @@ final class ThumbnailController {
                 card?.show(image)
             } catch {
                 guard !Task.isCancelled, card != nil else { return }
-                showError(error, String(localized: "The screenshot could not be opened"))
+                // Let the GIF conversion task handle recovery or report one error.
+                if isEncodingGIF { return }
+                self?.reportBackgroundError(error, title: String(localized: "The screenshot could not be opened"), for: entry)
+            }
+        }
+        if isEncodingGIF {
+            let previewTask = entry.previewTask
+            card.setConvertingGIF(true)
+            entry.encodeTask = Task { [weak self, weak card] in
+                do {
+                    _ = try await capture.fileURL()
+                    guard !Task.isCancelled else { return }
+                    card?.setConvertingGIF(false)
+                    await previewTask?.value
+                    if let card, !Task.isCancelled, !card.hasPicture {
+                        if let image = try? await capture.gifThumbnail(of: part, maxPixelSize: maxPixelSize),
+                           !Task.isCancelled {
+                            card.show(image)
+                        }
+                    }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard
+                        !Task.isCancelled,
+                        let self,
+                        self.entries.contains(where: { $0.capture === capture })
+                    else { return }
+                    card?.setConvertingGIF(false)
+                    self.reportBackgroundError(
+                        error,
+                        title: String(localized: "The recording could not be converted to GIF"),
+                        for: entry
+                    )
+                }
             }
         }
         return card
@@ -196,6 +240,7 @@ final class ThumbnailController {
                     throw CaptureError.cannotWriteClipboard
                 }
                 self.storage.recordDelivery(of: url)
+                capture.removeSourceVideoAfterDelivery()
                 return true
             }
         }
@@ -283,6 +328,10 @@ final class ThumbnailController {
     ) {
         guard capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted else { return }
         updateActions(for: capture)
+        if capture.recordingFormat == .gif, capture.readyFileURL == nil,
+           let entry = entries.first(where: { $0.capture === capture }) {
+            entry.card?.setConvertingGIF(true)
+        }
         Task {
             defer {
                 capturesBeingDelivered.remove(ObjectIdentifier(capture))
@@ -291,11 +340,29 @@ final class ThumbnailController {
             do {
                 if try await output(capture) {
                     complete(capture, keepingFile: keepingFile, message: message)
+                } else if capture.recordingFormat == .gif,
+                          capture.readyFileURL != nil,
+                          let entry = entries.first(where: { $0.capture === capture }) {
+                    entry.card?.setConvertingGIF(false)
                 }
             } catch {
+                if capture.recordingFormat == .gif,
+                   let entry = entries.first(where: { $0.capture === capture }) {
+                    entry.hasReportedBackgroundError = true
+                    entry.card?.setConvertingGIF(false)
+                }
                 showError(error, errorTitle)
             }
         }
+    }
+
+    private func reportBackgroundError(_ error: Error, title: String, for entry: Entry) {
+        guard
+            !entry.hasReportedBackgroundError,
+            !capturesBeingDelivered.contains(ObjectIdentifier(entry.capture))
+        else { return }
+        entry.hasReportedBackgroundError = true
+        showError(error, title)
     }
 
     private func complete(_ capture: PendingCapture, keepingFile: Bool, message: String) {
@@ -305,6 +372,8 @@ final class ThumbnailController {
         }
         entry.previewTask?.cancel()
         entry.previewTask = nil
+        entry.encodeTask?.cancel()
+        entry.encodeTask = nil
         card.showFeedback(CaptureFeedbackView(message: message))
         entry.shouldStartFeedbackTimer = true
         if !keepingFile {
@@ -318,6 +387,7 @@ final class ThumbnailController {
             !capturesBeingDelivered.contains(ObjectIdentifier(capture)),
             let recording = capture.recording
         else { return }
+        capture.cancelPreparing()
         dismiss(capture, keepingFile: true)
         onPlay?(recording)
     }
@@ -384,6 +454,8 @@ final class ThumbnailController {
     private func release(_ entry: Entry) {
         entry.previewTask?.cancel()
         entry.previewTask = nil
+        entry.encodeTask?.cancel()
+        entry.encodeTask = nil
         entry.card = nil
     }
 

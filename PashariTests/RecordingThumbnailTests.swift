@@ -148,7 +148,7 @@ struct SampleRecording {
     let storage: CaptureStorage
     let recording: Recording
 
-    init(pointSize: CGSize = CGSize(width: 200, height: 120)) async throws {
+    init(pointSize: CGSize = CGSize(width: 200, height: 120), format: RecordingFormat = .mp4) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
         storage = CaptureStorage(rootDirectory: root.appending(path: "working"))
         let capturedAt = Date()
@@ -161,7 +161,13 @@ struct SampleRecording {
             frames: [(.blue, 0), (.red, 0.5)],
             end: 1
         ))
-        recording = Recording(url: url, pointSize: pointSize, duration: duration, capturedAt: capturedAt)
+        recording = Recording(
+            url: url,
+            pointSize: pointSize,
+            duration: duration,
+            capturedAt: capturedAt,
+            format: format
+        )
     }
 
     func remove() {

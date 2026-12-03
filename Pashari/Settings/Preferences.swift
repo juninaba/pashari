@@ -8,12 +8,29 @@ enum Preferences {
     private static let appearanceKey = "appearance"
     private static let shutterSoundKey = "shutterSound"
     private static let recordingAreaKey = "recordingArea"
+    private static let recordingFormatKey = "recordingFormat"
     private static let recordSystemAudioKey = "recordSystemAudio"
     private static let recordMicrophoneKey = "recordMicrophone"
 
     /// Posted when the app's standard recording audio preference changes so
     /// an open Settings window stays in sync with the recording bar.
     static let recordingAudioDidChangeNotification = Notification.Name("Pashari.recordingAudioDidChange")
+
+    /// Posted when the app's standard recording format preference changes so
+    /// an open Settings window stays in sync with the recording bar.
+    static let recordingFormatDidChangeNotification = Notification.Name("Pashari.recordingFormatDidChange")
+
+    /// Recordings are MP4 until the user picks GIF, from the recording bar or Settings.
+    static func recordingFormat(in defaults: UserDefaults = .standard) -> RecordingFormat {
+        defaults.string(forKey: recordingFormatKey).flatMap(RecordingFormat.init(rawValue:)) ?? .mp4
+    }
+
+    static func setRecordingFormat(_ format: RecordingFormat, in defaults: UserDefaults = .standard) {
+        defaults.set(format.rawValue, forKey: recordingFormatKey)
+        if defaults === UserDefaults.standard {
+            NotificationCenter.default.post(name: recordingFormatDidChangeNotification, object: nil)
+        }
+    }
 
     /// Recordings are silent until the user turns system audio or the
     /// microphone on, from the recording bar or Settings.

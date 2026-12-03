@@ -2,6 +2,11 @@ import AVFoundation
 import Foundation
 
 enum RecordingFiles {
+    /// Companion GIF URL beside a working MP4 recording.
+    nonisolated static func gifURL(for mp4URL: URL) -> URL {
+        mp4URL.deletingPathExtension().appendingPathExtension(RecordingFormat.gif.pathExtension)
+    }
+
     /// Moves a recording into `directory`, under the same name, or with
     /// "-2", "-3"... when the name is taken. A recording can be hundreds of
     /// MB: moving it is instant on the same disk, and `@concurrent` keeps
@@ -48,6 +53,50 @@ enum RecordingFiles {
             _ = try await move(cut, into: directory, named: url.lastPathComponent)
         } catch {
             try? FileManager.default.removeItem(at: cut)
+            throw error
+        }
+    }
+
+    /// Atomically publishes a completed temporary GIF to `destination`.
+    nonisolated static func publishTemporaryGIF(_ temp: URL, to destination: URL) throws {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: destination.path) {
+            _ = try manager.replaceItemAt(destination, withItemAt: temp)
+        } else {
+            try manager.moveItem(at: temp, to: destination)
+        }
+    }
+
+    /// Converts the recording at `url` (or `range` of it) into a GIF at
+    /// `destination`, replacing any existing file only once complete.
+    @concurrent
+    static func exportGIF(_ url: URL, range: CMTimeRange? = nil, to destination: URL) async throws {
+        let temp = destination.deletingLastPathComponent().appending(path: "encoding-\(UUID().uuidString).gif")
+        do {
+            try await GIFEncoder.encode(from: url, range: range, to: temp)
+            try Task.checkCancellation()
+            try publishTemporaryGIF(temp, to: destination)
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            if error is CancellationError || error is CaptureError {
+                throw error
+            }
+            throw CaptureError.cannotEncodeGIF
+        }
+    }
+
+    /// Converts the recording at `url` (or `range` of it) into a GIF inside
+    /// `directory`, under the recording's base name (or with "-2", "-3"...).
+    /// Encodes beside the source first so a failure never touches `directory`.
+    @concurrent
+    static func exportGIF(_ url: URL, range: CMTimeRange? = nil, into directory: URL) async throws -> URL {
+        let temp = url.deletingLastPathComponent().appending(path: "encoding-\(UUID().uuidString).gif")
+        do {
+            try await GIFEncoder.encode(from: url, range: range, to: temp)
+            try Task.checkCancellation()
+            return try await move(temp, into: directory, named: gifURL(for: url).lastPathComponent)
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
             throw error
         }
     }

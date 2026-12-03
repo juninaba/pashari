@@ -19,18 +19,25 @@ final class RecordingControlPanel: NSPanel {
     var onRecord: (() -> Void)?
     var onCancel: (() -> Void)?
     var onStop: (() -> Void)?
+    var onSelectFormat: ((RecordingFormat) -> Void)?
     var onToggleSystemAudio: (() -> Void)?
     var onToggleMicrophone: (() -> Void)?
     /// Ends the recording when a modal dialog opens (see `ModalPresentation`).
     var onInterrupt: (() -> Void)?
 
+    var format: RecordingFormat = .mp4 {
+        didSet { updateControls() }
+    }
+
     var audio: RecordingAudio = .none {
-        didSet { updateAudioButtons() }
+        didSet { updateControls() }
     }
 
     private(set) var status: Status = .preparing
+    private var areButtonsDisabled = false
     private let dot = NSView()
     private let sizeLabel = NSTextField(labelWithString: "")
+    let formatControl = FormatSegmentedControl()
     let systemAudioButton = AudioToggleButton(
         onSymbol: "speaker.wave.2.fill",
         offSymbol: "speaker.slash",
@@ -75,7 +82,7 @@ final class RecordingControlPanel: NSPanel {
         isMovableByWindowBackground = true
         appearance = NSAppearance(named: .darkAqua)
         contentView = makeContent()
-        updateAudioButtons()
+        updateControls()
         show(.adjusting(.zero))
     }
 
@@ -96,7 +103,7 @@ final class RecordingControlPanel: NSPanel {
             isRecording = true
         }
         let isAdjusting = if case .adjusting = status { true } else { false }
-        for view in [sizeLabel, systemAudioButton, microphoneButton, cancelButton, recordButton] as [NSView] {
+        for view in [sizeLabel, formatControl, systemAudioButton, microphoneButton, cancelButton, recordButton] as [NSView] {
             view.isHidden = !isAdjusting
         }
         // The same width from "Getting ready…" on, so that Stop keeps its
@@ -109,12 +116,21 @@ final class RecordingControlPanel: NSPanel {
     }
 
     func disableButtons() {
-        [systemAudioButton, microphoneButton, cancelButton, recordButton, stopButton].forEach { $0.isEnabled = false }
+        areButtonsDisabled = true
+        [cancelButton, recordButton, stopButton].forEach { $0.isEnabled = false }
+        updateControls()
     }
 
-    private func updateAudioButtons() {
-        systemAudioButton.isActive = audio.systemAudio
-        microphoneButton.isActive = audio.microphone
+    private func updateControls() {
+        formatControl.selectedFormat = format
+        formatControl.isEnabled = !areButtonsDisabled
+        let audioSupported = format.supportsAudio
+        systemAudioButton.isActive = audioSupported && audio.systemAudio
+        microphoneButton.isActive = audioSupported && audio.microphone
+        systemAudioButton.isUnavailable = !audioSupported
+        microphoneButton.isUnavailable = !audioSupported
+        systemAudioButton.isEnabled = !areButtonsDisabled && audioSupported
+        microphoneButton.isEnabled = !areButtonsDisabled && audioSupported
     }
 
     /// Places the bar next to `rect` (in AppKit screen coordinates) on `screen`,
@@ -162,6 +178,7 @@ final class RecordingControlPanel: NSPanel {
         bytesLabel.textColor = .secondaryLabelColor
         bytesLabel.alignment = .right
 
+        formatControl.onSelect = { [weak self] in self?.onSelectFormat?($0) }
         systemAudioButton.handler = { [weak self] in self?.onToggleSystemAudio?() }
         microphoneButton.handler = { [weak self] in self?.onToggleMicrophone?() }
         cancelButton.handler = { [weak self] in self?.onCancel?() }
@@ -175,6 +192,7 @@ final class RecordingControlPanel: NSPanel {
 
         let stack = NSStackView(views: [
             sizeLabel,
+            formatControl,
             systemAudioButton,
             microphoneButton,
             dot,
@@ -188,6 +206,7 @@ final class RecordingControlPanel: NSPanel {
         stack.alignment = .centerY
         stack.spacing = 8
         stack.setCustomSpacing(14, after: sizeLabel)
+        stack.setCustomSpacing(8, after: formatControl)
         stack.setCustomSpacing(6, after: systemAudioButton)
         stack.setCustomSpacing(16, after: microphoneButton)
         stack.setCustomSpacing(12, after: timeLabel)
@@ -206,6 +225,7 @@ final class RecordingControlPanel: NSPanel {
             stack.bottomAnchor.constraint(equalTo: background.bottomAnchor),
             dot.widthAnchor.constraint(equalToConstant: 8),
             dot.heightAnchor.constraint(equalToConstant: 8),
+            formatControl.heightAnchor.constraint(equalTo: cancelButton.heightAnchor),
             systemAudioButton.widthAnchor.constraint(equalToConstant: 28),
             systemAudioButton.heightAnchor.constraint(equalTo: cancelButton.heightAnchor),
             microphoneButton.widthAnchor.constraint(equalToConstant: 28),
@@ -251,6 +271,9 @@ final class RecordingControlPanel: NSPanel {
 
         var handler: (() -> Void)?
         var isActive: Bool = false {
+            didSet { updateAppearance() }
+        }
+        var isUnavailable: Bool = false {
             didSet { updateAppearance() }
         }
 
@@ -306,7 +329,9 @@ final class RecordingControlPanel: NSPanel {
 
         private func updateAppearance() {
             state = isActive ? .on : .off
-            toolTip = isActive ? onToolTip : offToolTip
+            toolTip = isUnavailable
+                ? String(localized: "Audio is not available for GIF")
+                : (isActive ? onToolTip : offToolTip)
             setAccessibilityValue(isActive ? 1 : 0)
             let symbol = isActive ? onSymbol : offSymbol
             let tint: NSColor = isActive ? .white : Self.inactiveTint
@@ -317,6 +342,126 @@ final class RecordingControlPanel: NSPanel {
             icon?.isTemplate = false
             image = icon
             layer?.backgroundColor = isActive ? Self.activeFill : Self.inactiveFill
+        }
+    }
+
+    /// Compact MP4 / GIF switch styled for the dark non-activating recording bar.
+    final class FormatSegmentedControl: NSView {
+        var onSelect: ((RecordingFormat) -> Void)?
+        var selectedFormat: RecordingFormat = .mp4 {
+            didSet { updateSelection() }
+        }
+        var isEnabled: Bool = true {
+            didSet { updateEnabled() }
+        }
+
+        let mp4Button = FormatSegmentButton(format: .mp4)
+        let gifButton = FormatSegmentButton(format: .gif)
+
+        init() {
+            super.init(frame: .zero)
+            wantsLayer = true
+            layer?.cornerRadius = 6
+            layer?.cornerCurve = .continuous
+            layer?.backgroundColor = NSColor.white.withAlphaComponent(0.14).cgColor
+            setAccessibilityRole(.radioGroup)
+            setAccessibilityLabel(String(localized: "Recording format"))
+            setAccessibilityIdentifier("recording.format")
+
+            for button in [mp4Button, gifButton] {
+                button.translatesAutoresizingMaskIntoConstraints = false
+                addSubview(button)
+            }
+            mp4Button.handler = { [weak self] in self?.onSelect?(.mp4) }
+            gifButton.handler = { [weak self] in self?.onSelect?(.gif) }
+
+            NSLayoutConstraint.activate([
+                mp4Button.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+                mp4Button.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+                mp4Button.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+                mp4Button.widthAnchor.constraint(equalToConstant: 36),
+
+                gifButton.leadingAnchor.constraint(equalTo: mp4Button.trailingAnchor, constant: 2),
+                gifButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+                gifButton.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+                gifButton.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
+                gifButton.widthAnchor.constraint(equalToConstant: 32),
+            ])
+            updateSelection()
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("FormatSegmentedControl is created in code only")
+        }
+
+        private func updateSelection() {
+            mp4Button.isSelected = selectedFormat == .mp4
+            gifButton.isSelected = selectedFormat == .gif
+        }
+
+        private func updateEnabled() {
+            mp4Button.isEnabled = isEnabled
+            gifButton.isEnabled = isEnabled
+            alphaValue = isEnabled ? 1 : 0.45
+        }
+    }
+
+    final class FormatSegmentButton: NSButton {
+        private static let activeFill = NSColor(srgbRed: 28 / 255, green: 118 / 255, blue: 207 / 255, alpha: 0.92).cgColor
+        private static let inactiveTint = NSColor(white: 1, alpha: 0.78)
+
+        let format: RecordingFormat
+        var handler: (() -> Void)?
+        var isSelected: Bool = false {
+            didSet { updateAppearance() }
+        }
+
+        init(format: RecordingFormat) {
+            self.format = format
+            super.init(frame: .zero)
+            title = format.label
+            isBordered = false
+            imagePosition = .noImage
+            setButtonType(.momentaryChange)
+            wantsLayer = true
+            layer?.cornerRadius = 4.5
+            layer?.cornerCurve = .continuous
+            setAccessibilityRole(.radioButton)
+            setAccessibilityLabel(format.label)
+            setAccessibilityIdentifier("recording.format.\(format.rawValue)")
+            target = self
+            action = #selector(performAction)
+            updateAppearance()
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("FormatSegmentButton is created in code only")
+        }
+
+        override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        @objc private func performAction() {
+            handler?()
+        }
+
+        private func updateAppearance() {
+            state = isSelected ? .on : .off
+            setAccessibilityValue(isSelected ? 1 : 0)
+            let style = NSMutableParagraphStyle()
+            style.alignment = .center
+            attributedTitle = NSAttributedString(
+                string: format.label,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                    .foregroundColor: isSelected ? NSColor.white : Self.inactiveTint,
+                    .paragraphStyle: style,
+                ]
+            )
+            layer?.backgroundColor = isSelected ? Self.activeFill : NSColor.clear.cgColor
         }
     }
 }

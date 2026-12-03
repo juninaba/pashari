@@ -104,6 +104,21 @@ struct PreferencesTests {
         #expect(area.rect == CGRect(x: 10, y: 20, width: 300, height: 200))
     }
 
+    @Test func recordingFormatDefaultsToMP4() {
+        let defaults = makeDefaults()
+
+        #expect(Preferences.recordingFormat(in: defaults) == .mp4)
+    }
+
+    @Test(arguments: RecordingFormat.allCases)
+    func chosenRecordingFormatIsRemembered(_ format: RecordingFormat) {
+        let defaults = makeDefaults()
+
+        Preferences.setRecordingFormat(format, in: defaults)
+
+        #expect(Preferences.recordingFormat(in: defaults) == format)
+    }
+
     @Test func recordingAudioIsOffByDefault() {
         let defaults = makeDefaults()
 
@@ -141,24 +156,28 @@ struct PreferencesTests {
         let system = FakeSettings()
         system.saveDirectory = URL(filePath: "/Volumes/External/Screenshots")
         system.launchAtLogin = true
+        system.recordingFormat = .mp4
         system.recordingAudio = RecordingAudio(systemAudio: true, microphone: false)
         let model = SettingsModel(
             readLaunchAtLogin: { system.launchAtLogin },
             readSaveDirectory: { system.saveDirectory },
+            readRecordingFormat: { system.recordingFormat },
             readRecordingAudio: { system.recordingAudio }
         )
         model.launchAtLoginError = "An earlier attempt failed"
 
         // The drive is unplugged, so saves fall back to the Desktop, the
-        // login item is turned off in System Settings, and recording audio was
-        // changed from the recording bar.
+        // login item is turned off in System Settings, and recording format and
+        // audio were changed from the recording bar.
         system.saveDirectory = Preferences.desktopDirectory
         system.launchAtLogin = false
+        system.recordingFormat = .gif
         system.recordingAudio = RecordingAudio(systemAudio: true, microphone: true)
         model.reload()
 
         #expect(model.saveDirectory == Preferences.desktopDirectory)
         #expect(!model.launchAtLogin)
+        #expect(model.recordingFormat == .gif)
         #expect(model.recordingAudio == RecordingAudio(systemAudio: true, microphone: true))
         #expect(model.launchAtLoginError == nil)
     }
@@ -168,6 +187,7 @@ struct PreferencesTests {
     private final class FakeSettings {
         var saveDirectory = Preferences.desktopDirectory
         var launchAtLogin = false
+        var recordingFormat: RecordingFormat = .mp4
         var recordingAudio = RecordingAudio.none
     }
 
