@@ -14,6 +14,8 @@ struct Annotation: Equatable, Identifiable {
         /// `origin` is the top-left corner of the text.
         case text(String, origin: CGPoint)
         case blur(CGRect)
+        /// A solid black box, opaque so that nothing under it shows.
+        case redaction(CGRect)
         case counter(Int, center: CGPoint)
     }
 
@@ -33,7 +35,12 @@ struct Annotation: Equatable, Identifiable {
         if case .blur = shape { true } else { false }
     }
 
-    var supportsStyle: Bool { !isBlur }
+    var supportsStyle: Bool {
+        switch shape {
+        case .blur, .redaction: false
+        case .arrow, .line, .rectangle, .ellipse, .pen, .text, .counter: true
+        }
+    }
 }
 
 enum AnnotationColor: String, CaseIterable, Identifiable {

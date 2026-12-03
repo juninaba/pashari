@@ -80,6 +80,10 @@ enum AnnotationRenderer {
             context.clip(to: rect)
             drawImage(blurredImage, in: imageBounds, context: context)
 
+        case .redaction(let rect):
+            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(rect)
+
         case .counter(let number, let center):
             let radius = annotation.size.counterRadius
             context.fillEllipse(

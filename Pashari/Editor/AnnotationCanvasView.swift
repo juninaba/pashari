@@ -172,7 +172,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private func drawSelection(for annotation: Annotation, in context: CGContext) {
         let scale = zoomScale
         switch annotation.shape {
-        case .rectangle(let rect), .ellipse(let rect), .blur(let rect):
+        case .rectangle(let rect), .ellipse(let rect), .blur(let rect), .redaction(let rect):
             drawSelectionOutline(frame: rect, scale: scale, in: context)
         case .arrow, .line:
             break
@@ -264,7 +264,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             model.add(.counter(model.document.nextCounterNumber, center: point))
         case .pen:
             draft = makeDraft(.pen([point]))
-        case .arrow, .line, .rectangle, .ellipse, .blur, .crop:
+        case .arrow, .line, .rectangle, .ellipse, .blur, .redact, .crop:
             dragStart = point
         }
     }
@@ -377,7 +377,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         switch shape {
         case .arrow(let from, let to), .line(let from, let to):
             hypot(to.x - from.x, to.y - from.y) >= 3
-        case .rectangle(let rect), .ellipse(let rect), .blur(let rect):
+        case .rectangle(let rect), .ellipse(let rect), .blur(let rect), .redaction(let rect):
             rect.width >= 3 && rect.height >= 3
         case .pen(let points):
             points.count >= 2

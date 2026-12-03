@@ -37,7 +37,7 @@ extension Annotation {
                 .insetBy(dx: -size.lineWidth / 2, dy: -size.lineWidth / 2)
         case .text(let string, let origin):
             return CGRect(origin: origin, size: AnnotationRenderer.textSize(of: string, size: size))
-        case .blur(let rect):
+        case .blur(let rect), .redaction(let rect):
             return rect
         case .counter(_, let center):
             let radius = size.counterRadius
@@ -68,7 +68,7 @@ extension Annotation {
             return Self.isPoint(point, within: reach, of: CGPath(ellipseIn: rect, transform: nil))
         case .pen(let points):
             return Self.isPoint(point, within: reach, of: AnnotationRenderer.smoothPath(through: points))
-        case .text, .blur, .counter:
+        case .text, .blur, .redaction, .counter:
             return bounds.insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop).contains(point)
         }
     }
@@ -81,7 +81,7 @@ extension Annotation {
         switch shape {
         case .arrow(let from, let to), .line(let from, let to):
             return [(.start, from), (.end, to)]
-        case .rectangle(let rect), .ellipse(let rect), .blur(let rect):
+        case .rectangle(let rect), .ellipse(let rect), .blur(let rect), .redaction(let rect):
             var result: [(Handle, CGPoint)] = [
                 (.topLeft, CGPoint(x: rect.minX, y: rect.minY)),
                 (.topRight, CGPoint(x: rect.maxX, y: rect.minY)),
@@ -118,7 +118,7 @@ extension Annotation {
                     return nil
                 }
             }
-        case .rectangle(let rect), .ellipse(let rect), .blur(let rect):
+        case .rectangle(let rect), .ellipse(let rect), .blur(let rect), .redaction(let rect):
             if min(rect.width, rect.height) * scale < Self.minimumEdgeForSideHandle, isHit(at: point) {
                 let inMiddle = rect.width >= rect.height
                     ? point.x > rect.minX + rect.width / 3 && point.x < rect.maxX - rect.width / 3
@@ -195,6 +195,10 @@ extension Annotation {
             copy.shape = .blur(
                 Self.resizedRect(rect, dragging: handle, to: clamped, square: false, within: bounds)
             )
+        case .redaction(let rect):
+            copy.shape = .redaction(
+                Self.resizedRect(rect, dragging: handle, to: clamped, square: false, within: bounds)
+            )
         case .pen, .text, .counter:
             break
         }
@@ -218,6 +222,7 @@ extension Annotation {
         case .pen(let points): copy.shape = .pen(points.map(moved))
         case .text(let string, let origin): copy.shape = .text(string, origin: moved(origin))
         case .blur(let rect): copy.shape = .blur(moved(rect))
+        case .redaction(let rect): copy.shape = .redaction(moved(rect))
         case .counter(let number, let center): copy.shape = .counter(number, center: moved(center))
         }
         return copy
