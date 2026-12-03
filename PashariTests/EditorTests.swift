@@ -311,6 +311,23 @@ struct AnnotationCanvasViewTests {
         #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 20))])
     }
 
+    @Test func aBoxIsShownWhileDraggingOnlyOnceItIsBigEnoughToKeep() {
+        let harness = CanvasHarness()
+        harness.model.tool = .redact
+
+        // 50 by 2 points: too thin to keep, so it is not drawn.
+        harness.mouseDown(at: CGPoint(x: 10, y: 20))
+        harness.mouseDragged(to: CGPoint(x: 60, y: 22))
+        #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 21)) == .blue)
+
+        // 50 by 10 points is drawn, and copying now would keep it.
+        harness.mouseDragged(to: CGPoint(x: 60, y: 30))
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 25)) == black)
+        harness.canvas.finishEditing()
+        #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 10))])
+    }
+
     @Test func aBarelyMovedDragAddsNothing() {
         let harness = CanvasHarness()
         harness.model.tool = .rectangle
@@ -818,6 +835,36 @@ final class CanvasHarness {
     func click(at point: CGPoint) {
         canvas.mouseDown(with: event(.leftMouseDown, at: point))
         canvas.mouseUp(with: event(.leftMouseUp, at: point))
+    }
+
+    /// Presses the button without letting go.
+    func mouseDown(at point: CGPoint) {
+        canvas.mouseDown(with: event(.leftMouseDown, at: point))
+    }
+
+    func mouseDragged(to point: CGPoint) {
+        canvas.mouseDragged(with: event(.leftMouseDragged, at: point))
+    }
+
+    /// The colour the canvas draws at `point`, one pixel per point.
+    func renderedPixel(at point: CGPoint) -> TestImages.RGBA {
+        let bounds = canvas.bounds
+        let context = CGContext(
+            data: nil,
+            width: Int(bounds.width),
+            height: Int(bounds.height),
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        context.translateBy(x: 0, y: bounds.height)
+        context.scaleBy(x: 1, y: -1)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        canvas.draw(bounds)
+        NSGraphicsContext.restoreGraphicsState()
+        return TestImages.pixel(of: context.makeImage()!, x: Int(point.x), y: Int(point.y))
     }
 
     func doubleClick(at point: CGPoint) {

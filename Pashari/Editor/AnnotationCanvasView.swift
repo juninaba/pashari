@@ -141,7 +141,9 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                 annotations.append(annotation)
             }
         }
-        if let draft {
+        // A mark too small to keep is not shown either. Letting go would
+        // drop it, and so would copying or saving in the middle of the drag.
+        if let draft, Self.isLargeEnough(draft.shape) {
             annotations.append(draft)
         }
         AnnotationRenderer.draw(
