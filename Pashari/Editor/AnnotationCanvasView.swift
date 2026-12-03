@@ -623,10 +623,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     /// Copy, Save and Close call this before they flatten the picture. Their
-    /// shortcuts also work while the mouse button is held down, so a mark
-    /// still being drawn, moved or resized is finished as if the button had
-    /// been let go. Otherwise a black box on screen could be missing from
-    /// the copy.
+    /// shortcuts also work while the mouse button is held down, so a drag
+    /// still in progress (drawing, moving or resizing a mark, or cropping)
+    /// is finished as if the button had been let go. Otherwise a black box
+    /// on screen could be missing from the copy.
     func finishEditing() {
         commitText()
         finishDrag()
