@@ -328,6 +328,22 @@ struct AnnotationCanvasViewTests {
         #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 10))])
     }
 
+    @Test func copyingWhileAMarkIsStillBeingMovedKeepsItWhereItIsShown() {
+        let harness = CanvasHarness()
+        harness.model.add(.redaction(CGRect(x: 10, y: 10, width: 30, height: 20)))
+        harness.model.tool = .select
+
+        harness.mouseDown(at: CGPoint(x: 20, y: 20))
+        harness.mouseDragged(to: CGPoint(x: 40, y: 30))
+        // Copy, Save and Close call this first.
+        harness.canvas.finishEditing()
+        #expect(harness.shapes == [.redaction(CGRect(x: 30, y: 20, width: 30, height: 20))])
+
+        // Letting go of the button afterwards moves it no further.
+        harness.mouseUp(at: CGPoint(x: 40, y: 30))
+        #expect(harness.shapes == [.redaction(CGRect(x: 30, y: 20, width: 30, height: 20))])
+    }
+
     @Test func aBarelyMovedDragAddsNothing() {
         let harness = CanvasHarness()
         harness.model.tool = .rectangle
@@ -844,6 +860,10 @@ final class CanvasHarness {
 
     func mouseDragged(to point: CGPoint) {
         canvas.mouseDragged(with: event(.leftMouseDragged, at: point))
+    }
+
+    func mouseUp(at point: CGPoint) {
+        canvas.mouseUp(with: event(.leftMouseUp, at: point))
     }
 
     /// The colour the canvas draws at `point`, one pixel per point.
