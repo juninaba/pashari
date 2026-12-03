@@ -35,9 +35,17 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    override func menu(for event: NSEvent) -> NSMenu? {
+        superview?.menu(for: event)
+    }
+
     // MARK: - Starting a drag
 
     override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
         mouseDownEvent = event
     }
 

@@ -31,6 +31,114 @@ struct TextRecognizerTests {
         #expect(text == nil)
     }
 
+    @Test func recognizesTextAcrossATallScrollCaptureImage() async throws {
+        let width = 1200
+        let height = 5000
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+        // Top, band-overlap boundary (~2300px from top), and bottom of a tall scroll capture.
+        let placed: [(yFromTop: Int, text: String)] = [
+            (120, "Top section"),
+            (2260, "Middle overlap 1"),
+            (2390, "Boundary line"),
+            (4820, "最後の行"),
+        ]
+        let font = NSFont.systemFont(ofSize: 28)
+        for item in placed {
+            let string = NSAttributedString(
+                string: item.text,
+                attributes: [.font: font, .foregroundColor: NSColor.black]
+            )
+            context.textPosition = CGPoint(x: 40, y: height - item.yFromTop)
+            CTLineDraw(CTLineCreateWithAttributedString(string), context)
+        }
+
+        let text = try await TextRecognizer.recognize(context.makeImage()!)
+
+        #expect(text == placed.map(\.text).joined(separator: "\n"))
+    }
+
+    @Test func prefersTheBandFartherFromTheCutForABoundaryLine() async throws {
+        let width = 2000
+        let height = 2650
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+        let line = "Sphinx of black quartz"
+        let font = NSFont.systemFont(ofSize: 32)
+        let string = NSAttributedString(string: line, attributes: [.font: font, .foregroundColor: NSColor.black])
+        // Sits right on band 0's bottom cut (y = 2400), but well inside band 1 (250..<2650).
+        context.textPosition = CGPoint(x: 40, y: height - 2398)
+        CTLineDraw(CTLineCreateWithAttributedString(string), context)
+
+        let text = try await TextRecognizer.recognize(context.makeImage()!)
+
+        #expect(text == line)
+    }
+
+    @Test func copyingTextFromATallScrollCaptureThumbnailUsesVisionOCR() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+
+        let width = 1200
+        let height = 5000
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let placed: [(yFromTop: Int, text: String)] = [
+            (120, "Scroll header"),
+            (2390, "Middle section"),
+            (4820, "スクロール末尾"),
+        ]
+        let font = NSFont.systemFont(ofSize: 28)
+        for item in placed {
+            let string = NSAttributedString(
+                string: item.text,
+                attributes: [.font: font, .foregroundColor: NSColor.black]
+            )
+            context.textPosition = CGPoint(x: 40, y: height - item.yFromTop)
+            CTLineDraw(CTLineCreateWithAttributedString(string), context)
+        }
+
+        var feedback: [TextCaptureFeedback] = []
+        let controller = ThumbnailController(
+            storage: CaptureStorage(rootDirectory: root.appending(path: "working")),
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard,
+            showTextFeedback: { feedback.append($0) }
+        )
+        let screenshot = Screenshot(image: context.makeImage()!, scale: 2, capturedAt: Date())
+        controller.show(screenshot)
+        let card = try #require(controller.cards.first)
+        defer { card.onClose?() }
+
+        let menu = card.makeContextMenu()
+        let copyTextIndex = try #require(menu.items.firstIndex { $0.title == String(localized: "Copy Text") })
+        menu.performActionForItem(at: copyTextIndex)
+
+        for _ in 0..<500 where feedback.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        #expect(feedback == [.copied])
+        #expect(pasteboard.string(forType: .string) == placed.map(\.text).joined(separator: "\n"))
+        #expect(controller.pendingCount == 1)
+    }
+
     private func makeImage(rows: [[String]]) -> CGImage {
         let context = CGContext(
             data: nil, width: 1000, height: 220, bitsPerComponent: 8, bytesPerRow: 0,
@@ -64,5 +172,55 @@ struct TextLayoutTests {
 
     @Test func whitespaceIsNotACopyableResult() {
         #expect(TextRecognizer.assemble([(" \n ", .zero)]) == nil)
+    }
+
+    @Test func bandsLeaveShortImagesWholeAndOverlapTallImages() {
+        #expect(TextRecognizer.bands(forHeight: 0).isEmpty)
+        #expect(TextRecognizer.bands(forHeight: 1000) == [0..<1000])
+        #expect(TextRecognizer.bands(forHeight: 2400) == [0..<2400])
+        #expect(TextRecognizer.bands(forHeight: 2401) == [0..<2400, 1..<2401])
+        #expect(TextRecognizer.bands(forHeight: 2880) == [0..<2400, 480..<2880])
+        #expect(TextRecognizer.bands(forHeight: 4560) == [0..<2400, 2160..<4560])
+        #expect(TextRecognizer.bands(forHeight: 5000) == [0..<2400, 2160..<4560, 2600..<5000])
+    }
+
+    @Test func mergeBandMapsCoordinatesDropsClippedEdgesAndDeduplicatesOverlaps() {
+        let imageHeight = 4560
+        let firstBand = 0..<2400
+        let secondBand = 2160..<4560
+        // Helper to express a box in top-down full-image pixels inside a band's Vision coords.
+        func box(top: CGFloat, height: CGFloat, x: CGFloat, width: CGFloat, in band: Range<Int>) -> CGRect {
+            let bandHeight = CGFloat(band.count)
+            let localBottomFromTop = (top + height) - CGFloat(band.lowerBound)
+            let minY = (bandHeight - localBottomFromTop) / bandHeight
+            return CGRect(x: x, y: minY, width: width, height: height / bandHeight)
+        }
+
+        var collected: [TextRecognizer.BandFragment] = []
+        TextRecognizer.mergeBand([
+            ("Top line", box(top: 100, height: 30, x: 0.1, width: 0.3, in: firstBand)),
+            // Closer to band 1's top cut than band 0's bottom cut -> band 0 wins.
+            ("Shared left", box(top: 2200, height: 30, x: 0.1, width: 0.25, in: firstBand)),
+            ("Shared right", box(top: 2200, height: 30, x: 0.5, width: 0.25, in: firstBand)),
+            // Near band 0's bottom cut (6px away) -> replaced by band 1's cleaner read.
+            ("Garbled near edge", box(top: 2364, height: 30, x: 0.1, width: 0.3, in: firstBand)),
+            // Clipped at the bottom edge of band 0 (0px away) -> dropped here.
+            ("Clipped bottom", box(top: 2370, height: 30, x: 0.5, width: 0.3, in: firstBand)),
+        ], band: firstBand, imageHeight: imageHeight, into: &collected)
+
+        TextRecognizer.mergeBand([
+            // Clipped at the top edge of band 1 (0px away) -> dropped here.
+            ("Clipped top", box(top: 2160, height: 20, x: 0.1, width: 0.3, in: secondBand)),
+            // Near band 1's top cut (41px away) vs band 0 (170px away) -> band 0 stays.
+            ("Shared left garbled", box(top: 2201, height: 30, x: 0.1, width: 0.25, in: secondBand)),
+            // Far from band 1's top cut (204px away) vs band 0 (6px away) -> replaces band 0.
+            ("Clean boundary", box(top: 2364, height: 30, x: 0.1, width: 0.3, in: secondBand)),
+            // Full unclipped copy of the line that touched band 0's bottom edge -> kept here.
+            ("Whole boundary", box(top: 2370, height: 30, x: 0.5, width: 0.3, in: secondBand)),
+            ("Bottom line", box(top: 4400, height: 30, x: 0.1, width: 0.3, in: secondBand)),
+        ], band: secondBand, imageHeight: imageHeight, into: &collected)
+
+        let text = TextRecognizer.assemble(collected.map(\.fragment))
+        #expect(text == "Top line\nShared left Shared right\nClean boundary Whole boundary\nBottom line")
     }
 }

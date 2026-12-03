@@ -40,6 +40,8 @@ final class ThumbnailController {
     private let saveDirectory: @MainActor () -> URL
     private let showError: @MainActor (Error, String) -> Void
     private let pasteboard: NSPasteboard
+    private let recognizeText: (CGImage) async throws -> String?
+    private let showTextFeedback: @MainActor (TextCaptureFeedback) -> Void
 
     private var capturesBeingDelivered: Set<ObjectIdentifier> = []
 
@@ -56,12 +58,16 @@ final class ThumbnailController {
         storage: CaptureStorage = .current,
         saveDirectory: @escaping @MainActor () -> URL = { Preferences.saveDirectory() },
         showError: @escaping @MainActor (Error, String) -> Void = { ErrorAlert.show($0, title: $1) },
-        pasteboard: NSPasteboard = .general
+        pasteboard: NSPasteboard = .general,
+        recognizeText: @escaping (CGImage) async throws -> String? = TextRecognizer.recognize,
+        showTextFeedback: @escaping @MainActor (TextCaptureFeedback) -> Void = { $0.show() }
     ) {
         self.storage = storage
         self.saveDirectory = saveDirectory
         self.showError = showError
         self.pasteboard = pasteboard
+        self.recognizeText = recognizeText
+        self.showTextFeedback = showTextFeedback
         _ = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -122,6 +128,7 @@ final class ThumbnailController {
         card.onSave = { [weak self] in self?.save(capture) }
         card.onAnnotate = { [weak self] in self?.annotate(capture) }
         if capture.kind == .screenshot {
+            card.onCopyText = { [weak self] in self?.copyText(capture) }
             card.onPin = { [weak self] in self?.pin(capture) }
         }
         card.onPlay = { [weak self] in self?.play(capture) }
@@ -178,6 +185,43 @@ final class ThumbnailController {
                     throw CaptureError.cannotWriteClipboard
                 }
                 self.storage.recordDelivery(of: url)
+            }
+        }
+    }
+
+    private func copyText(_ capture: PendingCapture) {
+        guard
+            capture.kind == .screenshot,
+            capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted
+        else { return }
+        updateActions(for: capture)
+        Task {
+            defer {
+                capturesBeingDelivered.remove(ObjectIdentifier(capture))
+                updateActions(for: capture)
+            }
+            let image: CGImage
+            do {
+                image = try await capture.screenshot().image
+            } catch {
+                guard entries.contains(where: { $0.capture === capture }) else { return }
+                Log.thumbnail.error("Could not load screenshot for text recognition: \(error.localizedDescription, privacy: .public)")
+                showError(error, String(localized: "The screenshot could not be opened"))
+                return
+            }
+            guard entries.contains(where: { $0.capture === capture }) else { return }
+            do {
+                guard let text = try await recognizeText(image) else {
+                    guard entries.contains(where: { $0.capture === capture }) else { return }
+                    showTextFeedback(.noText)
+                    return
+                }
+                guard entries.contains(where: { $0.capture === capture }) else { return }
+                showTextFeedback(Clipboard.copy(text: text, to: pasteboard) ? .copied : .copyFailed)
+            } catch {
+                guard entries.contains(where: { $0.capture === capture }) else { return }
+                Log.thumbnail.error("Text recognition failed: \(error.localizedDescription, privacy: .public)")
+                showTextFeedback(.recognitionFailed)
             }
         }
     }

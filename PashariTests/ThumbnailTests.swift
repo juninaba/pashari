@@ -876,6 +876,253 @@ struct ThumbnailControllerTests {
         #expect(icons() == lightIcons)
     }
 
+    @Test func screenshotContextMenuListsCopyTextAndIsReachableFromCardSubviews() throws {
+        let card = ThumbnailCardView(imageSize: CGSize(width: 400, height: 300))
+        let event = try #require(NSEvent.mouseEvent(
+            with: .rightMouseDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ))
+        let expectedTitles = [
+            String(localized: "Copy"),
+            String(localized: "Copy Text"),
+            String(localized: "Save"),
+            String(localized: "Annotate"),
+            String(localized: "Pin to Screen"),
+            "",
+            String(localized: "Close"),
+        ]
+        let button = try #require(card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }.first)
+        for view in [card as NSView, card.previewView, button] {
+            let menu = try #require(view.menu(for: event))
+            #expect(menu.items.map(\.title) == expectedTitles)
+            #expect(menu.items[5].isSeparatorItem)
+            #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.isEnabled })
+        }
+
+        card.setActionsEnabled(false)
+        let disabledMenu = try #require(card.menu(for: event))
+        #expect(disabledMenu.items.filter { !$0.isSeparatorItem }.allSatisfy { !$0.isEnabled })
+
+        card.showFeedback(CaptureFeedbackView(message: String(localized: "Copied")))
+        #expect(card.menu(for: event) == nil)
+    }
+
+    @Test func copyingTextFromAThumbnailCopiesPlainTextAndKeepsTheThumbnailOpen() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        try Clipboard.copy(pngData: Data([0]), to: pasteboard)
+
+        var feedback: [TextCaptureFeedback] = []
+        var recognitionCalls = 0
+        var recognizedSize: CGSize?
+        var resumeRecognition: CheckedContinuation<String?, Error>?
+
+        let controller = ThumbnailController(
+            storage: CaptureStorage(rootDirectory: root.appending(path: "working")),
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard,
+            recognizeText: { image in
+                recognitionCalls += 1
+                recognizedSize = CGSize(width: image.width, height: image.height)
+                return try await withCheckedThrowingContinuation { continuation in
+                    resumeRecognition = continuation
+                }
+            },
+            showTextFeedback: { feedback.append($0) }
+        )
+        let screenshot = makeScreenshot()
+        controller.show(screenshot)
+        let card = try #require(controller.cards.first)
+        defer { card.onClose?() }
+        // Wait for the working PNG to finish writing so OCR also exercises disk loading.
+        for _ in 0..<100 where card.previewView.fileURL?() == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let workingFile = try #require(card.previewView.fileURL?())
+
+        let menu = card.makeContextMenu()
+        let copyTextIndex = try #require(menu.items.firstIndex { $0.title == String(localized: "Copy Text") })
+        menu.performActionForItem(at: copyTextIndex)
+
+        for _ in 0..<100 where resumeRecognition == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let buttons = card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+        #expect(buttons.allSatisfy { !$0.isEnabled })
+        #expect(card.previewView.fileURL?() == nil)
+        // Duplicate actions while OCR runs are ignored.
+        card.onCopyText?()
+        card.onClose?()
+        #expect(recognitionCalls == 1)
+        #expect(controller.pendingCount == 1)
+
+        resumeRecognition?.resume(returning: "Hello\nこんにちは")
+        for _ in 0..<100 where feedback.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(recognizedSize == CGSize(width: 200, height: 120))
+        #expect(feedback == [.copied])
+        #expect(pasteboard.pasteboardItems?.map(\.types) == [[.string]])
+        #expect(pasteboard.string(forType: .string) == "Hello\nこんにちは")
+        #expect(controller.pendingCount == 1)
+        #expect(controller.cards.count == 1)
+        #expect(!card.showsFeedback)
+        #expect(buttons.allSatisfy { $0.isEnabled })
+        #expect(FileManager.default.fileExists(atPath: workingFile.path))
+    }
+
+    @Test(arguments: [TextCaptureFeedback.noText, .recognitionFailed])
+    func copyingTextPreservesClipboardAndKeepsThumbnailWhenNoTextIsCopied(outcome: TextCaptureFeedback) async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        try Clipboard.copy(pngData: Data([0]), to: pasteboard)
+        let originalChangeCount = pasteboard.changeCount
+        var feedback: [TextCaptureFeedback] = []
+
+        let controller = ThumbnailController(
+            storage: CaptureStorage(rootDirectory: root.appending(path: "working")),
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard,
+            recognizeText: { _ in
+                if outcome == .recognitionFailed { throw CaptureError.cannotEncodeImage }
+                return nil
+            },
+            showTextFeedback: { feedback.append($0) }
+        )
+        controller.show(makeScreenshot())
+        let card = try #require(controller.cards.first)
+        defer { card.onClose?() }
+
+        card.onCopyText?()
+        for _ in 0..<100 where feedback.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(feedback == [outcome])
+        #expect(pasteboard.changeCount == originalChangeCount)
+        #expect(controller.pendingCount == 1)
+        #expect(!card.showsFeedback)
+        let buttons = card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+        #expect(buttons.allSatisfy { $0.isEnabled })
+    }
+
+    @Test func anOpenContextMenuKeepsThePileSpreadUntilItCloses() async throws {
+        let controller = ThumbnailController()
+        defer {
+            while let card = controller.cards.first { close(card) }
+        }
+        controller.show(makeScreenshot())
+        controller.show(makeScreenshot())
+        let cards = controller.cards
+        let stack = try #require(cards[0].superview as? ThumbnailStackView)
+        let panel = try #require(stack.window)
+        let newest = panel.convertToScreen(cards[0].frame)
+        stack.pointerLocation = { CGPoint(x: newest.midX, y: newest.midY) }
+        stack.setSpread(true)
+
+        let menu = cards[0].makeContextMenu()
+        cards[0].menuWillOpen(menu)
+        #expect(cards[0].isShowingMenu)
+        stack.pointerLocation = { CGPoint(x: -10_000, y: -10_000) }
+        stack.mouseExited(with: try enterExitEvent(.mouseExited))
+        try await Task.sleep(for: .milliseconds(550))
+        #expect(stack.isSpread)
+
+        cards[0].menuDidClose(menu)
+        #expect(!cards[0].isShowingMenu)
+        for _ in 0..<100 where stack.isSpread {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!stack.isSpread)
+    }
+
+    @Test func rightClickAndControlClickOpenTheContextMenuWithoutTriggeringButtons() throws {
+        let controller = ThumbnailController()
+        defer {
+            while let card = controller.cards.first { close(card) }
+        }
+        controller.show(makeScreenshot())
+        let card = try #require(controller.cards.first)
+        let panel = try #require(card.window)
+        card.paper.removeAllAnimations()
+        CALayer.withoutAnimation { card.paper.transform = CATransform3DIdentity }
+        CATransaction.flush()
+
+        func sendMenuTrigger(_ type: NSEvent.EventType, modifiers: NSEvent.ModifierFlags, at point: CGPoint) throws -> Bool {
+            var opened = false
+            let timer = Timer(timeInterval: 0.02, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    guard card.isShowingMenu else { return }
+                    opened = true
+                    card.cancelActiveMenu()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            defer { timer.invalidate() }
+            if type == .leftMouseDown {
+                // Ensure a regressed button click exits its tracking loop instead of hanging.
+                NSApp.postEvent(try #require(NSEvent.mouseEvent(
+                    with: .leftMouseUp,
+                    location: panel.convertPoint(toScreen: point),
+                    modifierFlags: modifiers,
+                    timestamp: 0,
+                    windowNumber: 0,
+                    context: nil,
+                    eventNumber: 0,
+                    clickCount: 1,
+                    pressure: 0
+                )), atStart: false)
+            }
+            panel.sendEvent(try #require(NSEvent.mouseEvent(
+                with: type,
+                location: point,
+                modifierFlags: modifiers,
+                timestamp: 0,
+                windowNumber: panel.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )))
+            if type == .leftMouseDown {
+                _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .default, dequeue: true)
+            }
+            return opened
+        }
+
+        let previewCenter = card.previewView.convert(
+            CGPoint(x: card.previewView.bounds.midX, y: card.previewView.bounds.midY),
+            to: nil
+        )
+        #expect(try sendMenuTrigger(.rightMouseDown, modifiers: [], at: previewCenter))
+        #expect(!card.isShowingMenu)
+        #expect(try sendMenuTrigger(.leftMouseDown, modifiers: .control, at: previewCenter))
+        #expect(!card.isShowingMenu)
+
+        let closeButton = try #require(
+            card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }.last
+        )
+        let closeCenter = closeButton.convert(
+            CGPoint(x: closeButton.bounds.midX, y: closeButton.bounds.midY),
+            to: nil
+        )
+        #expect(try sendMenuTrigger(.leftMouseDown, modifiers: .control, at: closeCenter))
+        #expect(!card.isShowingMenu)
+        #expect(controller.cards.count == 1)
+    }
+
     private func enterExitEvent(_ type: NSEvent.EventType) throws -> NSEvent {
         try #require(NSEvent.enterExitEvent(
             with: type,
