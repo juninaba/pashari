@@ -925,6 +925,7 @@ struct ThumbnailControllerTests {
         var recognitionCalls = 0
         var recognizedSize: CGSize?
         var resumeRecognition: CheckedContinuation<String?, Error>?
+        var finished = false
 
         let controller = ThumbnailController(
             storage: CaptureStorage(rootDirectory: root.appending(path: "working")),
@@ -933,6 +934,7 @@ struct ThumbnailControllerTests {
             recognizeText: { image in
                 recognitionCalls += 1
                 recognizedSize = CGSize(width: image.width, height: image.height)
+                guard !finished else { return nil }
                 return try await withCheckedThrowingContinuation { continuation in
                     resumeRecognition = continuation
                 }
@@ -942,49 +944,60 @@ struct ThumbnailControllerTests {
         let screenshot = makeScreenshot()
         controller.show(screenshot)
         let card = try #require(controller.cards.first)
-        defer {
+        func cleanup() async {
+            finished = true
             resumeRecognition?.resume(returning: nil)
             resumeRecognition = nil
+            for _ in 0..<50 where !controller.cards.isEmpty {
+                for card in controller.cards { close(card) }
+                if controller.cards.isEmpty { break }
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        do {
+            // Wait for the working PNG to finish writing so OCR also exercises disk loading.
+            for _ in 0..<100 where card.previewView.fileURL?() == nil {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let workingFile = try #require(card.previewView.fileURL?())
+
+            let menu = card.makeContextMenu()
+            let copyTextIndex = try #require(menu.items.firstIndex { $0.title == String(localized: "Copy Text") })
+            menu.performActionForItem(at: copyTextIndex)
+
+            for _ in 0..<100 where resumeRecognition == nil {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let continuation = try #require(resumeRecognition)
+            resumeRecognition = nil
+            let buttons = card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+            #expect(buttons.allSatisfy { !$0.isEnabled })
+            #expect(card.previewView.fileURL?() == nil)
+            // Duplicate actions while OCR runs are ignored.
+            card.onCopyText?()
             card.onClose?()
-        }
-        // Wait for the working PNG to finish writing so OCR also exercises disk loading.
-        for _ in 0..<100 where card.previewView.fileURL?() == nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        let workingFile = try #require(card.previewView.fileURL?())
+            #expect(recognitionCalls == 1)
+            #expect(controller.pendingCount == 1)
 
-        let menu = card.makeContextMenu()
-        let copyTextIndex = try #require(menu.items.firstIndex { $0.title == String(localized: "Copy Text") })
-        menu.performActionForItem(at: copyTextIndex)
+            continuation.resume(returning: "Hello\nこんにちは")
+            for _ in 0..<100 where feedback.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
 
-        for _ in 0..<100 where resumeRecognition == nil {
-            try await Task.sleep(for: .milliseconds(10))
+            #expect(recognizedSize == CGSize(width: 200, height: 120))
+            #expect(feedback == [.copied])
+            #expect(pasteboard.pasteboardItems?.map(\.types) == [[.string]])
+            #expect(pasteboard.string(forType: .string) == "Hello\nこんにちは")
+            #expect(controller.pendingCount == 1)
+            #expect(controller.cards.count == 1)
+            #expect(!card.showsFeedback)
+            #expect(buttons.allSatisfy { $0.isEnabled })
+            #expect(FileManager.default.fileExists(atPath: workingFile.path))
+        } catch {
+            await cleanup()
+            throw error
         }
-        let continuation = try #require(resumeRecognition)
-        resumeRecognition = nil
-        let buttons = card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
-        #expect(buttons.allSatisfy { !$0.isEnabled })
-        #expect(card.previewView.fileURL?() == nil)
-        // Duplicate actions while OCR runs are ignored.
-        card.onCopyText?()
-        card.onClose?()
-        #expect(recognitionCalls == 1)
-        #expect(controller.pendingCount == 1)
-
-        continuation.resume(returning: "Hello\nこんにちは")
-        for _ in 0..<100 where feedback.isEmpty {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-
-        #expect(recognizedSize == CGSize(width: 200, height: 120))
-        #expect(feedback == [.copied])
-        #expect(pasteboard.pasteboardItems?.map(\.types) == [[.string]])
-        #expect(pasteboard.string(forType: .string) == "Hello\nこんにちは")
-        #expect(controller.pendingCount == 1)
-        #expect(controller.cards.count == 1)
-        #expect(!card.showsFeedback)
-        #expect(buttons.allSatisfy { $0.isEnabled })
-        #expect(FileManager.default.fileExists(atPath: workingFile.path))
+        await cleanup()
     }
 
     @Test(arguments: [TextCaptureFeedback.noText, .recognitionFailed])
@@ -1031,13 +1044,15 @@ struct ThumbnailControllerTests {
         defer { pasteboard.releaseGlobally() }
         var feedback: [TextCaptureFeedback] = []
         var continuations: [CheckedContinuation<String?, Error>] = []
+        var finished = false
 
         let controller = ThumbnailController(
             storage: CaptureStorage(rootDirectory: root.appending(path: "working")),
             showError: { error, _ in Issue.record(error) },
             pasteboard: pasteboard,
             recognizeText: { _ in
-                try await withCheckedThrowingContinuation { continuations.append($0) }
+                guard !finished else { return nil }
+                return try await withCheckedThrowingContinuation { continuations.append($0) }
             },
             showTextFeedback: { feedback.append($0) }
         )
@@ -1045,67 +1060,77 @@ struct ThumbnailControllerTests {
         let second = makeScreenshot()
         controller.show(first)
         let firstCard = try #require(controller.cards.first)
-        defer {
+        func cleanup() async {
+            finished = true
             while !continuations.isEmpty {
                 continuations.removeFirst().resume(returning: nil)
             }
-            for card in controller.cards { close(card) }
+            for _ in 0..<50 where !controller.cards.isEmpty {
+                for card in controller.cards { close(card) }
+                if controller.cards.isEmpty { break }
+                try? await Task.sleep(for: .milliseconds(5))
+            }
         }
+        do {
+            // Case 1: another app changes the clipboard while OCR runs.
+            firstCard.onCopyText?()
+            for _ in 0..<100 where continuations.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let firstContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
+            #expect(Clipboard.copy(text: "External copy", to: pasteboard))
+            firstContinuation.resume(returning: "Stale OCR")
+            let buttons = firstCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+            for _ in 0..<100 where !buttons.allSatisfy({ $0.isEnabled }) {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(pasteboard.string(forType: .string) == "External copy")
+            #expect(feedback.isEmpty)
 
-        // Case 1: another app changes the clipboard while OCR runs.
-        firstCard.onCopyText?()
-        for _ in 0..<100 where continuations.isEmpty {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        let firstContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
-        #expect(Clipboard.copy(text: "External copy", to: pasteboard))
-        firstContinuation.resume(returning: "Stale OCR")
-        let buttons = firstCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
-        for _ in 0..<100 where !buttons.allSatisfy({ $0.isEnabled }) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(pasteboard.string(forType: .string) == "External copy")
-        #expect(feedback.isEmpty)
+            // Case 2: copying another thumbnail supersedes an in-flight OCR request.
+            controller.show(second)
+            let secondCard = try #require(controller.cards.first)
+            firstCard.onCopyText?()
+            for _ in 0..<100 where continuations.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let secondContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
+            secondCard.onCopy?()
+            secondContinuation.resume(returning: "Superseded OCR")
+            for _ in 0..<200 where controller.pendingCount > 1 || !buttons.allSatisfy({ $0.isEnabled }) {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(pasteboard.data(forType: .png) == (try await ScreenshotWriter.pngData(for: second)))
+            #expect(pasteboard.string(forType: .string) == nil)
+            #expect(feedback.isEmpty)
 
-        // Case 2: copying another thumbnail supersedes an in-flight OCR request.
-        controller.show(second)
-        let secondCard = try #require(controller.cards.first)
-        firstCard.onCopyText?()
-        for _ in 0..<100 where continuations.isEmpty {
-            try await Task.sleep(for: .milliseconds(10))
+            // Case 3: starting Copy Text after an image Copy supersedes the older image Copy.
+            let third = makeScreenshot()
+            controller.show(third)
+            let thirdCard = try #require(controller.cards.first)
+            let thirdButtons = thirdCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+            thirdCard.onCopy?()
+            firstCard.onCopyText?()
+            for _ in 0..<100 where continuations.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let thirdContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
+            thirdContinuation.resume(returning: "Later OCR")
+            for _ in 0..<200 where feedback.isEmpty || !thirdButtons.allSatisfy({ $0.isEnabled }) {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(feedback == [.copied])
+            #expect(pasteboard.string(forType: .string) == "Later OCR")
+            #expect(pasteboard.data(forType: .png) == nil)
+            #expect(controller.pendingCount == 2)
+            #expect(!thirdCard.showsFeedback)
+            let thirdFile = try #require(thirdCard.previewView.fileURL?())
+            #expect(FileManager.default.fileExists(atPath: thirdFile.path))
+        } catch {
+            await cleanup()
+            throw error
         }
-        let secondContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
-        secondCard.onCopy?()
-        secondContinuation.resume(returning: "Superseded OCR")
-        for _ in 0..<200 where controller.pendingCount > 1 || !buttons.allSatisfy({ $0.isEnabled }) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(pasteboard.data(forType: .png) == (try await ScreenshotWriter.pngData(for: second)))
-        #expect(pasteboard.string(forType: .string) == nil)
-        #expect(feedback.isEmpty)
-
-        // Case 3: starting Copy Text after an image Copy supersedes the older image Copy.
-        let third = makeScreenshot()
-        controller.show(third)
-        let thirdCard = try #require(controller.cards.first)
-        let thirdButtons = thirdCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
-        thirdCard.onCopy?()
-        firstCard.onCopyText?()
-        for _ in 0..<100 where continuations.isEmpty {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        let thirdContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
-        thirdContinuation.resume(returning: "Later OCR")
-        for _ in 0..<200 where feedback.isEmpty || !thirdButtons.allSatisfy({ $0.isEnabled }) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(feedback == [.copied])
-        #expect(pasteboard.string(forType: .string) == "Later OCR")
-        #expect(pasteboard.data(forType: .png) == nil)
-        #expect(controller.pendingCount == 2)
-        #expect(!thirdCard.showsFeedback)
-        let thirdFile = try #require(thirdCard.previewView.fileURL?())
-        #expect(FileManager.default.fileExists(atPath: thirdFile.path))
+        await cleanup()
     }
 
     @Test func anOpenContextMenuKeepsThePileSpreadOrPiledUntilItCloses() async throws {
