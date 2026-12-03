@@ -83,11 +83,7 @@ enum AnnotationRenderer {
 
         case .blur(let rect):
             guard let blurredImage else { return }
-            // The blurred copy is made from the original screenshot. It stays
-            // out of earlier redactions, or it would bring back what they hide.
-            let redacted = CGMutablePath()
-            redacted.addRects(redactions)
-            let visible = CGPath(rect: rect, transform: nil).subtracting(redacted)
+            let visible = blurArea(rect, outside: redactions)
             // Clipping to an empty path would leave the whole image unclipped.
             guard !visible.isEmpty else { return }
             context.addPath(visible)
@@ -183,6 +179,16 @@ enum AnnotationRenderer {
         }
         path.addLine(to: points[points.count - 1])
         return path
+    }
+
+    /// Where a blur is drawn: its rectangle, except for the redactions made
+    /// before it. The blurred copy is made from the original screenshot, so
+    /// over a redaction it would bring back what the redaction hides. The
+    /// select tool tests clicks against this same area.
+    static func blurArea(_ rect: CGRect, outside redactions: [CGRect]) -> CGPath {
+        let redacted = CGMutablePath()
+        redacted.addRects(redactions)
+        return CGPath(rect: rect, transform: nil).subtracting(redacted)
     }
 
     // MARK: - Drawing helpers

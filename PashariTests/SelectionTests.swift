@@ -149,6 +149,22 @@ struct AnnotationGeometryTests {
         #expect(document.topmostAnnotation(at: CGPoint(x: 10, y: 10))?.id == blur.id)
     }
 
+    @Test func aBlurIsPickedOnlyNearWhereItIsDrawn() {
+        var document = AnnotationDocument()
+        let redaction = make(.redaction(CGRect(x: 20, y: 20, width: 40, height: 20)))
+        // Wholly inside the box, so it shows nothing.
+        let hiddenBlur = make(.blur(CGRect(x: 21, y: 25, width: 10, height: 10)))
+        // Its left end is under the box: only x 60..<75 shows.
+        let partBlur = make(.blur(CGRect(x: 55, y: 22, width: 20, height: 4)))
+        document.annotations = [redaction, hiddenBlur, partBlur]
+
+        // Just outside the box, near only the parts of the blurs it hides.
+        #expect(document.topmostAnnotation(at: CGPoint(x: 19, y: 30))?.id == redaction.id)
+        #expect(document.topmostAnnotation(at: CGPoint(x: 54, y: 19))?.id == redaction.id)
+        // Next to where it shows, the blur is picked.
+        #expect(document.topmostAnnotation(at: CGPoint(x: 77, y: 24))?.id == partBlur.id)
+    }
+
     @Test func aDeletedNumberIsNotHandedOutAgain() {
         var document = AnnotationDocument()
         document.annotations = [

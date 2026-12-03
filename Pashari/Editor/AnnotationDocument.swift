@@ -28,16 +28,27 @@ struct AnnotationDocument: Equatable {
         for index in annotations.indices.reversed() {
             let annotation = annotations[index]
             guard annotation.isHit(at: point) else { continue }
-            // A blur is not drawn over the redactions before it, so a click
-            // on one of those goes through the blur.
-            if annotation.isBlur, annotations[..<index].contains(where: { earlier in
-                if case .redaction(let rect) = earlier.shape { rect.contains(point) } else { false }
-            }) {
+            if case .blur(let rect) = annotation.shape,
+               !isBlur(rect, drawnNear: point, over: annotations[..<index])
+            {
                 continue
             }
             return annotation
         }
         return nil
+    }
+
+    /// A blur is not drawn over the redactions before it. A click on one of
+    /// those goes through the blur, and so does a click near only the parts
+    /// of the blur they hide.
+    private func isBlur(_ rect: CGRect, drawnNear point: CGPoint, over earlier: ArraySlice<Annotation>) -> Bool {
+        let redactions = earlier.compactMap { annotation -> CGRect? in
+            if case .redaction(let box) = annotation.shape { box } else { nil }
+        }
+        guard !redactions.isEmpty else { return true }
+        if redactions.contains(where: { $0.contains(point) }) { return false }
+        let drawn = AnnotationRenderer.blurArea(rect, outside: redactions)
+        return drawn.contains(point) || Annotation.isPoint(point, within: Annotation.hitSlop, of: drawn)
     }
 }
 
