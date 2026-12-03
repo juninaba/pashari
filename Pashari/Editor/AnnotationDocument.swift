@@ -45,10 +45,18 @@ struct AnnotationDocument: Equatable {
         let redactions = earlier.compactMap { annotation -> CGRect? in
             if case .redaction(let box) = annotation.shape { box } else { nil }
         }
-        guard !redactions.isEmpty else { return true }
         if redactions.contains(where: { $0.contains(point) }) { return false }
-        let drawn = AnnotationRenderer.blurArea(rect, outside: redactions)
-        return drawn.contains(point) || Annotation.isPoint(point, within: Annotation.hitSlop, of: drawn)
+        let cutting = redactions.filter { $0.intersects(rect) }
+        guard !cutting.isEmpty else { return true }
+        let drawn = AnnotationRenderer.blurArea(rect, outside: cutting)
+        // The same margin as around a whole blur, square at the corners.
+        let margin = drawn.copy(
+            strokingWithWidth: Annotation.hitSlop * 2,
+            lineCap: .square,
+            lineJoin: .miter,
+            miterLimit: 10
+        )
+        return drawn.contains(point) || margin.contains(point)
     }
 }
 

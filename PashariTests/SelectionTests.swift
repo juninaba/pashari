@@ -165,6 +165,21 @@ struct AnnotationGeometryTests {
         #expect(document.topmostAnnotation(at: CGPoint(x: 77, y: 24))?.id == partBlur.id)
     }
 
+    @Test func aBlurKeepsItsSquareHitMarginBesideRedactions() {
+        var document = AnnotationDocument()
+        let blur = make(.blur(CGRect(x: 20, y: 20, width: 20, height: 20)))
+        // 3 points left of and above the blur's top-left corner.
+        let nearCorner = CGPoint(x: 17, y: 17)
+
+        // A redaction elsewhere changes nothing.
+        document.annotations = [make(.redaction(CGRect(x: 70, y: 40, width: 10, height: 10))), blur]
+        #expect(document.topmostAnnotation(at: nearCorner)?.id == blur.id)
+
+        // One over the blur's right side leaves its other corners square too.
+        document.annotations = [make(.redaction(CGRect(x: 35, y: 20, width: 20, height: 20))), blur]
+        #expect(document.topmostAnnotation(at: nearCorner)?.id == blur.id)
+    }
+
     @Test func aDeletedNumberIsNotHandedOutAgain() {
         var document = AnnotationDocument()
         document.annotations = [
