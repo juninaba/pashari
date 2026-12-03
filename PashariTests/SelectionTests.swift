@@ -133,6 +133,22 @@ struct AnnotationGeometryTests {
         #expect(document.topmostAnnotation(at: CGPoint(x: 300, y: 300)) == nil)
     }
 
+    @Test func aClickOnARedactionGoesThroughALaterBlur() {
+        var document = AnnotationDocument()
+        let redaction = make(.redaction(CGRect(x: 20, y: 20, width: 40, height: 20)))
+        // Added later, around the black box. It is not drawn over it.
+        let blur = make(.blur(CGRect(x: 0, y: 0, width: 100, height: 60)))
+        // Added later still, wholly inside the box, so it shows nothing.
+        let hiddenBlur = make(.blur(CGRect(x: 30, y: 25, width: 10, height: 10)))
+        document.annotations = [redaction, blur, hiddenBlur]
+
+        #expect(document.topmostAnnotation(at: CGPoint(x: 35, y: 30))?.id == redaction.id)
+        #expect(document.topmostAnnotation(at: CGPoint(x: 50, y: 30))?.id == redaction.id)
+        // Right next to the box, the blur shows and is what gets picked.
+        #expect(document.topmostAnnotation(at: CGPoint(x: 18, y: 30))?.id == blur.id)
+        #expect(document.topmostAnnotation(at: CGPoint(x: 10, y: 10))?.id == blur.id)
+    }
+
     @Test func aDeletedNumberIsNotHandedOutAgain() {
         var document = AnnotationDocument()
         document.annotations = [

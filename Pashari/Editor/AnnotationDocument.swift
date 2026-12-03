@@ -25,7 +25,19 @@ struct AnnotationDocument: Equatable {
     }
 
     func topmostAnnotation(at point: CGPoint) -> Annotation? {
-        annotations.last { $0.isHit(at: point) }
+        for index in annotations.indices.reversed() {
+            let annotation = annotations[index]
+            guard annotation.isHit(at: point) else { continue }
+            // A blur is not drawn over the redactions before it, so a click
+            // on one of those goes through the blur.
+            if annotation.isBlur, annotations[..<index].contains(where: { earlier in
+                if case .redaction(let rect) = earlier.shape { rect.contains(point) } else { false }
+            }) {
+                continue
+            }
+            return annotation
+        }
+        return nil
     }
 }
 
