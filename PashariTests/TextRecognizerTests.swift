@@ -260,22 +260,23 @@ struct TextLayoutTests {
         // Sits 80px above band 0's bottom cut; band 1 is farther (130px) but only sees "Quarterly".
         TextRecognizer.mergeBand([
             ("Quarterly Report", box(top: 2290, height: 30, x: 0.1, width: 0.4, in: firstBand)),
-            // Even when a shorter candidate covers >= 75% of the width (84%), keep the full line if it is a substring.
-            ("Quarterly earnings total: 5", box(top: 2230, height: 30, x: 0.1, width: 0.5, in: firstBand)),
+            // Sits 42px above band 0's bottom cut vs 168px below band 1's top cut, with 84% width coverage:
+            // only the 1-to-1 substring guard preserves the full line here.
+            ("Quarterly earnings total: 5", box(top: 2328, height: 30, x: 0.1, width: 0.5, in: firstBand)),
             // Sits 6px above band 0's bottom cut; band 1 splits it into two fragments covering the whole width.
             ("Split near edge", box(top: 2364, height: 30, x: 0.1, width: 0.4, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &collected)
 
         TextRecognizer.mergeBand([
             ("Quarterly", box(top: 2290, height: 30, x: 0.1, width: 0.18, in: secondBand)),
-            ("Quarterly earnings total:", box(top: 2230, height: 30, x: 0.1, width: 0.42, in: secondBand)),
+            ("Quarterly earnings total:", box(top: 2328, height: 30, x: 0.1, width: 0.42, in: secondBand)),
             ("Clean", box(top: 2364, height: 30, x: 0.1, width: 0.18, in: secondBand)),
             ("Split", box(top: 2364, height: 30, x: 0.3, width: 0.2, in: secondBand)),
         ], band: secondBand, imageHeight: imageHeight, into: &collected)
 
         #expect(
             TextRecognizer.assemble(collected.map(\.fragment))
-                == "Quarterly earnings total: 5\nQuarterly Report\nClean Split"
+                == "Quarterly Report\nQuarterly earnings total: 5\nClean Split"
         )
     }
 

@@ -942,7 +942,11 @@ struct ThumbnailControllerTests {
         let screenshot = makeScreenshot()
         controller.show(screenshot)
         let card = try #require(controller.cards.first)
-        defer { card.onClose?() }
+        defer {
+            resumeRecognition?.resume(returning: nil)
+            resumeRecognition = nil
+            card.onClose?()
+        }
         // Wait for the working PNG to finish writing so OCR also exercises disk loading.
         for _ in 0..<100 where card.previewView.fileURL?() == nil {
             try await Task.sleep(for: .milliseconds(10))
@@ -956,6 +960,8 @@ struct ThumbnailControllerTests {
         for _ in 0..<100 where resumeRecognition == nil {
             try await Task.sleep(for: .milliseconds(10))
         }
+        let continuation = try #require(resumeRecognition)
+        resumeRecognition = nil
         let buttons = card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
         #expect(buttons.allSatisfy { !$0.isEnabled })
         #expect(card.previewView.fileURL?() == nil)
@@ -965,7 +971,7 @@ struct ThumbnailControllerTests {
         #expect(recognitionCalls == 1)
         #expect(controller.pendingCount == 1)
 
-        resumeRecognition?.resume(returning: "Hello\nこんにちは")
+        continuation.resume(returning: "Hello\nこんにちは")
         for _ in 0..<100 where feedback.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -1040,17 +1046,20 @@ struct ThumbnailControllerTests {
         controller.show(first)
         let firstCard = try #require(controller.cards.first)
         defer {
-            while let card = controller.cards.first { close(card) }
+            while !continuations.isEmpty {
+                continuations.removeFirst().resume(returning: nil)
+            }
+            for card in controller.cards { close(card) }
         }
 
         // Case 1: another app changes the clipboard while OCR runs.
         firstCard.onCopyText?()
-        for _ in 0..<100 where continuations.count < 1 {
+        for _ in 0..<100 where continuations.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(continuations.count == 1)
+        let firstContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
         #expect(Clipboard.copy(text: "External copy", to: pasteboard))
-        continuations[0].resume(returning: "Stale OCR")
+        firstContinuation.resume(returning: "Stale OCR")
         let buttons = firstCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
         for _ in 0..<100 where !buttons.allSatisfy({ $0.isEnabled }) {
             try await Task.sleep(for: .milliseconds(10))
@@ -1062,12 +1071,12 @@ struct ThumbnailControllerTests {
         controller.show(second)
         let secondCard = try #require(controller.cards.first)
         firstCard.onCopyText?()
-        for _ in 0..<100 where continuations.count < 2 {
+        for _ in 0..<100 where continuations.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(continuations.count == 2)
+        let secondContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
         secondCard.onCopy?()
-        continuations[1].resume(returning: "Superseded OCR")
+        secondContinuation.resume(returning: "Superseded OCR")
         for _ in 0..<200 where controller.pendingCount > 1 || !buttons.allSatisfy({ $0.isEnabled }) {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -1082,11 +1091,11 @@ struct ThumbnailControllerTests {
         let thirdButtons = thirdCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
         thirdCard.onCopy?()
         firstCard.onCopyText?()
-        for _ in 0..<100 where continuations.count < 3 {
+        for _ in 0..<100 where continuations.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(continuations.count == 3)
-        continuations[2].resume(returning: "Later OCR")
+        let thirdContinuation = try #require(continuations.isEmpty ? nil : continuations.removeFirst())
+        thirdContinuation.resume(returning: "Later OCR")
         for _ in 0..<200 where feedback.isEmpty || !thirdButtons.allSatisfy({ $0.isEnabled }) {
             try await Task.sleep(for: .milliseconds(10))
         }
