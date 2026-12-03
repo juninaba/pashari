@@ -280,6 +280,37 @@ struct ThumbnailControllerTests {
         #expect(feedback.subviews.compactMap { ($0 as? NSTextField)?.stringValue } == [String(localized: "Copied")])
     }
 
+    @Test func aCompletedCardDismissesPromptlyAfterShowingFeedback() async throws {
+        #expect(ThumbnailController.feedbackDuration == .milliseconds(800))
+        #expect(TextCaptureFeedback.duration == .seconds(2))
+
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        let controller = ThumbnailController(
+            storage: CaptureStorage(rootDirectory: root.appending(path: "working")),
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard
+        )
+        controller.show(makeScreenshot())
+        let card = try #require(controller.cards.first)
+        defer { card.onClose?() }
+
+        card.onCopy?()
+        for _ in 0..<200 where controller.hasPendingCaptures {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(card.showsFeedback)
+        #expect(!card.isLeaving)
+
+        let shown = ContinuousClock.now
+        while !card.isLeaving, shown.duration(to: .now) < .milliseconds(1500) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(card.isLeaving)
+    }
+
     @Test func aFailedSaveReenablesActionsAndKeepsTheCapture() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

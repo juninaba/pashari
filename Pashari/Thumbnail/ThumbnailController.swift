@@ -1,6 +1,8 @@
 import AppKit
 
 final class ThumbnailController {
+    static let feedbackDuration: Duration = .milliseconds(800)
+
     /// Called when the user asks to annotate a screenshot. The thumbnail is
     /// already gone by then; the editor takes over.
     var onAnnotate: ((Screenshot) -> Void)?
@@ -360,7 +362,7 @@ final class ThumbnailController {
                 // the notification's time from when the card can be seen.
                 entry.shouldStartFeedbackTimer = false
                 Task { [weak self, capture = entry.capture] in
-                    try? await Task.sleep(for: CaptureFeedbackView.duration)
+                    try? await Task.sleep(for: Self.feedbackDuration)
                     self?.dismiss(capture, keepingFile: true)
                 }
             }
