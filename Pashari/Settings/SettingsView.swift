@@ -146,8 +146,24 @@ struct SettingsView: View {
             }
 
             section("Recording") {
+                LabeledContent("Format") {
+                    Picker("Format", selection: Binding(
+                        get: { model.recordingFormat },
+                        set: { setRecordingFormat($0) }
+                    )) {
+                        ForEach(RecordingFormat.allCases) { format in
+                            Text(format.label).tag(format)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+
+                Divider()
+
                 Toggle(isOn: Binding(
-                    get: { model.recordingAudio.systemAudio },
+                    get: { model.recordingFormat.supportsAudio && model.recordingAudio.systemAudio },
                     set: { setRecordSystemAudio($0) }
                 )) {
                     Text("System audio")
@@ -156,12 +172,13 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .tint(EditorStyle.accent)
+                .disabled(!model.recordingFormat.supportsAudio)
                 .padding(.vertical, SettingsRowStyle.verticalPadding)
 
                 Divider()
 
                 Toggle(isOn: Binding(
-                    get: { model.recordingAudio.microphone },
+                    get: { model.recordingFormat.supportsAudio && model.recordingAudio.microphone },
                     set: { setRecordMicrophone($0) }
                 )) {
                     Text("Microphone")
@@ -170,7 +187,7 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .tint(EditorStyle.accent)
-                .disabled(model.isRequestingMicrophonePermission)
+                .disabled(model.isRequestingMicrophonePermission || !model.recordingFormat.supportsAudio)
                 .padding(.vertical, SettingsRowStyle.verticalPadding)
             }
 
@@ -248,6 +265,11 @@ struct SettingsView: View {
             model.launchAtLoginError = error.localizedDescription
             model.launchAtLogin = LaunchAtLogin.isEnabled
         }
+    }
+
+    private func setRecordingFormat(_ format: RecordingFormat) {
+        model.recordingFormat = format
+        Preferences.setRecordingFormat(format)
     }
 
     private func setRecordSystemAudio(_ enabled: Bool) {

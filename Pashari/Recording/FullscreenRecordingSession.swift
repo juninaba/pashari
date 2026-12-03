@@ -9,12 +9,16 @@ final class FullscreenRecordingSession: RecordingSession {
     var isRecording: Bool { runner.isRecording }
 
     private let storage: CaptureStorage
+    private let format: @MainActor () -> RecordingFormat
     private let audio: @MainActor () -> RecordingAudio
     private let resolveMicrophonePermission: @MainActor () async -> MicrophonePermission.RecordingDecision
     private let runner = RecordingRunner()
 
     init(
         storage: CaptureStorage,
+        format: @escaping @MainActor () -> RecordingFormat = {
+            Preferences.recordingFormat()
+        },
         audio: @escaping @MainActor () -> RecordingAudio = {
             Preferences.recordingAudio()
         },
@@ -23,6 +27,7 @@ final class FullscreenRecordingSession: RecordingSession {
         }
     ) {
         self.storage = storage
+        self.format = format
         self.audio = audio
         self.resolveMicrophonePermission = resolveMicrophonePermission
     }
@@ -31,12 +36,15 @@ final class FullscreenRecordingSession: RecordingSession {
         guard let screen = NSScreen.underMouse ?? NSScreen.main else {
             throw CaptureError.displayNotFound
         }
+        let chosenFormat = format()
+        let chosenAudio = chosenFormat.supportsAudio ? audio() : .none
         guard let resolvedAudio = await MicrophonePermission.resolveAudio(
-            audio(),
+            chosenAudio,
             using: resolveMicrophonePermission
         ) else { return nil }
         return try await runner.record(
             storage: storage,
+            format: chosenFormat,
             barAnchor: (rect: screen.visibleFrame, screen: screen),
             makeRecorder: { [runner] url, onStart, onFailure in
                 let filter = try await ScreenCapturer.recordingFilter(for: screen)

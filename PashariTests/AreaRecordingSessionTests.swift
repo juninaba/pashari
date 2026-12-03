@@ -6,17 +6,58 @@ import Testing
 
 @MainActor
 struct RecordingControlPanelTests {
-    @Test func whileTheFrameIsAdjustedTheBarShowsItsSizeAudioTogglesCancelAndRecord() {
+    @Test func whileTheFrameIsAdjustedTheBarShowsItsSizeFormatAudioTogglesCancelAndRecord() {
         let bar = RecordingControlPanel()
 
         bar.show(.adjusting(CGSize(width: 1280, height: 720)))
 
         #expect(visibleTexts(in: bar.contentView) == ["1280 × 720"])
-        #expect(visibleButtons(in: bar.contentView) == [String(localized: "Cancel"), String(localized: "Record")])
+        #expect(visibleButtons(in: bar.contentView) == [
+            "MP4", "GIF", String(localized: "Cancel"), String(localized: "Record"),
+        ])
+        #expect(!bar.formatControl.isHidden)
+        #expect(bar.formatControl.selectedFormat == .mp4)
         #expect(!bar.systemAudioButton.isHidden)
         #expect(!bar.microphoneButton.isHidden)
         #expect(!bar.systemAudioButton.isActive)
         #expect(!bar.microphoneButton.isActive)
+    }
+
+    @Test func formatSwitchDisablesAudioTogglesForGIFAndRestoresThemForMP4() {
+        let bar = RecordingControlPanel()
+        var selected: [RecordingFormat] = []
+        bar.onSelectFormat = { selected.append($0) }
+        bar.show(.adjusting(CGSize(width: 800, height: 600)))
+        bar.audio = RecordingAudio(systemAudio: true, microphone: true)
+
+        bar.formatControl.gifButton.performClick(nil)
+        #expect(selected == [.gif])
+
+        bar.format = .gif
+        #expect(bar.formatControl.selectedFormat == .gif)
+        #expect(bar.formatControl.gifButton.isSelected)
+        #expect(!bar.formatControl.mp4Button.isSelected)
+        #expect(!bar.systemAudioButton.isEnabled)
+        #expect(!bar.microphoneButton.isEnabled)
+        #expect(!bar.systemAudioButton.isActive)
+        #expect(!bar.microphoneButton.isActive)
+
+        bar.formatControl.mp4Button.performClick(nil)
+        #expect(selected == [.gif, .mp4])
+
+        bar.format = .mp4
+        #expect(bar.systemAudioButton.isEnabled)
+        #expect(bar.microphoneButton.isEnabled)
+        #expect(bar.systemAudioButton.isActive)
+        #expect(bar.microphoneButton.isActive)
+
+        bar.disableButtons()
+        #expect(!bar.formatControl.isEnabled)
+        #expect(!bar.formatControl.mp4Button.isEnabled)
+        #expect(!bar.formatControl.gifButton.isEnabled)
+
+        bar.show(.recording(elapsed: 1, bytes: 100))
+        #expect(bar.formatControl.isHidden)
     }
 
     @Test func audioTogglesUpdateAppearanceInvokeHandlersAndHideWhileRecording() {
@@ -514,6 +555,52 @@ struct RecordingAreaOverlayTests {
         #expect(!bar.isVisible)
         #expect(!NSApp.windows.contains { ($0 is RecordingControlPanel || $0 is OverlayPanel) && $0.isVisible })
     }
+
+    @Test func switchingFormatOnTheBarRemembersTheChoiceAndSyncsWithPreferences() async throws {
+        let storage = try TestStorage()
+        defer { storage.remove() }
+        let screen = try #require(NSScreen.main)
+        let displayID = try #require(screen.displayID)
+        final class FakeFormatStore {
+            var format: RecordingFormat = .mp4
+            var updates: [RecordingFormat] = []
+        }
+        let store = FakeFormatStore()
+        let session = AreaRecordingSession(
+            storage: storage.storage,
+            remembered: (displayID, CGRect(x: 200, y: 200, width: 400, height: 300)),
+            rememberArea: { _ in },
+            readFormat: { store.format },
+            setFormat: {
+                store.format = $0
+                store.updates.append($0)
+            },
+            readAudio: { RecordingAudio(systemAudio: true, microphone: false) },
+            setSystemAudio: { _ in Issue.record("Audio toggle should be ignored in GIF mode") },
+            setMicrophone: { _ in }
+        )
+        let run = Task { try await session.run() }
+        let view = try await waitForTheFrameOverlay()
+        let bar = try await waitForTheBar { if case .adjusting = $0 { true } else { false } }
+
+        #expect(bar.format == .mp4)
+        bar.formatControl.gifButton.performClick(nil)
+        #expect(bar.format == .gif)
+        #expect(store.updates == [.gif])
+        #expect(!bar.systemAudioButton.isEnabled)
+        // Clicking disabled audio button does nothing.
+        bar.systemAudioButton.performClick(nil)
+
+        // Settings switching back to MP4 syncs the bar.
+        store.format = .mp4
+        NotificationCenter.default.post(name: Preferences.recordingFormatDidChangeNotification, object: nil)
+        #expect(bar.format == .mp4)
+        #expect(bar.systemAudioButton.isEnabled)
+        #expect(bar.systemAudioButton.isActive)
+
+        view.keyDown(with: try #require(escape(in: view.window)))
+        #expect(try await run.value == nil)
+    }
 }
 
 extension RecordingAreaOverlayTests {
@@ -581,10 +668,11 @@ struct TestStorage {
     }
 }
 
-/// The texts of `view` and the views inside it that show.
+/// The texts of `view` and the views inside it that show, excluding internal
+/// label views AppKit creates inside buttons.
 @MainActor
 private func visibleTexts(in view: NSView?) -> [String] {
-    guard let view, !view.isHidden else { return [] }
+    guard let view, !view.isHidden, !(view is NSButton) else { return [] }
     let own = (view as? NSTextField).map { [$0.stringValue] } ?? []
     return own + view.subviews.flatMap { visibleTexts(in: $0) }
 }

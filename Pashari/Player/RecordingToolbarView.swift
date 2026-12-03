@@ -4,14 +4,28 @@ import SwiftUI
 /// date.
 @Observable
 final class RecordingPlayerModel {
+    enum ExportKind {
+        case trimming
+        case convertingToGIF
+
+        var label: String {
+            switch self {
+            case .trimming: String(localized: "Trimming…")
+            case .convertingToGIF: String(localized: "Converting to GIF…")
+            }
+        }
+    }
+
     var canTrim = false
     var canUndo = false
     var canRedo = false
+    var format: RecordingFormat = .mp4
     /// While the trim handles are out, or the recording is being cut,
     /// copied or saved.
     var isBusy = false
-    /// While the recording is being cut, which can take a while.
+    /// While the recording is being cut or converted to GIF, which can take a while.
     var isExporting = false
+    var exportKind: ExportKind = .trimming
 }
 
 struct RecordingToolbarView: View {
@@ -41,8 +55,13 @@ struct RecordingToolbarView: View {
             if model.isExporting {
                 ProgressView()
                     .controlSize(.small)
-                    .help(String(localized: "Trimming…"))
-                    .accessibilityLabel(String(localized: "Trimming…"))
+                    .help(model.exportKind.label)
+                    .accessibilityLabel(model.exportKind.label)
+            }
+            tray {
+                ForEach(RecordingFormat.allCases) { format in
+                    formatButton(format)
+                }
             }
             Button(String(localized: "Copy"), action: onCopy)
                 .buttonStyle(PillButtonStyle(isProminent: false))
@@ -64,6 +83,23 @@ struct RecordingToolbarView: View {
         .background(Capsule().fill(Color.primary.opacity(0.06)))
     }
 
+    private func formatButton(_ format: RecordingFormat) -> some View {
+        let isSelected = model.format == format
+        return Button {
+            model.format = format
+        } label: {
+            Text(format.label)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(Capsule().fill(isSelected ? EditorStyle.accent : .clear))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(FormatSegmentButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     private func iconButton(_ symbolName: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbolName)
@@ -75,5 +111,24 @@ struct RecordingToolbarView: View {
         .buttonStyle(ToolButtonStyle())
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+private struct FormatSegmentButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        FormatSegmentButtonBody(configuration: configuration)
+    }
+}
+
+private struct FormatSegmentButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    var body: some View {
+        configuration.label
+            .background(Capsule().fill(Color.primary.opacity(isHovered && isEnabled ? 0.08 : 0)))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
+            .onHover { isHovered = $0 }
     }
 }

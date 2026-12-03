@@ -11,6 +11,7 @@ enum CaptureError: LocalizedError {
     case cannotSaveRecording(URL)
     case cannotReadRecording(URL)
     case cannotTrimRecording
+    case cannotEncodeGIF
 
     var errorDescription: String? {
         switch self {
@@ -34,6 +35,8 @@ enum CaptureError: LocalizedError {
             String(localized: "The recording could not be read from \(url.path).")
         case .cannotTrimRecording:
             String(localized: "The recording could not be trimmed.")
+        case .cannotEncodeGIF:
+            String(localized: "The recording could not be converted to GIF.")
         }
     }
 }

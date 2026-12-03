@@ -20,6 +20,7 @@ final class WindowRecordingSession: RecordingSession {
     private let storage: CaptureStorage
     private let chooseWindow: @MainActor () async throws -> SCWindow?
     private let windowExists: @MainActor (CGWindowID) -> Bool
+    private let format: @MainActor () -> RecordingFormat
     private let audio: @MainActor () -> RecordingAudio
     private let resolveMicrophonePermission: @MainActor () async -> MicrophonePermission.RecordingDecision
     private let runner = RecordingRunner()
@@ -33,6 +34,9 @@ final class WindowRecordingSession: RecordingSession {
         windowExists: @escaping @MainActor (CGWindowID) -> Bool = {
             ScreenCapturer.windowExists($0)
         },
+        format: @escaping @MainActor () -> RecordingFormat = {
+            Preferences.recordingFormat()
+        },
         audio: @escaping @MainActor () -> RecordingAudio = {
             Preferences.recordingAudio()
         },
@@ -43,6 +47,7 @@ final class WindowRecordingSession: RecordingSession {
         self.storage = storage
         self.chooseWindow = chooseWindow
         self.windowExists = windowExists
+        self.format = format
         self.audio = audio
         self.resolveMicrophonePermission = resolveMicrophonePermission
     }
@@ -51,11 +56,13 @@ final class WindowRecordingSession: RecordingSession {
     /// window, or nothing was recorded.
     func run() async throws -> Recording? {
         guard let window = try await chooseWindow() else { return nil }
+        let chosenFormat = format()
+        let chosenAudio = chosenFormat.supportsAudio ? audio() : .none
         guard let resolvedAudio = await MicrophonePermission.resolveAudio(
-            audio(),
+            chosenAudio,
             using: resolveMicrophonePermission
         ) else { return nil }
-        return try await record(window, audio: resolvedAudio)
+        return try await record(window, audio: resolvedAudio, format: chosenFormat)
     }
 
     /// The hotkey again: stops once recording has begun.
@@ -69,7 +76,7 @@ final class WindowRecordingSession: RecordingSession {
         runner.stop()
     }
 
-    private func record(_ window: SCWindow, audio: RecordingAudio) async throws -> Recording? {
+    private func record(_ window: SCWindow, audio: RecordingAudio, format: RecordingFormat) async throws -> Recording? {
         let windowID = window.windowID
         let windowFrame = ScreenGeometry.flipped(
             window.frame,
@@ -99,6 +106,7 @@ final class WindowRecordingSession: RecordingSession {
         }
         return try await runner.record(
             storage: storage,
+            format: format,
             barAnchor: barAnchor,
             shouldEnd: { [windowExists] in
                 guard !windowExists(windowID) else { return false }

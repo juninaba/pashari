@@ -20,16 +20,23 @@ final class ThumbnailCardView: NSView {
 
     /// How long the recording is, for a recording's card.
     let duration: TimeInterval?
+    let recordingFormat: RecordingFormat?
+    private let canPlay: Bool
+    private let previewFrame: CGRect
 
     let previewView: ThumbnailPreviewView
     private let toolbar: NSView
     private var actionButtons: [ThumbnailButton] = []
     private var feedbackView: CaptureFeedbackView?
     var showsFeedback: Bool { feedbackView != nil }
+    private(set) var isConvertingGIF = false
 
     /// The photo as it shows on screen.
     let paper = CALayer()
     private let picture = CALayer()
+    private var durationTag: CALayer?
+    private var durationTagLabel: CATextLayer?
+    private var durationTagPlayMark: CAShapeLayer?
     private let badge = CALayer()
     private let badgeLabel = CATextLayer()
     private(set) var badgeCount: Int?
@@ -38,20 +45,29 @@ final class ThumbnailCardView: NSView {
     private(set) var isLeaving = false
 
     /// `duration` is given for a recording, and nil for a screenshot.
-    init(imageSize: CGSize, duration: TimeInterval? = nil) {
+    init(
+        imageSize: CGSize,
+        duration: TimeInterval? = nil,
+        recordingFormat: RecordingFormat? = nil,
+        canPlay: Bool = true
+    ) {
         let size = ThumbnailLayout.cardSize(for: imageSize)
         let previewFrame = ThumbnailLayout.previewFrame(inCardOf: size)
+        self.previewFrame = previewFrame
         previewView = ThumbnailPreviewView(frame: previewFrame)
         toolbar = NSView(frame: CGRect(x: 0, y: 0, width: size.width, height: ThumbnailLayout.toolbarHeight))
         self.duration = duration
+        let effectiveFormat = duration == nil ? nil : (recordingFormat ?? .mp4)
+        self.recordingFormat = effectiveFormat
+        self.canPlay = duration != nil && canPlay
         super.init(frame: CGRect(origin: .zero, size: size))
 
         wantsLayer = true
         layer?.addSublayer(paper)
         CALayer.withoutAnimation {
             setUpPaper(previewFrame: previewFrame)
-            if let duration {
-                setUpDurationTag(duration, in: previewFrame)
+            if let duration, let effectiveFormat {
+                setUpDurationTag(duration, format: effectiveFormat, in: previewFrame)
             }
             setUpBadge()
         }
@@ -80,6 +96,16 @@ final class ThumbnailCardView: NSView {
 
     func setActionsEnabled(_ enabled: Bool) {
         actionButtons.forEach { $0.isEnabled = enabled }
+    }
+
+    func setConvertingGIF(_ converting: Bool) {
+        guard isConvertingGIF != converting else { return }
+        isConvertingGIF = converting
+        previewView.toolTip = converting ? String(localized: "Converting to GIF…") : nil
+        guard let duration, let recordingFormat else { return }
+        CALayer.withoutAnimation {
+            updateDurationTag(duration, format: recordingFormat)
+        }
     }
 
     func showFeedback(_ feedback: CaptureFeedbackView) {
@@ -164,21 +190,15 @@ final class ThumbnailCardView: NSView {
         }
     }
 
-    /// A play mark and the recording's length, in the bottom-right corner
-    /// of the picture, as videos have in Photos.
-    private func setUpDurationTag(_ duration: TimeInterval, in pictureFrame: CGRect) {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-        let text = Self.durationText(duration)
-        let textWidth = ceil((text as NSString).size(withAttributes: [.font: font]).width)
-        let height: CGFloat = 18
-        let mark = CGSize(width: 7, height: 8)
-        let width = 6 + mark.width + 4 + textWidth + 6
+    /// A play mark (or "GIF") and the recording's length, in the bottom-right
+    /// corner of the picture, as videos have in Photos.
+    private func setUpDurationTag(_ duration: TimeInterval, format: RecordingFormat, in pictureFrame: CGRect) {
         let tag = CALayer()
-        tag.frame = CGRect(x: pictureFrame.maxX - 5 - width, y: pictureFrame.minY + 5, width: width, height: height)
         tag.backgroundColor = CGColor(gray: 0, alpha: 0.6)
         tag.cornerRadius = 5
         tag.cornerCurve = .continuous
 
+        let mark = CGSize(width: 7, height: 8)
         let triangle = CGMutablePath()
         triangle.move(to: CGPoint(x: 0, y: 0))
         triangle.addLine(to: CGPoint(x: mark.width, y: mark.height / 2))
@@ -187,27 +207,65 @@ final class ThumbnailCardView: NSView {
         let playMark = CAShapeLayer()
         playMark.path = triangle
         playMark.fillColor = CGColor(gray: 1, alpha: 1)
-        playMark.frame = CGRect(x: 6, y: (height - mark.height) / 2, width: mark.width, height: mark.height)
+        playMark.frame = CGRect(x: 6, y: (18 - mark.height) / 2, width: mark.width, height: mark.height)
         tag.addSublayer(playMark)
 
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         let label = CATextLayer()
-        label.string = text
         label.font = font
         label.fontSize = font.pointSize
         label.foregroundColor = CGColor(gray: 1, alpha: 1)
         // Text is drawn as pixels; two per point keeps it sharp on Retina
         // displays and is merely sampled down on others.
         label.contentsScale = 2
-        let lineHeight = ceil(font.ascender - font.descender)
-        label.frame = CGRect(x: 6 + mark.width + 4, y: (height - lineHeight) / 2, width: textWidth, height: lineHeight)
+        label.truncationMode = .end
         tag.addSublayer(label)
         paper.addSublayer(tag)
+
+        durationTag = tag
+        durationTagLabel = label
+        durationTagPlayMark = playMark
+        updateDurationTag(duration, format: format)
+    }
+
+    private func updateDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
+        guard let tag = durationTag, let label = durationTagLabel, let playMark = durationTagPlayMark else { return }
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        let text = isConvertingGIF
+            ? String(localized: "Converting to GIF…")
+            : Self.durationTagText(duration, format: format)
+        let showsPlayMark = !isConvertingGIF && format == .mp4
+        let height: CGFloat = 18
+        let markWidth: CGFloat = 7
+        let textOriginX: CGFloat = showsPlayMark ? 6 + markWidth + 4 : 6
+        let maxTagWidth = max(40, previewFrame.width - 10)
+        let maxTextWidth = max(12, maxTagWidth - textOriginX - 6)
+        let textWidth = min(ceil((text as NSString).size(withAttributes: [.font: font]).width), maxTextWidth)
+        let width = textOriginX + textWidth + 6
+        let lineHeight = ceil(font.ascender - font.descender)
+
+        playMark.isHidden = !showsPlayMark
+        label.string = text
+        label.frame = CGRect(x: textOriginX, y: (height - lineHeight) / 2, width: textWidth, height: lineHeight)
+        tag.frame = CGRect(x: previewFrame.maxX - 5 - width, y: previewFrame.minY + 5, width: width, height: height)
+    }
+
+    var durationTagDisplayText: String? {
+        durationTagLabel?.string as? String
     }
 
     /// "0:12": whole seconds, and at least one for a recording that lasted
     /// less.
     static func durationText(_ duration: TimeInterval) -> String {
         RecordingControlPanel.time(max(1, duration.rounded()))
+    }
+
+    static func durationTagText(_ duration: TimeInterval, format: RecordingFormat) -> String {
+        let time = durationText(duration)
+        return switch format {
+        case .mp4: time
+        case .gif: "GIF \(time)"
+        }
     }
 
     private func setUpBadge() {
@@ -379,23 +437,23 @@ final class ThumbnailCardView: NSView {
                 label: String(localized: "Save"),
                 action: { [weak self] in self?.onSave?() }
             ),
-            duration == nil
-                ? ThumbnailButton(
-                    symbolName: "pencil.and.outline",
-                    label: String(localized: "Annotate"),
-                    action: { [weak self] in self?.onAnnotate?() }
-                )
-                : ThumbnailButton(
-                    symbolName: "play.fill",
-                    label: String(localized: "Play"),
-                    action: { [weak self] in self?.onPlay?() }
-                ),
         ]
         if duration == nil {
+            buttons.append(ThumbnailButton(
+                symbolName: "pencil.and.outline",
+                label: String(localized: "Annotate"),
+                action: { [weak self] in self?.onAnnotate?() }
+            ))
             buttons.append(ThumbnailButton(
                 symbolName: "pin",
                 label: String(localized: "Pin to Screen"),
                 action: { [weak self] in self?.onPin?() }
+            ))
+        } else if canPlay {
+            buttons.append(ThumbnailButton(
+                symbolName: "play.fill",
+                label: String(localized: "Play"),
+                action: { [weak self] in self?.onPlay?() }
             ))
         }
         buttons.append(ThumbnailButton(
