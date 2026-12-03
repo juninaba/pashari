@@ -139,6 +139,20 @@ struct GIFScheduleTests {
         #expect(longChunked.frames.count == 3)
         #expect(longChunked.frames.allSatisfy { $0.delayCentiseconds <= GIFEncoder.maximumDelayCentiseconds })
         #expect(longChunked.frames.reduce(0) { $0 + $1.delayCentiseconds } == 150_000)
+
+        // Exact 1-cs remainder past UInt16.max does not pad total duration or break a 2-frame cap.
+        let exactTwoChunks = GIFEncoder.budgetedPlanAndSize(
+            timestamps: [time(0), time(655.36)],
+            range: range(0, 1310.70),
+            pixelSize: CGSize(width: 640, height: 480),
+            maximumFrameCount: 2
+        )
+        #expect(exactTwoChunks.frames.count == 2)
+        #expect(exactTwoChunks.frames.allSatisfy {
+            $0.delayCentiseconds >= GIFEncoder.minimumDelayCentiseconds
+                && $0.delayCentiseconds <= GIFEncoder.maximumDelayCentiseconds
+        })
+        #expect(exactTwoChunks.frames.reduce(0) { $0 + $1.delayCentiseconds } == 131_070)
     }
 }
 

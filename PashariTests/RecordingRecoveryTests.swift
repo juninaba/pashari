@@ -230,31 +230,28 @@ struct RecordingRecoveryTests {
         }
     }
 
-    @Test func interruptedHardLinkRestoreDeduplicatesAcrossRunsAndFailedPendingMP4DiscardKeepsMarker() async throws {
-        // Simulate a crash after renaming the hard-link staging folder into the new run
-        // and before removing the original links beside an unrelated file.
+    @Test func interruptedHardLinkRestoreDeduplicatesWithinOneRunAndNeverHidesUndeletableDuplicates() async throws {
+        // Simulate a crash inside the interrupted run after renaming the staging
+        // folder into `isolated` and before removing the original links beside `notes.txt`.
         do {
             let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: root) }
             let (oldMP4, oldGIF) = try await writeGIFRecordingAndReleaseRun(root: root, end: 1.0)
             let oldFolder = oldGIF.deletingLastPathComponent()
+            let oldRun = oldFolder.deletingLastPathComponent()
             let note = oldFolder.appending(path: "notes.txt")
             try Data("keep".utf8).write(to: note)
-            let newGIF: URL
-            do {
-                let interruptedRestoreRun = CaptureStorage(rootDirectory: root)
-                let newFolder = try interruptedRestoreRun.makeCaptureDirectory()
-                newGIF = newFolder.appending(path: oldGIF.lastPathComponent)
-                try FileManager.default.linkItem(at: oldGIF, to: newGIF)
-                try FileManager.default.linkItem(at: oldMP4, to: newFolder.appending(path: oldMP4.lastPathComponent))
-                withExtendedLifetime(interruptedRestoreRun) {}
-            }
+            let isolatedFolder = oldRun.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: isolatedFolder, withIntermediateDirectories: false)
+            let isolatedGIF = isolatedFolder.appending(path: oldGIF.lastPathComponent)
+            try FileManager.default.linkItem(at: oldGIF, to: isolatedGIF)
+            try FileManager.default.linkItem(at: oldMP4, to: isolatedFolder.appending(path: oldMP4.lastPathComponent))
 
             let next = CaptureStorage(rootDirectory: root)
             var restored: PendingCapture?
             try next.withInterruptedFiles(includeLegacy: { false }) { files in
                 #expect(files.count == 1)
-                #expect(files.first?.standardizedFileURL.path == newGIF.standardizedFileURL.path)
+                #expect(files.first?.standardizedFileURL.path == isolatedGIF.standardizedFileURL.path)
                 restored = try PendingCapture(restoring: try #require(files.first), storage: next, screenScale: 2)
             }
 
@@ -264,6 +261,61 @@ struct RecordingRecoveryTests {
             #expect(!FileManager.default.fileExists(atPath: oldGIF.path))
             #expect(!FileManager.default.fileExists(atPath: oldMP4.path))
             next.removeFiles()
+        }
+
+        // If unlinking the old duplicate fails (immutable sibling MP4), cleanup leaves
+        // the old GIF+MP4 pair intact and removes the writable isolated duplicate instead.
+        do {
+            let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            let (oldMP4, oldGIF) = try await writeGIFRecordingAndReleaseRun(root: root, end: 1.0)
+            let oldFolder = oldGIF.deletingLastPathComponent()
+            let oldRun = oldFolder.deletingLastPathComponent()
+            try Data("keep".utf8).write(to: oldFolder.appending(path: "notes.txt"))
+            let isolatedFolder = oldRun.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: isolatedFolder, withIntermediateDirectories: false)
+            let isolatedGIF = isolatedFolder.appending(path: oldGIF.lastPathComponent)
+            try FileManager.default.linkItem(at: oldGIF, to: isolatedGIF)
+            try FileManager.default.linkItem(at: oldMP4, to: isolatedFolder.appending(path: oldMP4.lastPathComponent))
+            try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: oldMP4.path)
+            defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: oldMP4.path) }
+
+            let next = CaptureStorage(rootDirectory: root)
+            try next.withInterruptedFiles(includeLegacy: { false }) { files in
+                // Immutable flag applies to the shared inode, so neither copy's MP4
+                // can be unlinked; cleanup must not delete either GIF or hide either copy.
+                #expect(files.count == 2)
+            }
+            #expect(FileManager.default.fileExists(atPath: oldGIF.path))
+            #expect(FileManager.default.fileExists(atPath: oldMP4.path))
+            #expect(FileManager.default.fileExists(atPath: isolatedGIF.path))
+        }
+
+        // If the old folder itself is read-only (0o555), the writable isolated copy
+        // is removed instead and the surviving old pair remains visible (not hidden).
+        do {
+            let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            let (oldMP4, oldGIF) = try await writeGIFRecordingAndReleaseRun(root: root, end: 1.0)
+            let oldFolder = oldGIF.deletingLastPathComponent()
+            let oldRun = oldFolder.deletingLastPathComponent()
+            try Data("keep".utf8).write(to: oldFolder.appending(path: "notes.txt"))
+            let isolatedFolder = oldRun.appending(path: UUID().uuidString)
+            try FileManager.default.createDirectory(at: isolatedFolder, withIntermediateDirectories: false)
+            let isolatedGIF = isolatedFolder.appending(path: oldGIF.lastPathComponent)
+            try FileManager.default.linkItem(at: oldGIF, to: isolatedGIF)
+            try FileManager.default.linkItem(at: oldMP4, to: isolatedFolder.appending(path: oldMP4.lastPathComponent))
+            try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: oldFolder.path)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: oldFolder.path) }
+
+            let next = CaptureStorage(rootDirectory: root)
+            try next.withInterruptedFiles(includeLegacy: { false }) { files in
+                #expect(files.count == 1)
+                #expect(files.first?.standardizedFileURL.path == oldGIF.standardizedFileURL.path)
+            }
+            #expect(!FileManager.default.fileExists(atPath: isolatedFolder.path))
+            #expect(FileManager.default.fileExists(atPath: oldGIF.path))
+            #expect(FileManager.default.fileExists(atPath: oldMP4.path))
         }
 
         // If discarding a pending-GIF MP4 fails, its .gif-format marker remains intact.

@@ -194,16 +194,10 @@ nonisolated enum GIFEncoder {
         var planned: [PlannedFrame] = []
         for index in kept.indices {
             let nextCs = index + 1 < kept.count ? kept[index + 1].cs : endCs
-            var remaining = max(minimumDelayCentiseconds, nextCs - kept[index].cs)
-            while remaining > maximumDelayCentiseconds {
-                planned.append(PlannedFrame(sourceTime: kept[index].sourceTime, delayCentiseconds: maximumDelayCentiseconds))
-                remaining -= maximumDelayCentiseconds
-            }
-            planned.append(
-                PlannedFrame(
-                    sourceTime: kept[index].sourceTime,
-                    delayCentiseconds: max(minimumDelayCentiseconds, remaining)
-                )
+            appendSplitFrames(
+                sourceTime: kept[index].sourceTime,
+                delayCentiseconds: nextCs - kept[index].cs,
+                to: &planned
             )
         }
         return planned
@@ -291,19 +285,28 @@ nonisolated enum GIFEncoder {
 
         var result: [PlannedFrame] = []
         for run in runs {
-            var remaining = run.delayCentiseconds
-            while remaining > maximumDelayCentiseconds {
-                result.append(PlannedFrame(sourceTime: run.sourceTime, delayCentiseconds: maximumDelayCentiseconds))
-                remaining -= maximumDelayCentiseconds
-            }
-            result.append(
-                PlannedFrame(
-                    sourceTime: run.sourceTime,
-                    delayCentiseconds: max(minimumDelayCentiseconds, remaining)
-                )
+            appendSplitFrames(
+                sourceTime: run.sourceTime,
+                delayCentiseconds: run.delayCentiseconds,
+                to: &result
             )
         }
         return result
+    }
+
+    private static func appendSplitFrames(
+        sourceTime: CMTime,
+        delayCentiseconds: Int,
+        to output: inout [PlannedFrame]
+    ) {
+        var remaining = max(minimumDelayCentiseconds, delayCentiseconds)
+        while remaining > maximumDelayCentiseconds {
+            // Keep the final chunk >= minimumDelayCentiseconds without inflating total duration.
+            let chunk = min(maximumDelayCentiseconds, remaining - minimumDelayCentiseconds)
+            output.append(PlannedFrame(sourceTime: sourceTime, delayCentiseconds: chunk))
+            remaining -= chunk
+        }
+        output.append(PlannedFrame(sourceTime: sourceTime, delayCentiseconds: remaining))
     }
 
     @concurrent
