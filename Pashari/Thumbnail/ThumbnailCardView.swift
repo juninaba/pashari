@@ -146,6 +146,14 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         return makeContextMenu()
     }
 
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
     func makeContextMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false

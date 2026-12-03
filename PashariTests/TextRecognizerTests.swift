@@ -280,6 +280,40 @@ struct TextLayoutTests {
         )
     }
 
+    @Test func mergeBandReplacesAShorterFragmentWithAFullSuperstring() {
+        let imageHeight = 4560
+        let firstBand = 0..<2400
+        let secondBand = 2160..<4560
+        func box(top: CGFloat, height: CGFloat, x: CGFloat, width: CGFloat, in band: Range<Int>) -> CGRect {
+            let bandHeight = CGFloat(band.count)
+            let localBottomFromTop = (top + height) - CGFloat(band.lowerBound)
+            let minY = (bandHeight - localBottomFromTop) / bandHeight
+            return CGRect(x: x, y: minY, width: width, height: height / bandHeight)
+        }
+
+        var collected: [TextRecognizer.BandFragment] = []
+        TextRecognizer.mergeBand([
+            // Band 0 is farther from its cut (180px vs 30px) but only recognized the trailing word.
+            ("Summary", box(top: 2190, height: 30, x: 0.27, width: 0.18, in: firstBand)),
+            // Band 0 is farther from its cut (140px vs 70px) but only recognized the prefix.
+            ("Quarterly", box(top: 2230, height: 30, x: 0.1, width: 0.18, in: firstBand)),
+            // Band 0 is farther from its cut (110px vs 100px); incoming overlaps a non-substring sibling too.
+            ("Alpha", box(top: 2260, height: 30, x: 0.1, width: 0.18, in: firstBand)),
+            ("Gamma", box(top: 2260, height: 30, x: 0.32, width: 0.20, in: firstBand)),
+        ], band: firstBand, imageHeight: imageHeight, into: &collected)
+
+        TextRecognizer.mergeBand([
+            ("Annual Summary", box(top: 2190, height: 30, x: 0.1, width: 0.35, in: secondBand)),
+            ("Quarterly Report", box(top: 2230, height: 30, x: 0.1, width: 0.40, in: secondBand)),
+            ("Alpha Beta", box(top: 2260, height: 30, x: 0.1, width: 0.35, in: secondBand)),
+        ], band: secondBand, imageHeight: imageHeight, into: &collected)
+
+        #expect(
+            TextRecognizer.assemble(collected.map(\.fragment))
+                == "Annual Summary\nQuarterly Report\nAlpha Gamma"
+        )
+    }
+
     @Test func mergeBandPreservesSplitFragmentsStraddlingOverlapMidpoint() {
         let imageHeight = 4560
         let firstBand = 0..<2400

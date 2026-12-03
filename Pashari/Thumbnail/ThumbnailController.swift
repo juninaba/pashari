@@ -39,11 +39,16 @@ final class ThumbnailController {
     /// One window for each display with thumbnails on it.
     private var panels: [CGDirectDisplayID: ThumbnailPanel] = [:]
     let storage: CaptureStorage
+    let pasteboard: NSPasteboard
     private let saveDirectory: @MainActor () -> URL
     private let showError: @MainActor (Error, String) -> Void
-    private let pasteboard: NSPasteboard
     private let recognizeText: (CGImage) async throws -> String?
     private let showTextFeedback: @MainActor (TextCaptureFeedback) -> Void
+
+    struct ClipboardRequest: Equatable {
+        fileprivate let id: UInt64
+        fileprivate let initialChangeCount: Int
+    }
 
     private var capturesBeingDelivered: Set<ObjectIdentifier> = []
     private var latestClipboardRequest: UInt64 = 0
@@ -208,20 +213,24 @@ final class ThumbnailController {
 
     // MARK: - Actions
 
-    private func nextClipboardRequest() -> UInt64 {
+    func beginClipboardRequest() -> ClipboardRequest {
         latestClipboardRequest &+= 1
-        return latestClipboardRequest
+        return ClipboardRequest(id: latestClipboardRequest, initialChangeCount: pasteboard.changeCount)
+    }
+
+    func isCurrentClipboardRequest(_ request: ClipboardRequest) -> Bool {
+        request.id == latestClipboardRequest && pasteboard.changeCount == request.initialChangeCount
     }
 
     private func copy(_ capture: PendingCapture) {
         guard !capturesBeingDelivered.contains(ObjectIdentifier(capture)) else { return }
-        let request = nextClipboardRequest()
+        let request = beginClipboardRequest()
         let message = String(localized: "Copied")
         switch capture.kind {
         case .screenshot:
             deliver(capture, message: message, errorTitle: String(localized: "The screenshot could not be copied")) { capture in
                 let file = try await capture.file()
-                guard request == self.latestClipboardRequest else { return false }
+                guard request.id == self.latestClipboardRequest else { return false }
                 try Clipboard.copy(pngData: file.data, to: self.pasteboard)
                 return true
             }
@@ -235,7 +244,7 @@ final class ThumbnailController {
                 errorTitle: String(localized: "The recording could not be copied")
             ) { capture in
                 let url = try await capture.fileURL()
-                guard request == self.latestClipboardRequest else { return false }
+                guard request.id == self.latestClipboardRequest else { return false }
                 guard Clipboard.copy(fileURL: url, to: self.pasteboard) else {
                     throw CaptureError.cannotWriteClipboard
                 }
@@ -251,8 +260,7 @@ final class ThumbnailController {
             capture.kind == .screenshot,
             capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted
         else { return }
-        let request = nextClipboardRequest()
-        let initialChangeCount = pasteboard.changeCount
+        let request = beginClipboardRequest()
         updateActions(for: capture)
         Task {
             defer {
@@ -263,20 +271,25 @@ final class ThumbnailController {
             do {
                 image = try await capture.screenshot().image
             } catch {
-                guard entries.contains(where: { $0.capture === capture }) else { return }
+                guard
+                    entries.contains(where: { $0.capture === capture }),
+                    isCurrentClipboardRequest(request)
+                else { return }
                 Log.thumbnail.error("Could not load screenshot for text recognition: \(error.localizedDescription, privacy: .public)")
                 showError(error, String(localized: "The screenshot could not be opened"))
                 return
             }
-            guard entries.contains(where: { $0.capture === capture }) else { return }
+            guard
+                entries.contains(where: { $0.capture === capture }),
+                isCurrentClipboardRequest(request)
+            else { return }
             let text: String?
             do {
                 text = try await recognizeText(image)
             } catch {
                 guard
                     entries.contains(where: { $0.capture === capture }),
-                    request == latestClipboardRequest,
-                    pasteboard.changeCount == initialChangeCount
+                    isCurrentClipboardRequest(request)
                 else { return }
                 Log.thumbnail.error("Text recognition failed: \(error.localizedDescription, privacy: .public)")
                 showTextFeedback(.recognitionFailed)
@@ -284,8 +297,7 @@ final class ThumbnailController {
             }
             guard
                 entries.contains(where: { $0.capture === capture }),
-                request == latestClipboardRequest,
-                pasteboard.changeCount == initialChangeCount
+                isCurrentClipboardRequest(request)
             else { return }
             guard let text else {
                 showTextFeedback(.noText)

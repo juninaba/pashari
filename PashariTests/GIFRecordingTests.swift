@@ -578,6 +578,83 @@ struct GIFThumbnailAndPlayerTests {
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
 
+    @Test func aSupersededGIFCopyPreservesClipboardSourceVideoAndClearsConvertingState() async throws {
+        let storage = try TestStorage()
+        defer { storage.remove() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let folder = try storage.storage.makeCaptureDirectory()
+        let mp4URL = folder.appending(path: ScreenshotWriter.fileName(capturedAt: Date(), pathExtension: "mp4"))
+        try Data("not a video".utf8).write(to: mp4URL)
+        let recording = Recording(
+            url: mp4URL,
+            pointSize: CGSize(width: 64, height: 48),
+            duration: 1.0,
+            capturedAt: Date(),
+            format: .gif
+        )
+        var errors = 0
+        var textFeedback: [TextCaptureFeedback] = []
+        let controller = ThumbnailController(
+            storage: storage.storage,
+            showError: { _, _ in errors += 1 },
+            pasteboard: pasteboard,
+            recognizeText: { _ in "OCR wins" },
+            showTextFeedback: { textFeedback.append($0) }
+        )
+        defer {
+            for openCard in controller.cards {
+                openCard.onClose?()
+            }
+        }
+        controller.show(recording)
+        let gifCard = try #require(controller.cards.first)
+
+        // Wait for the initial background conversion to fail so only deliver() manages the retry state.
+        for _ in 0..<200 where errors == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(errors == 1)
+        #expect(!gifCard.isConvertingGIF)
+
+        controller.show(Screenshot(image: TestImages.make(width: 40, height: 30), scale: 1, capturedAt: Date()))
+        let screenshotCard = try #require(controller.cards.first)
+        #expect(screenshotCard !== gifCard)
+
+        // Replace with a valid MP4, start a retried GIF Copy, and immediately supersede it with Copy Text.
+        try FileManager.default.removeItem(at: mp4URL)
+        try await TestVideos.makeMP4(at: mp4URL, width: 64, height: 48, frames: [(.blue, 0), (.red, 0.5)], end: 1.0)
+        let gifButtons = { gifCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton } }
+
+        gifCard.onCopy?()
+        #expect(gifCard.isConvertingGIF)
+        screenshotCard.onCopyText?()
+
+        for _ in 0..<400 where textFeedback.isEmpty || gifCard.isConvertingGIF || !gifButtons().allSatisfy({ $0.isEnabled }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(errors == 1)
+        #expect(textFeedback == [.copied])
+        #expect(pasteboard.string(forType: .string) == "OCR wins")
+        #expect((pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: mp4URL.path))
+        #expect(GIFFileInfo(contentsOf: recording.gifURL) != nil)
+        #expect(controller.cards.contains { $0 === gifCard })
+        #expect(!gifCard.isConvertingGIF)
+        #expect(gifCard.durationTagDisplayText == "GIF 0:01")
+        #expect(gifButtons().allSatisfy { $0.isEnabled })
+
+        // A subsequent Copy on the GIF card now delivers the GIF and removes its source MP4.
+        gifCard.onCopy?()
+        for _ in 0..<400 where controller.cards.contains(where: { $0 === gifCard }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] == [recording.gifURL])
+        #expect(!FileManager.default.fileExists(atPath: mp4URL.path))
+        screenshotCard.onClose?()
+    }
+
     @Test func switchingAnMP4ToGIFAndTrimmingInThePlayerSavesTheTrimmedGIF() async throws {
         let sample = try await SampleRecording(format: .mp4)
         defer { sample.remove() }

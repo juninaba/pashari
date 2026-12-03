@@ -115,7 +115,7 @@ struct CaptureCoordinatorTests {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         try Clipboard.copy(pngData: Data([0]), to: pasteboard)
-        let thumbnails = ThumbnailController()
+        let thumbnails = ThumbnailController(pasteboard: pasteboard)
         var plays = 0
         var feedback: [TextCaptureFeedback] = []
         let coordinator = CaptureCoordinator(
@@ -144,7 +144,10 @@ struct CaptureCoordinatorTests {
         defer { pasteboard.releaseGlobally() }
         try Clipboard.copy(pngData: Data([0]), to: pasteboard)
         let originalChangeCount = pasteboard.changeCount
-        let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { true })
+        let coordinator = CaptureCoordinator(
+            thumbnailController: ThumbnailController(pasteboard: pasteboard),
+            ensurePermission: { true }
+        )
         var feedback: [TextCaptureFeedback] = []
 
         let task = try #require(coordinator.runTextCapture(
@@ -166,7 +169,12 @@ struct CaptureCoordinatorTests {
     }
 
     @Test func textCaptureReportsACopyFailure() async throws {
-        let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { true })
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let coordinator = CaptureCoordinator(
+            thumbnailController: ThumbnailController(pasteboard: pasteboard),
+            ensurePermission: { true }
+        )
         var feedback: [TextCaptureFeedback] = []
         let task = try #require(coordinator.runTextCapture(
             recognize: { _ in "Hello" },
@@ -176,6 +184,151 @@ struct CaptureCoordinatorTests {
         await task.value
 
         #expect(feedback == [.copyFailed])
+    }
+
+    @Test func areaTextCaptureAndThumbnailCopyTextShareClipboardRequestOrdering() async throws {
+        let storage = try TestStorage()
+        defer { storage.remove() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+
+        var finished = false
+        var areaContinuations: [CheckedContinuation<String?, Error>] = []
+        var thumbnailContinuations: [CheckedContinuation<String?, Error>] = []
+        var immediateThumbnailResult: String? = "Thumbnail text"
+        var areaFeedback: [TextCaptureFeedback] = []
+        var thumbnailFeedback: [TextCaptureFeedback] = []
+        var runningTasks: [Task<Void, Never>] = []
+
+        let thumbnails = ThumbnailController(
+            storage: storage.storage,
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard,
+            recognizeText: { _ in
+                if let result = immediateThumbnailResult {
+                    return result
+                }
+                return try await withCheckedThrowingContinuation { continuation in
+                    if finished {
+                        continuation.resume(returning: nil)
+                    } else {
+                        thumbnailContinuations.append(continuation)
+                    }
+                }
+            },
+            showTextFeedback: { thumbnailFeedback.append($0) }
+        )
+        let coordinator = CaptureCoordinator(thumbnailController: thumbnails, ensurePermission: { true })
+        thumbnails.show(sampleScreenshot)
+        let card = try #require(thumbnails.cards.first)
+        let buttons = { card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton } }
+
+        func cleanup() async {
+            finished = true
+            let pendingArea = areaContinuations
+            areaContinuations.removeAll()
+            for continuation in pendingArea {
+                continuation.resume(returning: nil)
+            }
+            let pendingThumb = thumbnailContinuations
+            thumbnailContinuations.removeAll()
+            for continuation in pendingThumb {
+                continuation.resume(returning: nil)
+            }
+            for task in runningTasks {
+                await task.value
+            }
+            for _ in 0..<200 where !buttons().allSatisfy({ $0.isEnabled }) {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            for openCard in thumbnails.cards {
+                openCard.onClose?()
+            }
+        }
+
+        do {
+            // 1. Area text capture starts first, then thumbnail Copy Text supersedes it.
+            let areaTask = try #require(coordinator.runTextCapture(
+                recognize: { _ in
+                    try await withCheckedThrowingContinuation { continuation in
+                        if finished {
+                            continuation.resume(returning: nil)
+                        } else {
+                            areaContinuations.append(continuation)
+                        }
+                    }
+                },
+                showFeedback: { areaFeedback.append($0) }
+            ) { sampleScreenshot })
+            runningTasks.append(areaTask)
+
+            for _ in 0..<200 where areaContinuations.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(areaContinuations.count == 1)
+
+            card.onCopyText?()
+            for _ in 0..<200 where thumbnailFeedback.isEmpty || !buttons().allSatisfy({ $0.isEnabled }) {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(thumbnailFeedback == [.copied])
+            #expect(pasteboard.string(forType: .string) == "Thumbnail text")
+
+            areaContinuations.removeFirst().resume(returning: "Stale area text")
+            await areaTask.value
+            #expect(pasteboard.string(forType: .string) == "Thumbnail text")
+            #expect(areaFeedback.isEmpty)
+
+            // 2. Thumbnail Copy Text starts first, then area text capture supersedes it.
+            immediateThumbnailResult = nil
+            card.onCopyText?()
+            for _ in 0..<200 where thumbnailContinuations.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(thumbnailContinuations.count == 1)
+
+            let newerAreaTask = try #require(coordinator.runTextCapture(
+                recognize: { _ in "Newer area text" },
+                showFeedback: { areaFeedback.append($0) }
+            ) { sampleScreenshot })
+            runningTasks.append(newerAreaTask)
+            await newerAreaTask.value
+            #expect(pasteboard.string(forType: .string) == "Newer area text")
+            #expect(areaFeedback == [.copied])
+
+            thumbnailContinuations.removeFirst().resume(returning: "Stale thumbnail text")
+            for _ in 0..<200 where !buttons().allSatisfy({ $0.isEnabled }) {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(pasteboard.string(forType: .string) == "Newer area text")
+            #expect(thumbnailFeedback == [.copied])
+
+            // 3. Cancelling area text capture does not supersede an in-flight thumbnail Copy Text.
+            card.onCopyText?()
+            for _ in 0..<200 where thumbnailContinuations.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(thumbnailContinuations.count == 1)
+
+            let cancelledAreaTask = try #require(coordinator.runTextCapture(
+                recognize: { _ in "Never" },
+                showFeedback: { areaFeedback.append($0) }
+            ) { nil })
+            runningTasks.append(cancelledAreaTask)
+            await cancelledAreaTask.value
+
+            thumbnailContinuations.removeFirst().resume(returning: "Kept thumbnail text")
+            for _ in 0..<200 where thumbnailFeedback.count < 2 || !buttons().allSatisfy({ $0.isEnabled }) {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(pasteboard.string(forType: .string) == "Kept thumbnail text")
+            #expect(thumbnailFeedback == [.copied, .copied])
+            #expect(areaFeedback == [.copied])
+        } catch {
+            await cleanup()
+            throw error
+        }
+        await cleanup()
     }
 
     private var sampleScreenshot: Screenshot {

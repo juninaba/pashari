@@ -176,19 +176,26 @@ final class CaptureCoordinator {
     @discardableResult
     func runTextCapture(
         recognize: @escaping (CGImage) async throws -> String? = TextRecognizer.recognize,
-        copyText: @escaping (String) -> Bool = { Clipboard.copy(text: $0) },
+        copyText: ((String) -> Bool)? = nil,
         showFeedback: @escaping (TextCaptureFeedback) -> Void = { $0.show() },
         _ capture: @escaping () async throws -> Screenshot?
     ) -> Task<Void, Never>? {
-        start(onError: { _ in showFeedback(.captureFailed) }) {
+        start(onError: { _ in showFeedback(.captureFailed) }) { [self] in
             guard let screenshot = try await capture() else { return }
+            let request = thumbnailController.beginClipboardRequest()
+            let writeText = copyText ?? { [pasteboard = thumbnailController.pasteboard] in
+                Clipboard.copy(text: $0, to: pasteboard)
+            }
             do {
                 guard let text = try await recognize(screenshot.image) else {
+                    guard thumbnailController.isCurrentClipboardRequest(request) else { return }
                     showFeedback(.noText)
                     return
                 }
-                showFeedback(copyText(text) ? .copied : .copyFailed)
+                guard thumbnailController.isCurrentClipboardRequest(request) else { return }
+                showFeedback(writeText(text) ? .copied : .copyFailed)
             } catch {
+                guard thumbnailController.isCurrentClipboardRequest(request) else { return }
                 Log.capture.error("Text recognition failed: \(error.localizedDescription, privacy: .public)")
                 showFeedback(.recognitionFailed)
             }

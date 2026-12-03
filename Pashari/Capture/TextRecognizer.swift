@@ -134,8 +134,10 @@ enum TextRecognizer {
         }
 
         // Two-pass replacement against the unmutated prior set: a prior fragment
-        // is only replaced when every overlapping incoming fragment is farther
-        // from its cut, accepted consistently, and collectively covers its width.
+        // is replaced when every overlapping incoming fragment is farther from
+        // its cut (or a 1-to-1 incoming match is a wider strict superstring that
+        // extends beyond the prior band's covered width), accepted consistently,
+        // and collectively covers its width.
         let priorOverlaps: [[Int]] = collected.map { prior in
             incoming.indices.filter { overlaps(prior.fragment.bounds, incoming[$0].fragment.bounds) }
         }
@@ -147,15 +149,25 @@ enum TextRecognizer {
             let matching = priorOverlaps[priorIndex]
             guard !matching.isEmpty else { return false }
             let prior = collected[priorIndex]
-            guard matching.allSatisfy({ incoming[$0].edgeDistance > prior.edgeDistance }) else {
-                return false
-            }
+            var isWiderSuperstring = false
             if matching.count == 1 {
+                let incomingIndex = matching[0]
                 let priorText = prior.fragment.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                let incomingText = incoming[matching[0]].fragment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let incomingText = incoming[incomingIndex].fragment.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if incomingText.isEmpty || (incomingText != priorText && priorText.contains(incomingText)) {
                     return false
                 }
+                let priorCoverageOfIncoming = coveredWidthFraction(
+                    of: incoming[incomingIndex].fragment.bounds,
+                    by: incomingOverlaps[incomingIndex].map { collected[$0].fragment.bounds }
+                )
+                isWiderSuperstring = priorText.isEmpty
+                    || (incomingText != priorText
+                        && incomingText.contains(priorText)
+                        && priorCoverageOfIncoming < replacementCoverageThreshold)
+            }
+            guard isWiderSuperstring || matching.allSatisfy({ incoming[$0].edgeDistance > prior.edgeDistance }) else {
+                return false
             }
             return coveredWidthFraction(
                 of: prior.fragment.bounds,
