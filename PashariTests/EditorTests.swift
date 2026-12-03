@@ -150,6 +150,7 @@ struct EditorToolTests {
         #expect(EditorTool.rectangle.shape(from: start, to: end) == .rectangle(rect))
         #expect(EditorTool.ellipse.shape(from: start, to: end) == .ellipse(rect))
         #expect(EditorTool.blur.shape(from: start, to: end) == .blur(rect))
+        #expect(EditorTool.redact.shape(from: start, to: end) == .redaction(rect))
     }
 
     @Test func otherToolsDoNotMakeAShapeFromADrag() {
@@ -299,6 +300,15 @@ struct AnnotationCanvasViewTests {
         harness.drag(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 60, y: 40))
 
         #expect(harness.shapes == [.arrow(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 60, y: 40))])
+    }
+
+    @Test func draggingWithTheRedactToolAddsARedaction() {
+        let harness = CanvasHarness()
+        harness.model.tool = .redact
+
+        harness.drag(from: CGPoint(x: 60, y: 40), to: CGPoint(x: 10, y: 20))
+
+        #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 20))])
     }
 
     @Test func aBarelyMovedDragAddsNothing() {

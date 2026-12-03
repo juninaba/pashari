@@ -212,6 +212,34 @@ struct AnnotationRendererTests {
         }
     }
 
+    @Test func aRedactionCoversItsRectangleInOpaqueBlack() throws {
+        // A red patch to hide, at pixels x 20..<60, y 10..<30.
+        let image = TestImages.make(
+            width: 200,
+            height: 120,
+            patchRect: CGRect(x: 20, y: 10, width: 40, height: 20)
+        )
+        let screenshot = Screenshot(image: image, scale: 2, capturedAt: Date())
+        var document = AnnotationDocument()
+        // Pixels x 10..<70, y 6..<36: the patch and a margin around it. The
+        // colour picked in the toolbar makes no difference.
+        document.annotations.append(
+            Annotation(shape: .redaction(CGRect(x: 5, y: 3, width: 30, height: 15)), color: .white, size: .medium)
+        )
+
+        // Unlike a blur, a redaction needs no blurred copy to be exported.
+        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurredImage: nil)
+
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        for (x, y) in [(10, 6), (69, 6), (10, 35), (69, 35), (40, 20)] {
+            #expect(TestImages.pixel(of: result.image, x: x, y: y) == black)
+        }
+        // Right outside it, the screenshot is as it was.
+        for (x, y) in [(9, 20), (70, 20), (40, 5), (40, 36)] {
+            #expect(TestImages.pixel(of: result.image, x: x, y: y) == .blue)
+        }
+    }
+
     @Test func blurChangesOnlyTheInsideOfItsRectangle() throws {
         // A sharp red patch on blue. Blurring a region across its edge must
         // mix the two colours there, and leave everything else alone.
