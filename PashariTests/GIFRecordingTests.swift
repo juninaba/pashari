@@ -153,6 +153,16 @@ struct GIFScheduleTests {
                 && $0.delayCentiseconds <= GIFEncoder.maximumDelayCentiseconds
         })
         #expect(exactTwoChunks.frames.reduce(0) { $0 + $1.delayCentiseconds } == 131_070)
+
+        // A frame starting 1 cs before the end is dropped rather than padded past total duration.
+        let tailOneCentisecond = GIFEncoder.budgetedPlanAndSize(
+            timestamps: [time(0), time(1310.69)],
+            range: range(0, 1310.70),
+            pixelSize: CGSize(width: 640, height: 480),
+            maximumFrameCount: 2
+        )
+        #expect(tailOneCentisecond.frames.count == 2)
+        #expect(tailOneCentisecond.frames.reduce(0) { $0 + $1.delayCentiseconds } == 131_070)
     }
 }
 

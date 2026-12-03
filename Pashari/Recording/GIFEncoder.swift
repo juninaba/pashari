@@ -186,7 +186,7 @@ nonisolated enum GIFEncoder {
         for item in selected.dropFirst() {
             let rawCs = Int((item.offset.seconds * 100).rounded())
             let cs = max(previousCs + minimumDelayCentiseconds, rawCs)
-            guard cs < endCs else { break }
+            guard cs <= endCs - minimumDelayCentiseconds else { break }
             kept.append((item.sourceTime, cs))
             previousCs = cs
         }

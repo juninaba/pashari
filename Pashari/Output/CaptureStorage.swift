@@ -88,6 +88,11 @@ final class CaptureStorage {
         let manager = FileManager.default
         let capture = file.deletingLastPathComponent()
         try clearAmbiguousDropMarker(in: capture)
+        // Refuse to move a file across runs if a failed deduplication left a
+        // hard-linked twin in the interrupted run, so hard links never span locks.
+        guard linkCount(of: file) == 1 else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
         let formatMarker = Self.gifFormatMarker(in: capture)
 
         if file.pathExtension == "gif" {
@@ -95,6 +100,11 @@ final class CaptureStorage {
             removeInterruptedEncodingTempFiles(in: capture)
             let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
             let hasValidSiblingMP4 = isRegularFile(siblingMP4) && RecordingFileInfo(contentsOf: siblingMP4) != nil
+            if hasValidSiblingMP4 {
+                guard linkCount(of: siblingMP4) == 1 else {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+            }
             if isRegularFile(siblingMP4), !hasValidSiblingMP4 {
                 try? manager.removeItem(at: siblingMP4)
             }
@@ -377,6 +387,12 @@ final class CaptureStorage {
         return FileIdentity(device: info.st_dev, inode: info.st_ino)
     }
 
+    private func linkCount(of url: URL) -> Int? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        return Int(info.st_nlink)
+    }
+
     /// Cleans up duplicate hard links left inside one locked run if isolating
     /// a multi-file GIF+MP4 capture crashed between renaming the staging folder
     /// and unlinking the originals. Never hides a copy whose unlink failed.
@@ -468,7 +484,6 @@ final class CaptureStorage {
                 if removeDuplicate(candidate, siblingBackup: siblingURL(of: existing)) {
                     removedIndices.insert(candidate.index)
                 } else if (candidate.siblingID != nil && siblingURL(of: candidate) != nil) || existing.siblingID == nil,
-                          !removedIndices.contains(existing.index),
                           removeDuplicate(existing, siblingBackup: siblingURL(of: candidate)) {
                     removedIndices.insert(existing.index)
                     let existingIDs = [existing.primaryID, existing.siblingID].compactMap { $0 }
