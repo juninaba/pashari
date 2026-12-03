@@ -134,7 +134,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                 continue
             }
             if let activeResize, annotation.id == activeResize.original.id {
-                annotations.append(activeResize.current)
+                // A resize too small to keep is not shown, as for a new mark.
+                annotations.append(Self.isLargeEnough(activeResize.current.shape) ? activeResize.current : annotation)
             } else if annotation.id == model.selectedID, moveOffset != .zero {
                 annotations.append(annotation.translated(by: moveOffset))
             } else {

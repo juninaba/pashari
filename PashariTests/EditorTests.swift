@@ -344,6 +344,36 @@ struct AnnotationCanvasViewTests {
         #expect(harness.shapes == [.redaction(CGRect(x: 30, y: 20, width: 30, height: 20))])
     }
 
+    @Test func aBoxResizedPastItsSmallestSizeIsKeptAsShown() {
+        let harness = CanvasHarness()
+        harness.model.add(.redaction(CGRect(x: 20, y: 10, width: 40, height: 20)))
+        harness.model.tool = .select
+        harness.model.select(at: CGPoint(x: 40, y: 20))
+
+        // The bottom-right handle, dragged left past the box's left edge and
+        // down below it. The box stops at 3 points wide.
+        harness.mouseDown(at: CGPoint(x: 60, y: 30))
+        harness.mouseDragged(to: CGPoint(x: 18, y: 55))
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(harness.renderedPixel(at: CGPoint(x: 21, y: 45)) == black)
+        harness.canvas.finishEditing()
+        #expect(harness.shapes == [.redaction(CGRect(x: 20, y: 10, width: 3, height: 45))])
+    }
+
+    @Test func aResizeTooSmallToKeepShowsTheMarkAsItWas() {
+        let harness = CanvasHarness()
+        harness.model.add(.arrow(from: CGPoint(x: 10, y: 30), to: CGPoint(x: 60, y: 30)))
+        harness.model.tool = .select
+        harness.model.select(at: CGPoint(x: 35, y: 30))
+
+        // The tip, dragged to 1 point from the tail: too short to keep.
+        harness.mouseDown(at: CGPoint(x: 60, y: 30))
+        harness.mouseDragged(to: CGPoint(x: 11, y: 30))
+        #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 30)) != .blue)
+        harness.canvas.finishEditing()
+        #expect(harness.shapes == [.arrow(from: CGPoint(x: 10, y: 30), to: CGPoint(x: 60, y: 30))])
+    }
+
     @Test func aBarelyMovedDragAddsNothing() {
         let harness = CanvasHarness()
         harness.model.tool = .rectangle
