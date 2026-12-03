@@ -298,6 +298,18 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
+        finishDrag()
+
+        let viewPoint = convert(event.locationInWindow, from: nil)
+        if visibleRect.contains(viewPoint) {
+            updateCursor(at: imagePoint(of: event))
+        } else if window?.isKeyWindow == true {
+            NSCursor.arrow.set()
+        }
+    }
+
+    /// Puts what is being drawn, moved, resized or cropped into the document.
+    private func finishDrag() {
         let finishedResize = activeResize
         let finishedMove = moveStart != nil ? moveOffset : nil
         let finishedCrop = cropDraft
@@ -326,12 +338,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         }
 
         needsDisplay = true
-        let viewPoint = convert(event.locationInWindow, from: nil)
-        if visibleRect.contains(viewPoint) {
-            updateCursor(at: imagePoint(of: event))
-        } else if window?.isKeyWindow == true {
-            NSCursor.arrow.set()
-        }
     }
 
     private func updateResize(to rawPoint: CGPoint, constrained: Bool) {
@@ -614,8 +620,14 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         fitTextViewToText()
     }
 
+    /// Copy, Save and Close call this before they flatten the picture. Their
+    /// shortcuts also work while the mouse button is held down, so a mark
+    /// still being drawn, moved or resized is finished as if the button had
+    /// been let go. Otherwise a black box on screen could be missing from
+    /// the copy.
     func finishEditing() {
         commitText()
+        finishDrag()
     }
 
     private func commitText() {

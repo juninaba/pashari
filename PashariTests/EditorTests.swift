@@ -518,6 +518,40 @@ struct EditorWindowTests {
         #expect(results.count == 1)
     }
 
+    @Test func closingWhileABoxIsStillBeingDrawnKeepsTheBox() throws {
+        let editor = AnnotationEditorWindowController(screenshot: makeScreenshot())
+        var results: [Screenshot?] = []
+        editor.onClose = { results.append($0) }
+        editor.model.tool = .redact
+        func mouse(_ type: NSEvent.EventType, at point: CGPoint) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type,
+                location: editor.canvas.convert(point, to: nil),
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: editor.window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )!
+        }
+        // ⌘W, ⌘C and ⌘S work while the mouse button is still held down.
+        editor.canvas.mouseDown(with: mouse(.leftMouseDown, at: CGPoint(x: 10, y: 10)))
+        editor.canvas.mouseDragged(with: mouse(.leftMouseDragged, at: CGPoint(x: 40, y: 30)))
+
+        editor.window.close()
+
+        let result = try #require(results.first ?? nil)
+        // Pixels x 20..<80, y 20..<60.
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(TestImages.pixel(of: result.image, x: 50, y: 40) == black)
+
+        // Letting go of the button afterwards does not add it twice.
+        editor.canvas.mouseUp(with: mouse(.leftMouseUp, at: CGPoint(x: 40, y: 30)))
+        #expect(editor.model.document.annotations.count == 1)
+    }
+
     @Test func pinningHandsOffTheEditedPixelsAndClosesTheEditor() async throws {
         let screenshot = Screenshot(
             image: TestImages.make(width: 200, height: 120),
