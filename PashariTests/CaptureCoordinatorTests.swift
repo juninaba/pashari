@@ -195,7 +195,6 @@ struct CaptureCoordinatorTests {
         var finished = false
         var areaContinuations: [CheckedContinuation<String?, Error>] = []
         var thumbnailContinuations: [CheckedContinuation<String?, Error>] = []
-        var immediateThumbnailResult: String? = "Thumbnail text"
         var areaFeedback: [TextCaptureFeedback] = []
         var thumbnailFeedback: [TextCaptureFeedback] = []
         var runningTasks: [Task<Void, Never>] = []
@@ -205,10 +204,7 @@ struct CaptureCoordinatorTests {
             showError: { error, _ in Issue.record(error) },
             pasteboard: pasteboard,
             recognizeText: { _ in
-                if let result = immediateThumbnailResult {
-                    return result
-                }
-                return try await withCheckedThrowingContinuation { continuation in
+                try await withCheckedThrowingContinuation { continuation in
                     if finished {
                         continuation.resume(returning: nil)
                     } else {
@@ -247,7 +243,10 @@ struct CaptureCoordinatorTests {
         }
 
         do {
-            // 1. Area text capture starts first, then thumbnail Copy Text supersedes it.
+            // 1. Area text capture starts first, then thumbnail Copy Text starts and waits.
+            // Completing the older area OCR before the newer thumbnail OCR writes must be
+            // blocked by the shared request ID alone (pasteboard.changeCount is still unchanged).
+            let initialChangeCount = pasteboard.changeCount
             let areaTask = try #require(coordinator.runTextCapture(
                 recognize: { _ in
                     try await withCheckedThrowingContinuation { continuation in
@@ -268,19 +267,29 @@ struct CaptureCoordinatorTests {
             try #require(areaContinuations.count == 1)
 
             card.onCopyText?()
+            for _ in 0..<200 where thumbnailContinuations.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(thumbnailContinuations.count == 1)
+            #expect(pasteboard.changeCount == initialChangeCount)
+
+            areaContinuations.removeFirst().resume(returning: "Stale area text")
+            await areaTask.value
+            #expect(pasteboard.changeCount == initialChangeCount)
+            #expect(pasteboard.string(forType: .string) == nil)
+            #expect(areaFeedback.isEmpty)
+
+            thumbnailContinuations.removeFirst().resume(returning: "Thumbnail text")
             for _ in 0..<200 where thumbnailFeedback.isEmpty || !buttons().allSatisfy({ $0.isEnabled }) {
                 try await Task.sleep(for: .milliseconds(10))
             }
             #expect(thumbnailFeedback == [.copied])
             #expect(pasteboard.string(forType: .string) == "Thumbnail text")
 
-            areaContinuations.removeFirst().resume(returning: "Stale area text")
-            await areaTask.value
-            #expect(pasteboard.string(forType: .string) == "Thumbnail text")
-            #expect(areaFeedback.isEmpty)
-
-            // 2. Thumbnail Copy Text starts first, then area text capture supersedes it.
-            immediateThumbnailResult = nil
+            // 2. Thumbnail Copy Text starts first, then area text capture starts and waits.
+            // Completing the older thumbnail OCR before the newer area OCR writes must also be
+            // blocked by the shared request ID alone.
+            let changeCountBeforeCase2 = pasteboard.changeCount
             card.onCopyText?()
             for _ in 0..<200 where thumbnailContinuations.isEmpty {
                 try await Task.sleep(for: .milliseconds(10))
@@ -288,20 +297,36 @@ struct CaptureCoordinatorTests {
             try #require(thumbnailContinuations.count == 1)
 
             let newerAreaTask = try #require(coordinator.runTextCapture(
-                recognize: { _ in "Newer area text" },
+                recognize: { _ in
+                    try await withCheckedThrowingContinuation { continuation in
+                        if finished {
+                            continuation.resume(returning: nil)
+                        } else {
+                            areaContinuations.append(continuation)
+                        }
+                    }
+                },
                 showFeedback: { areaFeedback.append($0) }
             ) { sampleScreenshot })
             runningTasks.append(newerAreaTask)
-            await newerAreaTask.value
-            #expect(pasteboard.string(forType: .string) == "Newer area text")
-            #expect(areaFeedback == [.copied])
+            for _ in 0..<200 where areaContinuations.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(areaContinuations.count == 1)
+            #expect(pasteboard.changeCount == changeCountBeforeCase2)
 
             thumbnailContinuations.removeFirst().resume(returning: "Stale thumbnail text")
             for _ in 0..<200 where !buttons().allSatisfy({ $0.isEnabled }) {
                 try await Task.sleep(for: .milliseconds(10))
             }
-            #expect(pasteboard.string(forType: .string) == "Newer area text")
+            #expect(pasteboard.changeCount == changeCountBeforeCase2)
+            #expect(pasteboard.string(forType: .string) == "Thumbnail text")
             #expect(thumbnailFeedback == [.copied])
+
+            areaContinuations.removeFirst().resume(returning: "Newer area text")
+            await newerAreaTask.value
+            #expect(pasteboard.string(forType: .string) == "Newer area text")
+            #expect(areaFeedback == [.copied])
 
             // 3. Cancelling area text capture does not supersede an in-flight thumbnail Copy Text.
             card.onCopyText?()

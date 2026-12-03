@@ -297,15 +297,16 @@ struct TextLayoutTests {
             ("Summary", box(top: 2190, height: 30, x: 0.27, width: 0.18, in: firstBand)),
             // Band 0 is farther from its cut (140px vs 70px) but only recognized the prefix.
             ("Quarterly", box(top: 2230, height: 30, x: 0.1, width: 0.18, in: firstBand)),
-            // Band 0 is farther from its cut (110px vs 100px); incoming overlaps a non-substring sibling too.
-            ("Alpha", box(top: 2260, height: 30, x: 0.1, width: 0.18, in: firstBand)),
-            ("Gamma", box(top: 2260, height: 30, x: 0.32, width: 0.20, in: firstBand)),
+            // Band 0 is farther from its cut (110px vs 100px); many-to-1 must not use the 1-to-1 superstring bypass
+            // even when both priors are substrings covering < 75% of the incoming width (~66%).
+            ("Alpha", box(top: 2260, height: 30, x: 0.1, width: 0.16, in: firstBand)),
+            ("Gamma", box(top: 2260, height: 30, x: 0.43, width: 0.17, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &collected)
 
         TextRecognizer.mergeBand([
             ("Annual Summary", box(top: 2190, height: 30, x: 0.1, width: 0.35, in: secondBand)),
             ("Quarterly Report", box(top: 2230, height: 30, x: 0.1, width: 0.40, in: secondBand)),
-            ("Alpha Beta", box(top: 2260, height: 30, x: 0.1, width: 0.35, in: secondBand)),
+            ("Alpha Beta Gamma", box(top: 2260, height: 30, x: 0.1, width: 0.50, in: secondBand)),
         ], band: secondBand, imageHeight: imageHeight, into: &collected)
 
         #expect(

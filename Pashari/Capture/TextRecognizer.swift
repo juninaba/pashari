@@ -157,14 +157,16 @@ enum TextRecognizer {
                 if incomingText.isEmpty || (incomingText != priorText && priorText.contains(incomingText)) {
                     return false
                 }
-                let priorCoverageOfIncoming = coveredWidthFraction(
-                    of: incoming[incomingIndex].fragment.bounds,
-                    by: incomingOverlaps[incomingIndex].map { collected[$0].fragment.bounds }
-                )
-                isWiderSuperstring = priorText.isEmpty
-                    || (incomingText != priorText
-                        && incomingText.contains(priorText)
-                        && priorCoverageOfIncoming < replacementCoverageThreshold)
+                if incomingOverlaps[incomingIndex].count == 1 {
+                    let priorCoverageOfIncoming = coveredWidthFraction(
+                        of: incoming[incomingIndex].fragment.bounds,
+                        by: [prior.fragment.bounds]
+                    )
+                    isWiderSuperstring = priorText.isEmpty
+                        || (incomingText != priorText
+                            && incomingText.contains(priorText)
+                            && priorCoverageOfIncoming < replacementCoverageThreshold)
+                }
             }
             guard isWiderSuperstring || matching.allSatisfy({ incoming[$0].edgeDistance > prior.edgeDistance }) else {
                 return false
