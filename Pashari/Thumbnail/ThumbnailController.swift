@@ -39,11 +39,19 @@ final class ThumbnailController {
     /// One window for each display with thumbnails on it.
     private var panels: [CGDirectDisplayID: ThumbnailPanel] = [:]
     let storage: CaptureStorage
+    let pasteboard: NSPasteboard
     private let saveDirectory: @MainActor () -> URL
     private let showError: @MainActor (Error, String) -> Void
-    private let pasteboard: NSPasteboard
+    private let recognizeText: (CGImage) async throws -> String?
+    private let showTextFeedback: @MainActor (TextCaptureFeedback) -> Void
+
+    struct ClipboardRequest: Equatable {
+        fileprivate let id: UInt64
+        fileprivate let initialChangeCount: Int
+    }
 
     private var capturesBeingDelivered: Set<ObjectIdentifier> = []
+    private var latestClipboardRequest: UInt64 = 0
 
     /// Includes captures waiting for room in the visible stack.
     var hasPendingCaptures: Bool { entries.contains { !$0.isDelivered } }
@@ -58,12 +66,16 @@ final class ThumbnailController {
         storage: CaptureStorage = .current,
         saveDirectory: @escaping @MainActor () -> URL = { Preferences.saveDirectory() },
         showError: @escaping @MainActor (Error, String) -> Void = { ErrorAlert.show($0, title: $1) },
-        pasteboard: NSPasteboard = .general
+        pasteboard: NSPasteboard = .general,
+        recognizeText: @escaping (CGImage) async throws -> String? = TextRecognizer.recognize,
+        showTextFeedback: @escaping @MainActor (TextCaptureFeedback) -> Void = { $0.show() }
     ) {
         self.storage = storage
         self.saveDirectory = saveDirectory
         self.showError = showError
         self.pasteboard = pasteboard
+        self.recognizeText = recognizeText
+        self.showTextFeedback = showTextFeedback
         _ = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -129,6 +141,7 @@ final class ThumbnailController {
         card.onSave = { [weak self] in self?.save(capture) }
         card.onAnnotate = { [weak self] in self?.annotate(capture) }
         if capture.kind == .screenshot {
+            card.onCopyText = { [weak self] in self?.copyText(capture) }
             card.onPin = { [weak self] in self?.pin(capture) }
         }
         card.onPlay = { [weak self] in self?.play(capture) }
@@ -200,13 +213,26 @@ final class ThumbnailController {
 
     // MARK: - Actions
 
+    func beginClipboardRequest() -> ClipboardRequest {
+        latestClipboardRequest &+= 1
+        return ClipboardRequest(id: latestClipboardRequest, initialChangeCount: pasteboard.changeCount)
+    }
+
+    func isCurrentClipboardRequest(_ request: ClipboardRequest) -> Bool {
+        request.id == latestClipboardRequest && pasteboard.changeCount == request.initialChangeCount
+    }
+
     private func copy(_ capture: PendingCapture) {
+        guard !capturesBeingDelivered.contains(ObjectIdentifier(capture)) else { return }
+        let request = beginClipboardRequest()
         let message = String(localized: "Copied")
         switch capture.kind {
         case .screenshot:
             deliver(capture, message: message, errorTitle: String(localized: "The screenshot could not be copied")) { capture in
                 let file = try await capture.file()
+                guard request.id == self.latestClipboardRequest else { return false }
                 try Clipboard.copy(pngData: file.data, to: self.pasteboard)
+                return true
             }
         case .recording:
             // The file itself goes on the clipboard, so it must stay until
@@ -218,12 +244,66 @@ final class ThumbnailController {
                 errorTitle: String(localized: "The recording could not be copied")
             ) { capture in
                 let url = try await capture.fileURL()
+                guard request.id == self.latestClipboardRequest else { return false }
                 guard Clipboard.copy(fileURL: url, to: self.pasteboard) else {
                     throw CaptureError.cannotWriteClipboard
                 }
                 self.storage.recordDelivery(of: url)
                 capture.removeSourceVideoAfterDelivery()
+                return true
             }
+        }
+    }
+
+    private func copyText(_ capture: PendingCapture) {
+        guard
+            capture.kind == .screenshot,
+            capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted
+        else { return }
+        let request = beginClipboardRequest()
+        updateActions(for: capture)
+        Task {
+            defer {
+                capturesBeingDelivered.remove(ObjectIdentifier(capture))
+                updateActions(for: capture)
+            }
+            let image: CGImage
+            do {
+                image = try await capture.screenshot().image
+            } catch {
+                guard
+                    entries.contains(where: { $0.capture === capture }),
+                    isCurrentClipboardRequest(request)
+                else { return }
+                Log.thumbnail.error("Could not load screenshot for text recognition: \(error.localizedDescription, privacy: .public)")
+                showError(error, String(localized: "The screenshot could not be opened"))
+                return
+            }
+            guard
+                entries.contains(where: { $0.capture === capture }),
+                isCurrentClipboardRequest(request)
+            else { return }
+            let text: String?
+            do {
+                text = try await recognizeText(image)
+            } catch {
+                guard
+                    entries.contains(where: { $0.capture === capture }),
+                    isCurrentClipboardRequest(request)
+                else { return }
+                Log.thumbnail.error("Text recognition failed: \(error.localizedDescription, privacy: .public)")
+                showTextFeedback(.recognitionFailed)
+                return
+            }
+            guard
+                entries.contains(where: { $0.capture === capture }),
+                isCurrentClipboardRequest(request)
+            else { return }
+            guard let text else {
+                showTextFeedback(.noText)
+                return
+            }
+            showTextFeedback(Clipboard.copy(text: text, to: pasteboard) ? .copied : .copyFailed)
         }
     }
 
@@ -238,10 +318,12 @@ final class ThumbnailController {
                     in: self.saveDirectory(),
                     named: file.url.lastPathComponent
                 )
+                return true
             }
         case .recording:
             deliver(capture, message: message, errorTitle: String(localized: "The recording could not be saved")) { capture in
                 _ = try await RecordingFiles.move(try await capture.fileURL(), into: self.saveDirectory())
+                return true
             }
         }
     }
@@ -254,7 +336,7 @@ final class ThumbnailController {
         message: String,
         keepingFile: Bool = false,
         errorTitle: String,
-        to output: @escaping (PendingCapture) async throws -> Void
+        to output: @escaping (PendingCapture) async throws -> Bool
     ) {
         guard capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted else { return }
         updateActions(for: capture)
@@ -268,8 +350,13 @@ final class ThumbnailController {
                 updateActions(for: capture)
             }
             do {
-                try await output(capture)
-                complete(capture, keepingFile: keepingFile, message: message)
+                if try await output(capture) {
+                    complete(capture, keepingFile: keepingFile, message: message)
+                } else if capture.recordingFormat == .gif,
+                          capture.readyFileURL != nil,
+                          let entry = entries.first(where: { $0.capture === capture }) {
+                    entry.card?.setConvertingGIF(false)
+                }
             } catch {
                 if capture.recordingFormat == .gif,
                    let entry = entries.first(where: { $0.capture === capture }) {
@@ -385,7 +472,9 @@ final class ThumbnailController {
     }
 
     private func needsCard(_ entry: Entry) -> Bool {
-        entry.isDelivered || capturesBeingDelivered.contains(ObjectIdentifier(entry.capture))
+        entry.isDelivered
+            || entry.card?.isShowingMenu == true
+            || capturesBeingDelivered.contains(ObjectIdentifier(entry.capture))
     }
 
     /// Piles the thumbnails up in the bottom-left corner of their screen,

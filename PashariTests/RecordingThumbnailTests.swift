@@ -16,6 +16,20 @@ struct RecordingThumbnailTests {
         #expect(ThumbnailCardView.durationText(12.4) == "0:12")
         #expect(ThumbnailCardView.durationText(0.3) == "0:01")
         #expect(ThumbnailCardView.durationText(299.6) == "5:00")
+
+        let rightClick = try #require(NSEvent.mouseEvent(
+            with: .rightMouseDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        ))
+        #expect(card.menu(for: rightClick) == nil)
+        #expect(card.previewView.menu(for: rightClick) == nil)
     }
 
     @Test func aRecordingsThumbnailIsItsFirstFrame() async throws {

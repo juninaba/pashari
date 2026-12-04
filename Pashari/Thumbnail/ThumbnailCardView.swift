@@ -9,14 +9,16 @@ import QuartzCore
 /// view's own layer straight again whenever the view moves.) The views on
 /// top are see-through and always upright: they only take clicks and
 /// drags, and tell VoiceOver what is there.
-final class ThumbnailCardView: NSView {
+final class ThumbnailCardView: NSView, NSMenuDelegate {
     var onCopy: (() -> Void)?
+    var onCopyText: (() -> Void)?
     var onSave: (() -> Void)?
     var onAnnotate: (() -> Void)?
     var onPin: (() -> Void)?
     /// A recording's card has Play where a screenshot's has Annotate.
     var onPlay: (() -> Void)?
     var onClose: (() -> Void)?
+    var onMenuEnd: (() -> Void)?
 
     /// How long the recording is, for a recording's card.
     let duration: TimeInterval?
@@ -27,8 +29,11 @@ final class ThumbnailCardView: NSView {
     let previewView: ThumbnailPreviewView
     private let toolbar: NSView
     private var actionButtons: [ThumbnailButton] = []
+    private var actionsEnabled = true
     private var feedbackView: CaptureFeedbackView?
     var showsFeedback: Bool { feedbackView != nil }
+    private(set) var isShowingMenu = false
+    private weak var activeMenu: NSMenu?
     private(set) var isConvertingGIF = false
 
     /// The photo as it shows on screen.
@@ -95,7 +100,11 @@ final class ThumbnailCardView: NSView {
     var hasPicture: Bool { picture.contents != nil }
 
     func setActionsEnabled(_ enabled: Bool) {
+        actionsEnabled = enabled
         actionButtons.forEach { $0.isEnabled = enabled }
+        activeMenu?.items.forEach {
+            if !$0.isSeparatorItem { $0.isEnabled = enabled }
+        }
     }
 
     func setConvertingGIF(_ converting: Bool) {
@@ -109,6 +118,7 @@ final class ThumbnailCardView: NSView {
     }
 
     func showFeedback(_ feedback: CaptureFeedbackView) {
+        activeMenu?.cancelTracking()
         setBadgeCount(nil, animated: false)
         previewView.isHidden = true
         toolbar.isHidden = true
@@ -118,8 +128,100 @@ final class ThumbnailCardView: NSView {
         feedbackView = feedback
     }
 
+    override func viewWillMove(toSuperview newSuperview: NSView?) {
+        if newSuperview == nil {
+            cancelActiveMenu()
+        }
+        super.viewWillMove(toSuperview: newSuperview)
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         isLeaving || showsFeedback ? nil : super.hitTest(point)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard duration == nil, !isLeaving, !showsFeedback else { return nil }
+        return makeContextMenu()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    func makeContextMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = self
+
+        menu.addItem(makeMenuItem(String(localized: "Copy"), #selector(performCopy)))
+        menu.addItem(makeMenuItem(String(localized: "Copy Text"), #selector(performCopyText)))
+        menu.addItem(makeMenuItem(String(localized: "Save"), #selector(performSave)))
+        menu.addItem(makeMenuItem(String(localized: "Annotate"), #selector(performAnnotate)))
+        menu.addItem(makeMenuItem(String(localized: "Pin to Screen"), #selector(performPin)))
+        menu.addItem(.separator())
+        menu.addItem(makeMenuItem(String(localized: "Close"), #selector(performClose)))
+        return menu
+    }
+
+    private func makeMenuItem(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.isEnabled = actionsEnabled
+        return item
+    }
+
+    func cancelActiveMenu() {
+        activeMenu?.cancelTrackingWithoutAnimation()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        activeMenu = menu
+        isShowingMenu = true
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        if activeMenu === menu {
+            activeMenu = nil
+        }
+        isShowingMenu = false
+        actionButtons.forEach { $0.refreshHover() }
+        onMenuEnd?()
+    }
+
+    @objc private func performCopy() {
+        guard actionsEnabled, !isLeaving, !showsFeedback else { return }
+        onCopy?()
+    }
+
+    @objc private func performCopyText() {
+        guard actionsEnabled, !isLeaving, !showsFeedback else { return }
+        onCopyText?()
+    }
+
+    @objc private func performSave() {
+        guard actionsEnabled, !isLeaving, !showsFeedback else { return }
+        onSave?()
+    }
+
+    @objc private func performAnnotate() {
+        guard actionsEnabled, !isLeaving, !showsFeedback else { return }
+        onAnnotate?()
+    }
+
+    @objc private func performPin() {
+        guard actionsEnabled, !isLeaving, !showsFeedback else { return }
+        onPin?()
+    }
+
+    @objc private func performClose() {
+        guard actionsEnabled, !isLeaving, !showsFeedback else { return }
+        onClose?()
     }
 
     /// Where the photo shows now, in the superview. While it glides to a
@@ -393,6 +495,7 @@ final class ThumbnailCardView: NSView {
 
     /// Fades the photo away, shrinking it a little, then calls `completion`.
     func fadeOut(completion: @escaping () -> Void) {
+        activeMenu?.cancelTracking()
         isLeaving = true
         feedbackView?.isHidden = true
         setBadgeCount(nil, animated: false)
@@ -541,6 +644,15 @@ final class ThumbnailButton: NSButton {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    override func menu(for event: NSEvent) -> NSMenu? {
+        var ancestor = superview
+        while let view = ancestor {
+            if let menu = view.menu(for: event) { return menu }
+            ancestor = view.superview
+        }
+        return nil
+    }
+
     override func mouseEntered(with event: NSEvent) {
         isHovered = true
         updateLook(animated: true)
@@ -551,11 +663,24 @@ final class ThumbnailButton: NSButton {
         updateLook(animated: true)
     }
 
+    func refreshHover() {
+        guard let window else { return }
+        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let hovered = bounds.contains(convert(point, from: nil))
+        guard hovered != isHovered else { return }
+        isHovered = hovered
+        updateLook(animated: false)
+    }
+
     /// Follows the mouse until it goes up, and acts if that is over the
     /// button as it shows on screen. NSButton's own tracking would test the
     /// button's frame, which jumps ahead while the photo glides to a new
     /// place, and ignore a click on the button the user sees.
     override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
         // The second click of a double-click would land on the card that
         // takes this one's place once it goes: Close would then throw away
         // a capture nobody meant to.

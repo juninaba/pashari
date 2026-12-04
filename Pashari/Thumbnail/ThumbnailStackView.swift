@@ -67,6 +67,7 @@ final class ThumbnailStackView: NSView {
             // The pointer may have left during the drag without a word: no
             // exit comes while the mouse button is down.
             card.previewView.onDragEnd = { [weak self] in self?.updateHoverTracking() }
+            card.onMenuEnd = { [weak self] in self?.updateHoverTracking() }
         }
         // Newer cards lie on top of older ones.
         for (index, card) in newCards.enumerated() where card.superview !== self {
@@ -246,9 +247,8 @@ final class ThumbnailStackView: NSView {
 
     private func hoverTimerFired() {
         hoverTimer = nil
-        // Piling up under a drag would move the card it started from.
-        if !isPointerInside, cards.contains(where: \.previewView.isDragging) {
-            setPointerInside(false)
+        // Spreading or piling under a drag or open menu would move the card it started from.
+        if cards.contains(where: { $0.previewView.isDragging || $0.isShowingMenu }) {
             return
         }
         setSpread(isPointerInside)

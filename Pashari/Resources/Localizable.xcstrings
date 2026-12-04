@@ -211,6 +211,16 @@
         }
       }
     },
+    "Copy Text" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テキストをコピー"
+          }
+        }
+      }
+    },
     "Could not capture the screen" : {
       "localizations" : {
         "ja" : {

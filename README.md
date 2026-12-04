@@ -111,6 +111,10 @@ area and copies it to the clipboard as plain text, ready to paste with ⌘V.
 A message at the top of the screen says whether text was copied. Escape
 or a right click cancels.
 
+You can also right-click a screenshot thumbnail and choose **Copy Text** to
+read text from a screenshot you already took, including scroll captures,
+without dismissing the thumbnail.
+
 Pashari reads English and Japanese, on your Mac.
 
 ### Scroll capture
