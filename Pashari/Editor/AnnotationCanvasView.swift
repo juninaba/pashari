@@ -134,14 +134,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                 continue
             }
             if let activeResize, annotation.id == activeResize.original.id {
-                annotations.append(activeResize.current)
+                // A resize too small to keep is not shown, as for a new mark.
+                annotations.append(Self.isLargeEnough(activeResize.current.shape) ? activeResize.current : annotation)
             } else if annotation.id == model.selectedID, moveOffset != .zero {
                 annotations.append(annotation.translated(by: moveOffset))
             } else {
                 annotations.append(annotation)
             }
         }
-        if let draft {
+        // A mark too small to keep is not shown either. Letting go would
+        // drop it, and so would copying or saving in the middle of the drag.
+        if let draft, Self.isLargeEnough(draft.shape) {
             annotations.append(draft)
         }
         AnnotationRenderer.draw(
@@ -172,7 +175,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private func drawSelection(for annotation: Annotation, in context: CGContext) {
         let scale = zoomScale
         switch annotation.shape {
-        case .rectangle(let rect), .ellipse(let rect), .blur(let rect):
+        case .rectangle(let rect), .ellipse(let rect), .blur(let rect), .redaction(let rect):
             drawSelectionOutline(frame: rect, scale: scale, in: context)
         case .arrow, .line:
             break
@@ -264,7 +267,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             model.add(.counter(model.document.nextCounterNumber, center: point))
         case .pen:
             draft = makeDraft(.pen([point]))
-        case .arrow, .line, .rectangle, .ellipse, .blur, .crop:
+        case .arrow, .line, .rectangle, .ellipse, .blur, .redact, .crop:
             dragStart = point
         }
     }
@@ -298,6 +301,18 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
+        finishDrag()
+
+        let viewPoint = convert(event.locationInWindow, from: nil)
+        if visibleRect.contains(viewPoint) {
+            updateCursor(at: imagePoint(of: event))
+        } else if window?.isKeyWindow == true {
+            NSCursor.arrow.set()
+        }
+    }
+
+    /// Puts what is being drawn, moved, resized or cropped into the document.
+    private func finishDrag() {
         let finishedResize = activeResize
         let finishedMove = moveStart != nil ? moveOffset : nil
         let finishedCrop = cropDraft
@@ -326,12 +341,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         }
 
         needsDisplay = true
-        let viewPoint = convert(event.locationInWindow, from: nil)
-        if visibleRect.contains(viewPoint) {
-            updateCursor(at: imagePoint(of: event))
-        } else if window?.isKeyWindow == true {
-            NSCursor.arrow.set()
-        }
     }
 
     private func updateResize(to rawPoint: CGPoint, constrained: Bool) {
@@ -377,7 +386,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         switch shape {
         case .arrow(let from, let to), .line(let from, let to):
             hypot(to.x - from.x, to.y - from.y) >= 3
-        case .rectangle(let rect), .ellipse(let rect), .blur(let rect):
+        case .rectangle(let rect), .ellipse(let rect), .blur(let rect), .redaction(let rect):
             rect.width >= 3 && rect.height >= 3
         case .pen(let points):
             points.count >= 2
@@ -614,8 +623,14 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         fitTextViewToText()
     }
 
+    /// Copy, Save and Close call this before they flatten the picture. Their
+    /// shortcuts also work while the mouse button is held down, so a drag
+    /// still in progress (drawing, moving or resizing a mark, or cropping)
+    /// is finished as if the button had been let go. Otherwise a black box
+    /// on screen could be missing from the copy.
     func finishEditing() {
         commitText()
+        finishDrag()
     }
 
     private func commitText() {

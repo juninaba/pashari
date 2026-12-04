@@ -25,7 +25,38 @@ struct AnnotationDocument: Equatable {
     }
 
     func topmostAnnotation(at point: CGPoint) -> Annotation? {
-        annotations.last { $0.isHit(at: point) }
+        for index in annotations.indices.reversed() {
+            let annotation = annotations[index]
+            guard annotation.isHit(at: point) else { continue }
+            if case .blur(let rect) = annotation.shape,
+               !isBlur(rect, drawnNear: point, over: annotations[..<index])
+            {
+                continue
+            }
+            return annotation
+        }
+        return nil
+    }
+
+    /// A blur is not drawn over the redactions before it. A click on one of
+    /// those goes through the blur, and so does a click near only the parts
+    /// of the blur they hide.
+    private func isBlur(_ rect: CGRect, drawnNear point: CGPoint, over earlier: ArraySlice<Annotation>) -> Bool {
+        let redactions = earlier.compactMap { annotation -> CGRect? in
+            if case .redaction(let box) = annotation.shape { box } else { nil }
+        }
+        if redactions.contains(where: { $0.contains(point) }) { return false }
+        let cutting = redactions.filter { $0.intersects(rect) }
+        guard !cutting.isEmpty else { return true }
+        let drawn = AnnotationRenderer.blurArea(rect, outside: cutting)
+        // The same margin as around a whole blur, square at the corners.
+        let margin = drawn.copy(
+            strokingWithWidth: Annotation.hitSlop * 2,
+            lineCap: .square,
+            lineJoin: .miter,
+            miterLimit: 10
+        )
+        return drawn.contains(point) || margin.contains(point)
     }
 }
 

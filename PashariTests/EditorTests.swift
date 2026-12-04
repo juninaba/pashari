@@ -150,6 +150,7 @@ struct EditorToolTests {
         #expect(EditorTool.rectangle.shape(from: start, to: end) == .rectangle(rect))
         #expect(EditorTool.ellipse.shape(from: start, to: end) == .ellipse(rect))
         #expect(EditorTool.blur.shape(from: start, to: end) == .blur(rect))
+        #expect(EditorTool.redact.shape(from: start, to: end) == .redaction(rect))
     }
 
     @Test func otherToolsDoNotMakeAShapeFromADrag() {
@@ -299,6 +300,78 @@ struct AnnotationCanvasViewTests {
         harness.drag(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 60, y: 40))
 
         #expect(harness.shapes == [.arrow(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 60, y: 40))])
+    }
+
+    @Test func draggingWithTheRedactToolAddsARedaction() {
+        let harness = CanvasHarness()
+        harness.model.tool = .redact
+
+        harness.drag(from: CGPoint(x: 60, y: 40), to: CGPoint(x: 10, y: 20))
+
+        #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 20))])
+    }
+
+    @Test func aBoxIsShownWhileDraggingOnlyOnceItIsBigEnoughToKeep() {
+        let harness = CanvasHarness()
+        harness.model.tool = .redact
+
+        // 50 by 2 points: too thin to keep, so it is not drawn.
+        harness.mouseDown(at: CGPoint(x: 10, y: 20))
+        harness.mouseDragged(to: CGPoint(x: 60, y: 22))
+        #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 21)) == .blue)
+
+        // 50 by 10 points is drawn, and copying now would keep it.
+        harness.mouseDragged(to: CGPoint(x: 60, y: 30))
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 25)) == black)
+        harness.canvas.finishEditing()
+        #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 10))])
+    }
+
+    @Test func copyingWhileAMarkIsStillBeingMovedKeepsItWhereItIsShown() {
+        let harness = CanvasHarness()
+        harness.model.add(.redaction(CGRect(x: 10, y: 10, width: 30, height: 20)))
+        harness.model.tool = .select
+
+        harness.mouseDown(at: CGPoint(x: 20, y: 20))
+        harness.mouseDragged(to: CGPoint(x: 40, y: 30))
+        // Copy, Save and Close call this first.
+        harness.canvas.finishEditing()
+        #expect(harness.shapes == [.redaction(CGRect(x: 30, y: 20, width: 30, height: 20))])
+
+        // Letting go of the button afterwards moves it no further.
+        harness.mouseUp(at: CGPoint(x: 40, y: 30))
+        #expect(harness.shapes == [.redaction(CGRect(x: 30, y: 20, width: 30, height: 20))])
+    }
+
+    @Test func aBoxResizedPastItsSmallestSizeIsKeptAsShown() {
+        let harness = CanvasHarness()
+        harness.model.add(.redaction(CGRect(x: 20, y: 10, width: 40, height: 20)))
+        harness.model.tool = .select
+        harness.model.select(at: CGPoint(x: 40, y: 20))
+
+        // The bottom-right handle, dragged left past the box's left edge and
+        // down below it. The box stops at 3 points wide.
+        harness.mouseDown(at: CGPoint(x: 60, y: 30))
+        harness.mouseDragged(to: CGPoint(x: 18, y: 55))
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(harness.renderedPixel(at: CGPoint(x: 21, y: 45)) == black)
+        harness.canvas.finishEditing()
+        #expect(harness.shapes == [.redaction(CGRect(x: 20, y: 10, width: 3, height: 45))])
+    }
+
+    @Test func aResizeTooSmallToKeepShowsTheMarkAsItWas() {
+        let harness = CanvasHarness()
+        harness.model.add(.arrow(from: CGPoint(x: 10, y: 30), to: CGPoint(x: 60, y: 30)))
+        harness.model.tool = .select
+        harness.model.select(at: CGPoint(x: 35, y: 30))
+
+        // The tip, dragged to 1 point from the tail: too short to keep.
+        harness.mouseDown(at: CGPoint(x: 60, y: 30))
+        harness.mouseDragged(to: CGPoint(x: 11, y: 30))
+        #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 30)) != .blue)
+        harness.canvas.finishEditing()
+        #expect(harness.shapes == [.arrow(from: CGPoint(x: 10, y: 30), to: CGPoint(x: 60, y: 30))])
     }
 
     @Test func aBarelyMovedDragAddsNothing() {
@@ -506,6 +579,40 @@ struct EditorWindowTests {
 
         #expect(!editor.window.isVisible)
         #expect(results.count == 1)
+    }
+
+    @Test func closingWhileABoxIsStillBeingDrawnKeepsTheBox() throws {
+        let editor = AnnotationEditorWindowController(screenshot: makeScreenshot())
+        var results: [Screenshot?] = []
+        editor.onClose = { results.append($0) }
+        editor.model.tool = .redact
+        func mouse(_ type: NSEvent.EventType, at point: CGPoint) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type,
+                location: editor.canvas.convert(point, to: nil),
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: editor.window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            )!
+        }
+        // ⌘W, ⌘C and ⌘S work while the mouse button is still held down.
+        editor.canvas.mouseDown(with: mouse(.leftMouseDown, at: CGPoint(x: 10, y: 10)))
+        editor.canvas.mouseDragged(with: mouse(.leftMouseDragged, at: CGPoint(x: 40, y: 30)))
+
+        editor.window.close()
+
+        let result = try #require(results.first ?? nil)
+        // Pixels x 20..<80, y 20..<60.
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(TestImages.pixel(of: result.image, x: 50, y: 40) == black)
+
+        // Letting go of the button afterwards does not add it twice.
+        editor.canvas.mouseUp(with: mouse(.leftMouseUp, at: CGPoint(x: 40, y: 30)))
+        #expect(editor.model.document.annotations.count == 1)
     }
 
     @Test func pinningHandsOffTheEditedPixelsAndClosesTheEditor() async throws {
@@ -774,6 +881,40 @@ final class CanvasHarness {
     func click(at point: CGPoint) {
         canvas.mouseDown(with: event(.leftMouseDown, at: point))
         canvas.mouseUp(with: event(.leftMouseUp, at: point))
+    }
+
+    /// Presses the button without letting go.
+    func mouseDown(at point: CGPoint) {
+        canvas.mouseDown(with: event(.leftMouseDown, at: point))
+    }
+
+    func mouseDragged(to point: CGPoint) {
+        canvas.mouseDragged(with: event(.leftMouseDragged, at: point))
+    }
+
+    func mouseUp(at point: CGPoint) {
+        canvas.mouseUp(with: event(.leftMouseUp, at: point))
+    }
+
+    /// The colour the canvas draws at `point`, one pixel per point.
+    func renderedPixel(at point: CGPoint) -> TestImages.RGBA {
+        let bounds = canvas.bounds
+        let context = CGContext(
+            data: nil,
+            width: Int(bounds.width),
+            height: Int(bounds.height),
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        context.translateBy(x: 0, y: bounds.height)
+        context.scaleBy(x: 1, y: -1)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        canvas.draw(bounds)
+        NSGraphicsContext.restoreGraphicsState()
+        return TestImages.pixel(of: context.makeImage()!, x: Int(point.x), y: Int(point.y))
     }
 
     func doubleClick(at point: CGPoint) {

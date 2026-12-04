@@ -212,6 +212,123 @@ struct AnnotationRendererTests {
         }
     }
 
+    @Test func aRedactionCoversItsRectangleInOpaqueBlack() throws {
+        // A red patch to hide, at pixels x 20..<60, y 10..<30.
+        let image = TestImages.make(
+            width: 200,
+            height: 120,
+            patchRect: CGRect(x: 20, y: 10, width: 40, height: 20)
+        )
+        let screenshot = Screenshot(image: image, scale: 2, capturedAt: Date())
+        var document = AnnotationDocument()
+        // Pixels x 10..<70, y 6..<36: the patch and a margin around it. The
+        // colour picked in the toolbar makes no difference.
+        document.annotations.append(
+            Annotation(shape: .redaction(CGRect(x: 5, y: 3, width: 30, height: 15)), color: .white, size: .medium)
+        )
+
+        // Unlike a blur, a redaction needs no blurred copy to be exported.
+        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurredImage: nil)
+
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        for (x, y) in [(10, 6), (69, 6), (10, 35), (69, 35), (40, 20)] {
+            #expect(TestImages.pixel(of: result.image, x: x, y: y) == black)
+        }
+        // Right outside it, the screenshot is as it was.
+        for (x, y) in [(9, 20), (70, 20), (40, 5), (40, 36)] {
+            #expect(TestImages.pixel(of: result.image, x: x, y: y) == .blue)
+        }
+    }
+
+    @Test func aBlurDrawnOverARedactionLeavesItBlack() throws {
+        // A red patch to hide, at pixels x 20..<60, y 10..<30.
+        let image = TestImages.make(
+            width: 200,
+            height: 120,
+            patchRect: CGRect(x: 20, y: 10, width: 40, height: 20)
+        )
+        let screenshot = Screenshot(image: image, scale: 2, capturedAt: Date())
+        // A plain green stand-in for the blurred copy, to show exactly where
+        // the blur is drawn.
+        let green = TestImages.RGBA(red: 0, green: 255, blue: 0, alpha: 255)
+        let blurred = TestImages.make(width: 200, height: 120, background: green)
+        var document = AnnotationDocument()
+        document.annotations = [
+            // Pixels x 10..<70, y 6..<36.
+            Annotation(shape: .redaction(CGRect(x: 5, y: 3, width: 30, height: 15)), color: .red, size: .medium),
+            // Added later, over the right half of it: pixels x 40..<160.
+            Annotation(shape: .blur(CGRect(x: 20, y: 0, width: 60, height: 60)), color: .red, size: .medium),
+        ]
+
+        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurredImage: blurred)
+
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        for (x, y) in [(40, 6), (50, 20), (69, 35), (20, 20)] {
+            #expect(TestImages.pixel(of: result.image, x: x, y: y) == black)
+        }
+        // Around the redaction the blur is still drawn, and beyond the blur
+        // the screenshot is as it was.
+        for (x, y) in [(70, 20), (50, 5), (50, 36), (159, 119)] {
+            #expect(TestImages.pixel(of: result.image, x: x, y: y) == green)
+        }
+        #expect(TestImages.pixel(of: result.image, x: 39, y: 50) == .blue)
+        #expect(TestImages.pixel(of: result.image, x: 160, y: 50) == .blue)
+    }
+
+    @Test func aBlurOverOverlappingRedactionsLeavesThemBlack() throws {
+        // A red patch to hide, at pixels x 20..<60, y 10..<30.
+        let image = TestImages.make(
+            width: 200,
+            height: 120,
+            patchRect: CGRect(x: 20, y: 10, width: 40, height: 20)
+        )
+        let screenshot = Screenshot(image: image, scale: 2, capturedAt: Date())
+        let green = TestImages.RGBA(red: 0, green: 255, blue: 0, alpha: 255)
+        let blurred = TestImages.make(width: 200, height: 120, background: green)
+        var document = AnnotationDocument()
+        document.annotations = [
+            // Pixels x 10..<50 and x 30..<70, both y 6..<36. They overlap at
+            // x 30..<50.
+            Annotation(shape: .redaction(CGRect(x: 5, y: 3, width: 20, height: 15)), color: .red, size: .medium),
+            Annotation(shape: .redaction(CGRect(x: 15, y: 3, width: 20, height: 15)), color: .red, size: .medium),
+            // Added later, over both.
+            Annotation(shape: .blur(CGRect(x: 0, y: 0, width: 100, height: 60)), color: .red, size: .medium),
+        ]
+
+        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurredImage: blurred)
+
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        for (x, y) in [(20, 20), (40, 20), (60, 20)] {
+            #expect(TestImages.pixel(of: result.image, x: x, y: y) == black)
+        }
+        #expect(TestImages.pixel(of: result.image, x: 80, y: 20) == green)
+    }
+
+    @Test func aBlurWhollyInsideARedactionChangesNothing() throws {
+        // A red patch to hide, at pixels x 20..<60, y 10..<30.
+        let image = TestImages.make(
+            width: 200,
+            height: 120,
+            patchRect: CGRect(x: 20, y: 10, width: 40, height: 20)
+        )
+        let screenshot = Screenshot(image: image, scale: 2, capturedAt: Date())
+        let blurred = try #require(AnnotationRenderer.blurredImage(of: screenshot))
+        var document = AnnotationDocument()
+        document.annotations = [
+            // Pixels x 10..<70, y 6..<36.
+            Annotation(shape: .redaction(CGRect(x: 5, y: 3, width: 30, height: 15)), color: .red, size: .medium),
+            // Pixels x 30..<50, y 14..<26, all of it under the redaction.
+            Annotation(shape: .blur(CGRect(x: 15, y: 7, width: 10, height: 6)), color: .red, size: .medium),
+        ]
+
+        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurredImage: blurred)
+
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(TestImages.pixel(of: result.image, x: 40, y: 20) == black)
+        // Beside the redaction the screenshot is as it was, not blurred.
+        #expect(TestImages.pixel(of: result.image, x: 75, y: 20) == .blue)
+    }
+
     @Test func blurChangesOnlyTheInsideOfItsRectangle() throws {
         // A sharp red patch on blue. Blurring a region across its edge must
         // mix the two colours there, and leave everything else alone.

@@ -3,7 +3,7 @@ import Foundation
 
 enum EditorTool: String, CaseIterable, Identifiable {
     case select
-    case arrow, rectangle, ellipse, line, pen, text, counter, blur, crop
+    case arrow, rectangle, ellipse, line, pen, text, counter, blur, redact, crop
 
     var id: Self { self }
 
@@ -18,6 +18,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .text: "textformat"
         case .counter: "1.circle"
         case .blur: "drop"
+        case .redact: "rectangle.fill"
         case .crop: "crop"
         }
     }
@@ -33,6 +34,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .text: String(localized: "Text")
         case .counter: String(localized: "Number")
         case .blur: String(localized: "Blur")
+        case .redact: String(localized: "Redact")
         case .crop: String(localized: "Crop")
         }
     }
@@ -48,6 +50,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .rectangle: return .rectangle(rect)
         case .ellipse: return .ellipse(rect)
         case .blur: return .blur(rect)
+        case .redact: return .redaction(rect)
         case .select, .pen, .text, .counter, .crop: return nil
         }
     }
@@ -95,7 +98,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
                 y: start.y + (dy < 0 ? -side : side)
             )
 
-        case .select, .pen, .text, .counter, .blur, .crop:
+        case .select, .pen, .text, .counter, .blur, .redact, .crop:
             return end
         }
     }

@@ -16,15 +16,21 @@ enum AnnotationRenderer {
     ) {
         let bounds = CGRect(origin: .zero, size: screenshot.pointSize)
         drawImage(screenshot.image, in: bounds, context: context)
+        var redactions: [CGRect] = []
         for annotation in annotations {
-            draw(annotation, imageBounds: bounds, blurredImage: blurredImage, in: context)
+            draw(annotation, imageBounds: bounds, blurredImage: blurredImage, redactions: redactions, in: context)
+            if case .redaction(let rect) = annotation.shape {
+                redactions.append(rect)
+            }
         }
     }
 
+    /// `redactions` are those drawn before `annotation`.
     private static func draw(
         _ annotation: Annotation,
         imageBounds: CGRect,
         blurredImage: CGImage?,
+        redactions: [CGRect],
         in context: CGContext
     ) {
         context.saveGState()
@@ -77,8 +83,16 @@ enum AnnotationRenderer {
 
         case .blur(let rect):
             guard let blurredImage else { return }
-            context.clip(to: rect)
+            let visible = blurArea(rect, outside: redactions)
+            // Clipping to an empty path would leave the whole image unclipped.
+            guard !visible.isEmpty else { return }
+            context.addPath(visible)
+            context.clip()
             drawImage(blurredImage, in: imageBounds, context: context)
+
+        case .redaction(let rect):
+            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+            context.fill(rect)
 
         case .counter(let number, let center):
             let radius = annotation.size.counterRadius
@@ -165,6 +179,16 @@ enum AnnotationRenderer {
         }
         path.addLine(to: points[points.count - 1])
         return path
+    }
+
+    /// Where a blur is drawn: its rectangle, except for the redactions made
+    /// before it. The blurred copy is made from the original screenshot, so
+    /// over a redaction it would bring back what the redaction hides. The
+    /// select tool tests clicks against this same area.
+    static func blurArea(_ rect: CGRect, outside redactions: [CGRect]) -> CGPath {
+        let redacted = CGMutablePath()
+        redacted.addRects(redactions)
+        return CGPath(rect: rect, transform: nil).subtracting(redacted)
     }
 
     // MARK: - Drawing helpers

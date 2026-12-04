@@ -751,6 +751,16 @@
         }
       }
     },
+    "Redact" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黒塗り"
+          }
+        }
+      }
+    },
     "Redo" : {
       "localizations" : {
         "ja" : {

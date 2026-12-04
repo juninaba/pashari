@@ -73,10 +73,12 @@ struct AnnotationGeometryTests {
 
     @Test func filledMarksAreHitAnywhereInside() {
         let blur = make(.blur(CGRect(x: 0, y: 0, width: 100, height: 80)))
+        let redaction = make(.redaction(CGRect(x: 0, y: 100, width: 100, height: 20)))
         let counter = make(.counter(1, center: CGPoint(x: 200, y: 200)))
         let text = make(.text("Hello", origin: CGPoint(x: 300, y: 300)))
 
         #expect(blur.isHit(at: CGPoint(x: 50, y: 40)))
+        #expect(redaction.isHit(at: CGPoint(x: 50, y: 110)))
         #expect(counter.isHit(at: CGPoint(x: 205, y: 195)))
         #expect(text.isHit(at: CGPoint(x: 310, y: 310)))
         #expect(!text.isHit(at: CGPoint(x: 280, y: 310)))
@@ -106,6 +108,7 @@ struct AnnotationGeometryTests {
             (.pen([a, b]), .pen([movedA, movedB])),
             (.text("hi", origin: a), .text("hi", origin: movedA)),
             (.blur(rect), .blur(movedRect)),
+            (.redaction(rect), .redaction(movedRect)),
             (.counter(3, center: a), .counter(3, center: movedA)),
         ]
         for (original, expected) in cases {
@@ -128,6 +131,53 @@ struct AnnotationGeometryTests {
         #expect(document.topmostAnnotation(at: CGPoint(x: 50, y: 50))?.id == above.id)
         #expect(document.topmostAnnotation(at: CGPoint(x: 10, y: 10))?.id == below.id)
         #expect(document.topmostAnnotation(at: CGPoint(x: 300, y: 300)) == nil)
+    }
+
+    @Test func aClickOnARedactionGoesThroughALaterBlur() {
+        var document = AnnotationDocument()
+        let redaction = make(.redaction(CGRect(x: 20, y: 20, width: 40, height: 20)))
+        // Added later, around the black box. It is not drawn over it.
+        let blur = make(.blur(CGRect(x: 0, y: 0, width: 100, height: 60)))
+        // Added later still, wholly inside the box, so it shows nothing.
+        let hiddenBlur = make(.blur(CGRect(x: 30, y: 25, width: 10, height: 10)))
+        document.annotations = [redaction, blur, hiddenBlur]
+
+        #expect(document.topmostAnnotation(at: CGPoint(x: 35, y: 30))?.id == redaction.id)
+        #expect(document.topmostAnnotation(at: CGPoint(x: 50, y: 30))?.id == redaction.id)
+        // Right next to the box, the blur shows and is what gets picked.
+        #expect(document.topmostAnnotation(at: CGPoint(x: 18, y: 30))?.id == blur.id)
+        #expect(document.topmostAnnotation(at: CGPoint(x: 10, y: 10))?.id == blur.id)
+    }
+
+    @Test func aBlurIsPickedOnlyNearWhereItIsDrawn() {
+        var document = AnnotationDocument()
+        let redaction = make(.redaction(CGRect(x: 20, y: 20, width: 40, height: 20)))
+        // Wholly inside the box, so it shows nothing.
+        let hiddenBlur = make(.blur(CGRect(x: 21, y: 25, width: 10, height: 10)))
+        // Its left end is under the box: only x 60..<75 shows.
+        let partBlur = make(.blur(CGRect(x: 55, y: 22, width: 20, height: 4)))
+        document.annotations = [redaction, hiddenBlur, partBlur]
+
+        // Just outside the box, near only the parts of the blurs it hides.
+        #expect(document.topmostAnnotation(at: CGPoint(x: 19, y: 30))?.id == redaction.id)
+        #expect(document.topmostAnnotation(at: CGPoint(x: 54, y: 19))?.id == redaction.id)
+        // Next to where it shows, the blur is picked.
+        #expect(document.topmostAnnotation(at: CGPoint(x: 77, y: 24))?.id == partBlur.id)
+    }
+
+    @Test func aBlurKeepsItsSquareHitMarginBesideRedactions() {
+        var document = AnnotationDocument()
+        let blur = make(.blur(CGRect(x: 20, y: 20, width: 20, height: 20)))
+        // 3 points left of and above the blur's top-left corner.
+        let nearCorner = CGPoint(x: 17, y: 17)
+
+        // A redaction elsewhere changes nothing.
+        document.annotations = [make(.redaction(CGRect(x: 70, y: 40, width: 10, height: 10))), blur]
+        #expect(document.topmostAnnotation(at: nearCorner)?.id == blur.id)
+
+        // One over the blur's right side leaves its other corners square too.
+        document.annotations = [make(.redaction(CGRect(x: 35, y: 20, width: 20, height: 20))), blur]
+        #expect(document.topmostAnnotation(at: nearCorner)?.id == blur.id)
     }
 
     @Test func aDeletedNumberIsNotHandedOutAgain() {
@@ -291,6 +341,16 @@ struct AnnotationGeometryTests {
         let blur = make(.blur(CGRect(x: 20, y: 10, width: 40, height: 30)))
         let resizedBlur = blur.resized(dragging: .bottomRight, to: CGPoint(x: 75, y: 30), constrained: true, within: bounds)
         #expect(resizedBlur.shape == .blur(CGRect(x: 20, y: 10, width: 55, height: 20)))
+
+        // So does a redaction.
+        let redaction = make(.redaction(CGRect(x: 20, y: 10, width: 40, height: 30)))
+        let resizedRedaction = redaction.resized(
+            dragging: .bottomRight,
+            to: CGPoint(x: 75, y: 30),
+            constrained: true,
+            within: bounds
+        )
+        #expect(resizedRedaction.shape == .redaction(CGRect(x: 20, y: 10, width: 55, height: 20)))
 
         // When a box's fixed corner lies outside a crop and a square snap would pull
         // the dragged corner outside the crop too, fall back to unconstrained resize.
@@ -509,6 +569,20 @@ struct EditorSelectionTests {
         #expect(model.canEditStyle)
         #expect(model.displayedColor == .blue)
         #expect(model.displayedSize == .large)
+    }
+
+    @Test func selectingARedactionDisablesStyleEditingWithoutMutatingIt() {
+        let model = makeModel()
+        model.add(.redaction(CGRect(x: 10, y: 10, width: 40, height: 30)))
+        model.tool = .select
+
+        #expect(model.select(at: CGPoint(x: 30, y: 25)))
+        #expect(!model.canEditStyle)
+        let before = model.document
+        model.chooseColor(.yellow)
+        model.chooseSize(.small)
+
+        #expect(model.document == before)
     }
 
     @Test func updatingShapeIsOneUndoStepAndPreservesOrder() {

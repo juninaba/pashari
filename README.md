@@ -30,7 +30,9 @@ A menu bar screenshot and screen recording app for macOS, written in Swift.
 - Pin screenshots above other apps while you work, including in full-screen
   Spaces. Keep several pins open and move or resize them independently
 - An annotation editor: arrow, rectangle, ellipse, line, pen, multi-line
-  text, numbered badges, blur, crop, with undo and redo
+  text, numbered badges, blur, redaction, crop, with undo and redo
+  - Redact hides names, email addresses and the like under a solid black
+    box, painted into the picture you copy, save or pin
   - Select a mark to move, resize, restyle or delete it, or double-click
     text to edit it again
   - Hold Shift to snap arrows and lines in 45° steps, and for squares and
