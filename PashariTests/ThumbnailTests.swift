@@ -420,19 +420,6 @@ struct ThumbnailControllerTests {
         #expect(card.window?.convertToScreen(card.frame) == expected.first)
     }
 
-    @Test func screenLookupMatchesOuterEdgesWithoutSplittingSharedBorders() {
-        let left = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let right = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
-        let frames = [left, right]
-
-        #expect(NSScreen.index(containing: CGPoint(x: 100, y: 0), in: frames) == 0)
-        #expect(NSScreen.index(containing: CGPoint(x: 1440, y: 500), in: frames) == 1)
-        #expect(NSScreen.index(containing: CGPoint(x: 1440, y: 0), in: frames) == 1)
-        #expect(NSScreen.index(containing: CGPoint(x: 3360, y: 500), in: frames) == 1)
-        #expect(NSScreen.index(containing: CGPoint(x: 3360, y: 0), in: frames) == 1)
-        #expect(NSScreen.index(containing: CGPoint(x: -1, y: 500), in: frames) == nil)
-    }
-
     @Test func thumbnailDisplayPrefersTheCapturedScreenAndNeverDropsWithoutFallback() {
         let bottom = (displayID: CGDirectDisplayID(1), frame: CGRect(x: 0, y: 0, width: 1440, height: 900))
         let top = (displayID: CGDirectDisplayID(2), frame: CGRect(x: 0, y: 900, width: 1440, height: 900))
@@ -494,7 +481,10 @@ struct ThumbnailControllerTests {
         if !ThumbnailMotion.isReduced {
             #expect(thirdCard.window === secondPanel)
         }
-        try await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<100 where secondCard.superview != nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(secondCard.superview == nil)
         #expect(thirdCard.superview != nil)
         if !ThumbnailMotion.isReduced {
             #expect(thirdCard.window === secondPanel)

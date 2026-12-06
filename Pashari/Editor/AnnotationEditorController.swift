@@ -1,9 +1,9 @@
 import AppKit
 
 final class AnnotationEditorController {
-    /// Returns an edited screenshot to the thumbnail stack when the editor
-    /// closes without exporting it.
-    var onFinish: ((Screenshot) -> Void)?
+    /// Returns an edited screenshot to the thumbnail stack on the editor's
+    /// display when the editor closes without exporting it.
+    var onFinish: ((Screenshot, CGDirectDisplayID?) -> Void)?
     var onPin: ((Screenshot) async throws -> Void)?
 
     private var editors: [AnnotationEditorWindowController] = []
@@ -22,7 +22,7 @@ final class AnnotationEditorController {
             if let onClose {
                 onClose(result)
             } else if let result {
-                self?.onFinish?(result)
+                self?.onFinish?(result, editor?.window.screen?.displayID)
             }
             // Let go of the editor a moment later, not right now: this runs
             // while the window is still in the middle of closing.

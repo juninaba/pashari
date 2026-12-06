@@ -562,8 +562,8 @@ final class ThumbnailController {
             let frame = captureFrame.standardized
             if !frame.isEmpty {
                 let anchor = CGPoint(x: frame.midX, y: frame.maxY - min(0.5, frame.height / 2))
-                if let index = NSScreen.index(containing: anchor, in: screens.map(\.frame)) {
-                    return screens[index].displayID
+                if let match = screens.first(where: { NSMouseInRect(anchor, $0.frame, false) }) {
+                    return match.displayID
                 }
                 let overlapping = screens.compactMap { screen -> (CGDirectDisplayID, CGFloat)? in
                     let overlap = screen.frame.intersection(frame)

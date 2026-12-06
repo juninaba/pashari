@@ -38,8 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         thumbnailController.onAnnotate = { [editorController] screenshot in
             editorController.open(screenshot)
         }
-        editorController.onFinish = { [thumbnailController] screenshot in
-            thumbnailController.show(screenshot)
+        editorController.onFinish = { [thumbnailController] screenshot, displayID in
+            if let displayID {
+                thumbnailController.show(screenshot, onDisplay: displayID)
+            } else {
+                thumbnailController.show(screenshot)
+            }
         }
         thumbnailController.onPin = { [weak self] capture, displayID in
             guard let self else { return }
