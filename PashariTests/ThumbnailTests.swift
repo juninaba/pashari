@@ -415,9 +415,92 @@ struct ThumbnailControllerTests {
         let card = try #require(controller.cards.first)
         defer { close(card) }
 
-        let screen = try #require(NSScreen.underMouse ?? NSScreen.main)
+        let screen = try #require(NSScreen.underMouse ?? NSScreen.main ?? NSScreen.screens.first)
         let expected = ThumbnailLayout.stackFrames(for: [card.frame.size], in: screen.visibleFrame)
         #expect(card.window?.convertToScreen(card.frame) == expected.first)
+    }
+
+    @Test func screenLookupMatchesOuterEdgesWithoutSplittingSharedBorders() {
+        let left = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let right = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
+        let frames = [left, right]
+
+        #expect(NSScreen.index(containing: CGPoint(x: 100, y: 0), in: frames) == 0)
+        #expect(NSScreen.index(containing: CGPoint(x: 1440, y: 500), in: frames) == 1)
+        #expect(NSScreen.index(containing: CGPoint(x: 1440, y: 0), in: frames) == 1)
+        #expect(NSScreen.index(containing: CGPoint(x: 3360, y: 500), in: frames) == 1)
+        #expect(NSScreen.index(containing: CGPoint(x: 3360, y: 0), in: frames) == 1)
+        #expect(NSScreen.index(containing: CGPoint(x: -1, y: 500), in: frames) == nil)
+    }
+
+    @Test func thumbnailDisplayPrefersTheCapturedScreenAndNeverDropsWithoutFallback() {
+        let bottom = (displayID: CGDirectDisplayID(1), frame: CGRect(x: 0, y: 0, width: 1440, height: 900))
+        let top = (displayID: CGDirectDisplayID(2), frame: CGRect(x: 0, y: 900, width: 1440, height: 900))
+        let screens = [bottom, top]
+
+        // Area capture on the second display stays there even if the pointer moved.
+        #expect(
+            ThumbnailController.displayID(
+                for: CGRect(x: 100, y: 1100, width: 300, height: 200),
+                in: screens,
+                fallbackDisplayID: bottom.displayID
+            ) == top.displayID
+        )
+        // A tall scroll capture that starts on the top display and extends below it stays on the top display.
+        #expect(
+            ThumbnailController.displayID(
+                for: CGRect(x: 100, y: 100, width: 300, height: 1500),
+                in: screens,
+                fallbackDisplayID: bottom.displayID
+            ) == top.displayID
+        )
+        // A window whose top edge extends off-screen still matches by largest overlap.
+        #expect(
+            ThumbnailController.displayID(
+                for: CGRect(x: 100, y: 1600, width: 300, height: 300),
+                in: screens,
+                fallbackDisplayID: bottom.displayID
+            ) == top.displayID
+        )
+        // Without a capture frame or pointer/main fallback, fall back to the first connected display, then main display ID.
+        #expect(ThumbnailController.displayID(for: nil, in: screens, fallbackDisplayID: nil) == bottom.displayID)
+        #expect(ThumbnailController.displayID(for: nil, in: [], fallbackDisplayID: nil) == CGMainDisplayID())
+    }
+
+    @Test func closingTheLastThumbnailDiscardsItsPanelAndArrivingDuringFadeOutKeepsItOpen() async throws {
+        let controller = ThumbnailController()
+        defer {
+            while let card = controller.cards.first { close(card) }
+        }
+
+        controller.show(makeScreenshot())
+        let firstCard = try #require(controller.cards.first)
+        let firstPanel = try #require(firstCard.window)
+        close(firstCard)
+        for _ in 0..<100 where firstPanel.isVisible {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!firstPanel.isVisible)
+
+        controller.show(makeScreenshot())
+        let secondCard = try #require(controller.cards.first)
+        let secondPanel = try #require(secondCard.window)
+        #expect(secondPanel !== firstPanel)
+        #expect(secondPanel.isVisible)
+
+        close(secondCard)
+        controller.show(makeScreenshot())
+        let thirdCard = try #require(controller.cards.first)
+        if !ThumbnailMotion.isReduced {
+            #expect(thirdCard.window === secondPanel)
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(thirdCard.superview != nil)
+        if !ThumbnailMotion.isReduced {
+            #expect(thirdCard.window === secondPanel)
+        }
+        #expect(thirdCard.window?.isVisible == true)
+        #expect(controller.cards.count == 1)
     }
 
     @Test func aDroppedThumbnailKeepsItsFullSizePNGUntilANormalQuit() async throws {

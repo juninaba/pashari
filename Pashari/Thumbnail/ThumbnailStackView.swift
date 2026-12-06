@@ -32,6 +32,8 @@ final class ThumbnailStackView: NSView {
     private var hoverTimer: Timer?
     /// Where the pointer is, in screen coordinates. Tests put it elsewhere.
     var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
+    /// Called once no visible or fading cards remain and the window is ordered out.
+    var onEmpty: (() -> Void)?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -93,6 +95,7 @@ final class ThumbnailStackView: NSView {
             window?.orderFrontRegardless()
         } else if leavingCount == 0 {
             window?.orderOut(nil)
+            onEmpty?()
         }
     }
 
@@ -109,6 +112,7 @@ final class ThumbnailStackView: NSView {
             guard leavingCount == 0 else { return }
             if cards.isEmpty {
                 window?.orderOut(nil)
+                onEmpty?()
             } else {
                 fitWindow()
             }
