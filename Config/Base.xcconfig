@@ -3,8 +3,8 @@
 // from Config/Local.xcconfig (which is git-ignored).
 
 APP_BUNDLE_IDENTIFIER = io.github.juninaba.pashari
-MARKETING_VERSION = 0.6.0
-CURRENT_PROJECT_VERSION = 6
+MARKETING_VERSION = 0.7.0
+CURRENT_PROJECT_VERSION = 7
 
 // Signing. The default is ad-hoc ("Sign to Run Locally"), so a fresh clone
 // builds without an Apple ID. No team ID is ever committed.
