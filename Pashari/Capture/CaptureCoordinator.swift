@@ -38,7 +38,7 @@ final class CaptureCoordinator {
 
     func captureFullscreen() {
         run {
-            guard let screen = NSScreen.underMouse ?? NSScreen.main else {
+            guard let screen = NSScreen.underMouse ?? NSScreen.main ?? NSScreen.screens.first else {
                 throw CaptureError.displayNotFound
             }
             return try await ScreenCapturer.captureDisplay(screen)

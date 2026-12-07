@@ -86,11 +86,7 @@ final class ThumbnailController {
     }
 
     func show(_ screenshot: Screenshot) {
-        guard let displayID = (NSScreen.underMouse ?? NSScreen.main)?.displayID else {
-            Log.thumbnail.error("No screen to show the thumbnail on")
-            return
-        }
-        show(screenshot, onDisplay: displayID)
+        show(screenshot, onDisplay: Self.targetDisplayID(for: screenshot.screenFrame))
     }
 
     func show(_ screenshot: Screenshot, onDisplay displayID: CGDirectDisplayID) {
@@ -509,7 +505,7 @@ final class ThumbnailController {
             for entry in visible where entry.card == nil {
                 entry.card = makeCard(for: entry, on: screen)
             }
-            let panel = panels[displayID] ?? ThumbnailPanel()
+            let panel = panels[displayID] ?? makePanel(for: displayID)
             panels[displayID] = panel
             panel.stackView.show(
                 visible.compactMap(\.card), pendingCount: group.count { !$0.isDelivered }, in: screen.visibleFrame
@@ -541,6 +537,56 @@ final class ThumbnailController {
         for index in entries.indices where !connected.contains(entries[index].displayID) {
             entries[index].displayID = fallback
         }
+    }
+
+    private func makePanel(for displayID: CGDirectDisplayID) -> ThumbnailPanel {
+        let panel = ThumbnailPanel()
+        panel.stackView.onEmpty = { [weak self, weak panel] in
+            guard let self, let panel, self.panels[displayID] === panel else { return }
+            panel.close()
+            self.panels[displayID] = nil
+        }
+        return panel
+    }
+
+    /// The display to show a capture on: where it was taken when `captureFrame`
+    /// identifies a connected screen, otherwise the fallback screen, the first
+    /// connected screen, or `CGMainDisplayID()` so the capture waits until a
+    /// display returns.
+    static func displayID(
+        for captureFrame: CGRect?,
+        in screens: [(displayID: CGDirectDisplayID, frame: CGRect)],
+        fallbackDisplayID: CGDirectDisplayID?
+    ) -> CGDirectDisplayID {
+        if let captureFrame, !captureFrame.isNull, !captureFrame.isInfinite {
+            let frame = captureFrame.standardized
+            if !frame.isEmpty {
+                let anchor = CGPoint(x: frame.midX, y: frame.maxY - min(0.5, frame.height / 2))
+                if let match = screens.first(where: { NSMouseInRect(anchor, $0.frame, false) }) {
+                    return match.displayID
+                }
+                let overlapping = screens.compactMap { screen -> (CGDirectDisplayID, CGFloat)? in
+                    let overlap = screen.frame.intersection(frame)
+                    guard !overlap.isNull, !overlap.isEmpty else { return nil }
+                    return (screen.displayID, overlap.width * overlap.height)
+                }
+                if let best = overlapping.max(by: { $0.1 < $1.1 }) {
+                    return best.0
+                }
+            }
+        }
+        return fallbackDisplayID ?? screens.first?.displayID ?? CGMainDisplayID()
+    }
+
+    private static func targetDisplayID(for captureFrame: CGRect?) -> CGDirectDisplayID {
+        let screens = NSScreen.screens.compactMap { screen in
+            screen.displayID.map { ($0, screen.frame) }
+        }
+        return displayID(
+            for: captureFrame,
+            in: screens,
+            fallbackDisplayID: (NSScreen.underMouse ?? NSScreen.main)?.displayID
+        )
     }
 
     private static func screen(for displayID: CGDirectDisplayID) -> NSScreen? {

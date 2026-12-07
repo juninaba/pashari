@@ -581,6 +581,19 @@ struct EditorWindowTests {
         #expect(results.count == 1)
     }
 
+    @Test func closingHandsBackTheEditorsDisplay() throws {
+        let controller = AnnotationEditorController()
+        let editor = AnnotationEditorWindowController(screenshot: makeScreenshot())
+        let expectedDisplay = try #require(editor.window.screen?.displayID)
+        var finishedDisplay: CGDirectDisplayID?
+        controller.onFinish = { _, displayID in finishedDisplay = displayID }
+        controller.keep(editor)
+
+        editor.window.close()
+
+        #expect(finishedDisplay == expectedDisplay)
+    }
+
     @Test func closingWhileABoxIsStillBeingDrawnKeepsTheBox() throws {
         let editor = AnnotationEditorWindowController(screenshot: makeScreenshot())
         var results: [Screenshot?] = []
@@ -626,7 +639,7 @@ struct EditorWindowTests {
         var pinned: [Screenshot] = []
         var closeResults: [Screenshot?] = []
         controller.onPin = { pinned.append($0) }
-        controller.onFinish = { _ in Issue.record("Pinning should not open a thumbnail") }
+        controller.onFinish = { _, _ in Issue.record("Pinning should not open a thumbnail") }
         let editor = AnnotationEditorWindowController(screenshot: screenshot)
         controller.keep(editor, onClose: { closeResults.append($0) })
         editor.model.crop(to: CGRect(x: 10, y: 10, width: 40, height: 30))
