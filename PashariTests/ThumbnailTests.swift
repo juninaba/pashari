@@ -311,6 +311,40 @@ struct ThumbnailControllerTests {
         #expect(card.isLeaving)
     }
 
+    @Test func fadingOutACompletedCardKeepsItsFeedbackVisible() async throws {
+        let panel = ThumbnailPanel()
+        defer { panel.close() }
+        let card = ThumbnailCardView(imageSize: CGSize(width: 200, height: 120))
+        card.show(TestImages.make(width: 200, height: 120))
+        let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        panel.stackView.show([card], pendingCount: 1, in: area)
+        card.showFeedback(CaptureFeedbackView(message: String(localized: "Copied")))
+        panel.stackView.show([card], pendingCount: 0, in: area)
+
+        let feedback = try #require(card.subviews.compactMap { $0 as? NSVisualEffectView }.first)
+        let cardLayer = try #require(card.layer)
+        let initialFrame = cardLayer.frame
+
+        panel.stackView.dismiss(card)
+
+        #expect(card.isLeaving)
+        #expect(!feedback.isHidden)
+        #expect(cardLayer.opacity == 0)
+        #expect(card.paper.opacity == 1)
+        if !ThumbnailMotion.isReduced {
+            #expect(cardLayer.animationKeys()?.isEmpty == false)
+            #expect(abs(cardLayer.frame.midX - initialFrame.midX) < 0.01)
+            #expect(abs(cardLayer.frame.midY - initialFrame.midY) < 0.01)
+            #expect(abs(cardLayer.frame.width - initialFrame.width * 0.85) < 0.01)
+            #expect(abs(cardLayer.frame.height - initialFrame.height * 0.85) < 0.01)
+        }
+        for _ in 0..<100 where card.superview != nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(card.superview == nil)
+        #expect(!panel.isVisible)
+    }
+
     @Test func aFailedSaveReenablesActionsAndKeepsTheCapture() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
