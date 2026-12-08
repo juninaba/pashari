@@ -497,33 +497,59 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     func fadeOut(completion: @escaping () -> Void) {
         activeMenu?.cancelTracking()
         isLeaving = true
-        feedbackView?.isHidden = true
         setBadgeCount(nil, animated: false)
+        // Feedback sits above `paper` as its own view, so hiding it here
+        // would uncover the thumbnail picture while the card fades out.
+        // Fade the card's own layer instead so paper and feedback leave together.
+        let target = showsFeedback ? (layer ?? paper) : paper
         guard !ThumbnailMotion.isReduced else {
-            CALayer.withoutAnimation { paper.opacity = 0 }
+            CALayer.withoutAnimation { target.opacity = 0 }
             completion()
             return
         }
-        let shown = paper.presentation()?.transform ?? paper.transform
+        let shown = target.presentation()?.transform ?? target.transform
+        let startOpacity = target.presentation()?.opacity ?? target.opacity
+        let shrunk = Self.scaledAroundCenter(
+            shown,
+            in: target.bounds,
+            anchorPoint: target.anchorPoint,
+            scale: 0.85
+        )
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion)
         CALayer.withoutAnimation {
-            paper.opacity = 0
-            paper.transform = CATransform3DScale(shown, 0.85, 0.85, 1)
+            target.opacity = 0
+            target.transform = shrunk
         }
         let shrink = CABasicAnimation(keyPath: "transform")
         shrink.fromValue = NSValue(caTransform3D: shown)
-        shrink.toValue = NSValue(caTransform3D: paper.transform)
+        shrink.toValue = NSValue(caTransform3D: shrunk)
         let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = paper.presentation()?.opacity ?? 1
+        fade.fromValue = startOpacity
         fade.toValue = 0
         let group = CAAnimationGroup()
         group.animations = [shrink, fade]
         group.duration = 0.18
         group.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        paper.add(group, forKey: "place")
-        paper.removeAnimation(forKey: "fade")
+        target.add(group, forKey: "place")
+        target.removeAnimation(forKey: "fade")
         CATransaction.commit()
+    }
+
+    private static func scaledAroundCenter(
+        _ transform: CATransform3D,
+        in bounds: CGRect,
+        anchorPoint: CGPoint,
+        scale: CGFloat
+    ) -> CATransform3D {
+        let dx = bounds.width * (0.5 - anchorPoint.x)
+        let dy = bounds.height * (0.5 - anchorPoint.y)
+        guard dx != 0 || dy != 0 else {
+            return CATransform3DScale(transform, scale, scale, 1)
+        }
+        var result = CATransform3DTranslate(transform, dx, dy, 0)
+        result = CATransform3DScale(result, scale, scale, 1)
+        return CATransform3DTranslate(result, -dx, -dy, 0)
     }
 
     // MARK: - Buttons
