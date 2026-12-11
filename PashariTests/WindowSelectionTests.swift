@@ -93,11 +93,75 @@ struct WindowSelectionTests {
         #expect(events == ["move", "click"])
     }
 
-    @Test func showsACameraCursorWhileAreaSelectionKeepsTheCrosshair() {
+    @Test func showsACameraCursorWhileAreaSelectionUsesTheOverlayCrosshair() {
         let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
 
         #expect(WindowSelectionView(frame: frame).cursor === NSCursor.camera)
-        #expect(AreaSelectionView(frame: frame, scale: 2).cursor === NSCursor.crosshair)
+        #expect(AreaSelectionView(frame: frame, scale: 2).cursor === NSCursor.overlayCrosshair)
+        #expect(RecordingAreaView(frame: frame).cursor === NSCursor.overlayCrosshair)
+    }
+
+    @Test func overlayCrosshairIsABitmapCopyWithNativeSizeAndHotSpot() {
+        let cursor = NSCursor.overlayCrosshair
+        let native = NSCursor.crosshair
+
+        #expect(cursor !== native)
+        #expect(cursor !== NSCursor.arrow)
+        #expect(cursor.image.size == native.image.size)
+        #expect(cursor.hotSpot == native.hotSpot)
+        let bitmaps = cursor.image.representations.compactMap { $0 as? NSBitmapImageRep }
+        #expect(!bitmaps.isEmpty)
+        #expect(bitmaps.allSatisfy { $0.size == native.image.size })
+        #expect(bitmaps.map(\.pixelsWide).sorted() == native.image.representations.map(\.pixelsWide).sorted())
+    }
+
+    @Test func recordingAreaViewUsesOverlayCursorsForEachRegion() throws {
+        let frame = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let view = RecordingAreaView(frame: frame)
+        window.contentView = view
+        var currentRegion: RecordingFrameEditor.Region = .outside
+        view.region = { _ in currentRegion }
+
+        func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type,
+                location: CGPoint(x: 50, y: 50),
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            ))
+        }
+
+        view.mouseMoved(with: try mouse(.mouseMoved))
+        #expect(view.cursor === NSCursor.overlayCrosshair)
+
+        currentRegion = .inside
+        view.mouseMoved(with: try mouse(.mouseMoved))
+        #expect(view.cursor === NSCursor.overlayOpenHand)
+        #expect(view.cursor !== NSCursor.openHand)
+
+        view.mouseDown(with: try mouse(.leftMouseDown))
+        #expect(view.cursor === NSCursor.overlayClosedHand)
+        #expect(view.cursor !== NSCursor.closedHand)
+
+        view.mouseUp(with: try mouse(.leftMouseUp))
+        #expect(view.cursor === NSCursor.overlayOpenHand)
+
+        currentRegion = .handle(.topLeft)
+        view.mouseMoved(with: try mouse(.mouseMoved))
+        if #available(macOS 15.0, *) {
+            #expect(view.cursor === NSCursor.overlayFrameResize(position: .topLeft))
+            #expect(view.cursor !== NSCursor.frameResize(position: .topLeft, directions: .all))
+        } else {
+            #expect(view.cursor === NSCursor.overlayCrosshair)
+        }
+        NSCursor.arrow.set()
     }
 
     @Test func cameraCursorIsDrawnSharplyWithItsHotSpotInTheMiddle() {

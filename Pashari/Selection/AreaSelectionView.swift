@@ -24,7 +24,7 @@ final class AreaSelectionView: SelectionOverlayView {
 
     override var isFlipped: Bool { true }
 
-    override var cursor: NSCursor { .crosshair }
+    override var cursor: NSCursor { .overlayCrosshair }
 
     // MARK: - Drawing
 

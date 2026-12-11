@@ -11,6 +11,8 @@ final class OverlayPanel: NSPanel {
     /// Ends the owning selection session, including its other display panels.
     var onCancel: (() -> Void)?
 
+    private var cursorRefreshTask: Task<Void, Never>?
+
     init(screen: NSScreen) {
         super.init(
             contentRect: screen.frame,
@@ -54,6 +56,12 @@ final class OverlayPanel: NSPanel {
         }
     }
 
+    override func orderOut(_ sender: Any?) {
+        cursorRefreshTask?.cancel()
+        cursorRefreshTask = nil
+        super.orderOut(sender)
+    }
+
     /// Gives keyboard focus to whichever of `panels` is under the pointer
     /// (or else the first), so that Escape reaches the overlay, and shows
     /// that overlay's cursor.
@@ -63,9 +71,31 @@ final class OverlayPanel: NSPanel {
     /// appears and after a Space change, where the newly active app may have
     /// put its own cursor up.
     static func focus(_ panels: [OverlayPanel]) {
+        for panel in panels {
+            panel.cursorRefreshTask?.cancel()
+            panel.cursorRefreshTask = nil
+        }
         let pointer = NSEvent.mouseLocation
         let panel = panels.first { NSMouseInRect(pointer, $0.frame, false) } ?? panels.first
         panel?.makeKey()
         (panel?.firstResponder as? SelectionOverlayView)?.cursor.set()
+        panel?.scheduleCursorRefresh()
+    }
+
+    /// Re-applies the overlay cursor once the window server has mapped the
+    /// full-screen panel above the active app underneath.
+    private func scheduleCursorRefresh() {
+        cursorRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(30))
+            guard
+                !Task.isCancelled,
+                let self,
+                isVisible,
+                isKeyWindow,
+                NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == windowNumber,
+                let view = firstResponder as? SelectionOverlayView
+            else { return }
+            view.cursor.set()
+        }
     }
 }

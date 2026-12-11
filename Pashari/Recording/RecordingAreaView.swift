@@ -33,12 +33,12 @@ final class RecordingAreaView: SelectionOverlayView {
     override var isFlipped: Bool { true }
 
     override var cursor: NSCursor {
-        guard let pointer, let region = region?(pointer) else { return .crosshair }
+        guard let pointer, let region = region?(pointer) else { return .overlayCrosshair }
         switch region {
         case .outside:
-            return .crosshair
+            return .overlayCrosshair
         case .inside:
-            return isMoving ? .closedHand : .openHand
+            return isMoving ? .overlayClosedHand : .overlayOpenHand
         case .handle(let handle):
             return Self.cursor(for: handle)
         }
@@ -135,13 +135,13 @@ final class RecordingAreaView: SelectionOverlayView {
             case .bottomLeft: .bottomLeft
             case .left: .left
             }
-            return .frameResize(position: position, directions: .all)
+            return .overlayFrameResize(position: position)
         }
         // macOS 14 has no cursors for the corners.
         switch handle {
-        case .left, .right: return .resizeLeftRight
-        case .top, .bottom: return .resizeUpDown
-        case .topLeft, .topRight, .bottomLeft, .bottomRight: return .crosshair
+        case .left, .right: return .overlayResizeLeftRight
+        case .top, .bottom: return .overlayResizeUpDown
+        case .topLeft, .topRight, .bottomLeft, .bottomRight: return .overlayCrosshair
         }
     }
 }
