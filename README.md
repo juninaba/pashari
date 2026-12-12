@@ -102,7 +102,7 @@ behind the notch, open Pashari again from Spotlight or the Finder and
 Settings appears.
 
 <p align="center">
-  <img src="docs/images/settings.png" width="480" alt="Pashari Settings: launch at login, the folder captures are saved to, the shutter sound set to Film camera, the appearance, system audio turned on and the microphone off for recordings, and the hotkeys for capturing an area, a window and the full screen. Capture Scrolling Area, Capture Text, Record Area, Record Window and Record Fullscreen have none yet.">
+  <img src="docs/images/settings.png" width="720" alt="Pashari Settings in two columns: on the left, launch at login, the folder captures are saved to, the shutter sound set to Film camera, the appearance, and recording settings with MP4 selected, system audio turned on and the microphone off; on the right, the hotkeys for capturing an area, a window and the full screen, with Capture Scrolling Area, Capture Text, Record Area, Record Window and Record Fullscreen unset.">
 </p>
 
 ### Text capture

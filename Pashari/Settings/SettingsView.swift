@@ -15,6 +15,7 @@ struct SettingsView: View {
     /// Such as 0.5.0. Updates are installed by hand, so the header shows
     /// which version is running.
     private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    private static let windowWidth: CGFloat = 840
 
     @Bindable var model: SettingsModel
     @Environment(\.colorScheme) private var colorScheme
@@ -28,7 +29,7 @@ struct SettingsView: View {
                 ScrollView { desk }
             }
         }
-        .frame(width: 440)
+        .frame(width: Self.windowWidth)
     }
 
     private var desk: some View {
@@ -68,148 +69,163 @@ struct SettingsView: View {
     }
 
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            section("General") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle(isOn: $model.launchAtLogin) {
-                        // Wide, so that the switch sits at the end of the row.
-                        Text("Launch at login")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(EditorStyle.accent)
-                    .onChange(of: model.launchAtLogin) { _, newValue in
-                        setLaunchAtLogin(newValue)
-                    }
-                    if let launchAtLoginError = model.launchAtLoginError {
-                        Text(launchAtLoginError)
-                            .font(.footnote)
-                            .foregroundStyle(Self.errorRed)
-                    }
-                }
-                .padding(.vertical, SettingsRowStyle.verticalPadding)
-
-                Divider()
-
-                // "Save to", as macOS's own screenshot tool has it: a longer label
-                // left the folder's name no room.
-                LabeledContent("Save to") {
-                    HStack(spacing: 8) {
-                        Text(FileManager.default.displayName(atPath: model.saveDirectory.path))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .foregroundStyle(Self.quietText)
-                            .textSelection(.enabled)
-                            .help(model.saveDirectory.path)
-                        Button("Choose…") {
-                            chooseSaveDirectory()
-                        }
-                        .buttonStyle(PillButtonStyle(isProminent: false))
-                        .fixedSize()
-                    }
-                }
-
-                Divider()
-
-                LabeledContent("Shutter sound") {
-                    Picker("Shutter sound", selection: $model.shutterSound) {
-                        ForEach(ShutterSound.allCases) { sound in
-                            Text(sound.label).tag(sound)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .fixedSize()
-                    .onChange(of: model.shutterSound) { _, newValue in
-                        Preferences.setShutterSound(newValue)
-                        newValue.play()
-                    }
-                }
-
-                Divider()
-
-                LabeledContent("Appearance") {
-                    Picker("Appearance", selection: $model.appearance) {
-                        ForEach(AppAppearance.allCases) { appearance in
-                            Text(appearance.label).tag(appearance)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    .onChange(of: model.appearance) { _, newValue in
-                        Preferences.setAppearance(newValue)
-                        newValue.apply()
-                    }
-                }
+        HStack(alignment: .top, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
+                generalSection
+                recordingSection
             }
+            .frame(maxWidth: .infinity)
 
-            section("Recording") {
-                LabeledContent("Format") {
-                    Picker("Format", selection: Binding(
-                        get: { model.recordingFormat },
-                        set: { setRecordingFormat($0) }
-                    )) {
-                        ForEach(RecordingFormat.allCases) { format in
-                            Text(format.label).tag(format)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
-
-                Divider()
-
-                Toggle(isOn: Binding(
-                    get: { model.recordingFormat.supportsAudio && model.recordingAudio.systemAudio },
-                    set: { setRecordSystemAudio($0) }
-                )) {
-                    Text("System audio")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(EditorStyle.accent)
-                .disabled(!model.recordingFormat.supportsAudio)
-                .padding(.vertical, SettingsRowStyle.verticalPadding)
-
-                Divider()
-
-                Toggle(isOn: Binding(
-                    get: { model.recordingFormat.supportsAudio && model.recordingAudio.microphone },
-                    set: { setRecordMicrophone($0) }
-                )) {
-                    Text("Microphone")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(EditorStyle.accent)
-                .disabled(model.isRequestingMicrophonePermission || !model.recordingFormat.supportsAudio)
-                .padding(.vertical, SettingsRowStyle.verticalPadding)
-            }
-
-            section("Shortcuts") {
-                shortcutRecorder("Capture Area", name: .captureArea)
-                Divider()
-                shortcutRecorder("Capture Window", name: .captureWindow)
-                Divider()
-                shortcutRecorder("Capture Fullscreen", name: .captureFullscreen)
-                Divider()
-                shortcutRecorder("Capture Scrolling Area", name: .captureScrollingArea)
-                Divider()
-                shortcutRecorder("Capture Text", name: .captureText)
-                Divider()
-                shortcutRecorder("Record Area", name: .recordArea)
-                Divider()
-                shortcutRecorder("Record Window", name: .recordWindow)
-                Divider()
-                shortcutRecorder("Record Fullscreen", name: .recordFullscreen)
-            }
+            shortcutsSection
+                .frame(maxWidth: .infinity)
         }
         .labeledContentStyle(SettingsRowStyle())
+    }
+
+    private var generalSection: some View {
+        section("General") {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(isOn: $model.launchAtLogin) {
+                    // Wide, so that the switch sits at the end of the row.
+                    Text("Launch at login")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(EditorStyle.accent)
+                .onChange(of: model.launchAtLogin) { _, newValue in
+                    setLaunchAtLogin(newValue)
+                }
+                if let launchAtLoginError = model.launchAtLoginError {
+                    Text(launchAtLoginError)
+                        .font(.footnote)
+                        .foregroundStyle(Self.errorRed)
+                }
+            }
+            .padding(.vertical, SettingsRowStyle.verticalPadding)
+
+            Divider()
+
+            // "Save to", as macOS's own screenshot tool has it: a longer label
+            // left the folder's name no room.
+            LabeledContent("Save to") {
+                HStack(spacing: 8) {
+                    Text(FileManager.default.displayName(atPath: model.saveDirectory.path))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(Self.quietText)
+                        .textSelection(.enabled)
+                        .help(model.saveDirectory.path)
+                    Button("Choose…") {
+                        chooseSaveDirectory()
+                    }
+                    .buttonStyle(PillButtonStyle(isProminent: false))
+                    .fixedSize()
+                }
+            }
+
+            Divider()
+
+            LabeledContent("Shutter sound") {
+                Picker("Shutter sound", selection: $model.shutterSound) {
+                    ForEach(ShutterSound.allCases) { sound in
+                        Text(sound.label).tag(sound)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: model.shutterSound) { _, newValue in
+                    Preferences.setShutterSound(newValue)
+                    newValue.play()
+                }
+            }
+
+            Divider()
+
+            LabeledContent("Appearance") {
+                Picker("Appearance", selection: $model.appearance) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Text(appearance.label).tag(appearance)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: model.appearance) { _, newValue in
+                    Preferences.setAppearance(newValue)
+                    newValue.apply()
+                }
+            }
+        }
+    }
+
+    private var recordingSection: some View {
+        section("Recording") {
+            LabeledContent("Format") {
+                Picker("Format", selection: Binding(
+                    get: { model.recordingFormat },
+                    set: { setRecordingFormat($0) }
+                )) {
+                    ForEach(RecordingFormat.allCases) { format in
+                        Text(format.label).tag(format)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+
+            Divider()
+
+            Toggle(isOn: Binding(
+                get: { model.recordingFormat.supportsAudio && model.recordingAudio.systemAudio },
+                set: { setRecordSystemAudio($0) }
+            )) {
+                Text("System audio")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .tint(EditorStyle.accent)
+            .disabled(!model.recordingFormat.supportsAudio)
+            .padding(.vertical, SettingsRowStyle.verticalPadding)
+
+            Divider()
+
+            Toggle(isOn: Binding(
+                get: { model.recordingFormat.supportsAudio && model.recordingAudio.microphone },
+                set: { setRecordMicrophone($0) }
+            )) {
+                Text("Microphone")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .tint(EditorStyle.accent)
+            .disabled(model.isRequestingMicrophonePermission || !model.recordingFormat.supportsAudio)
+            .padding(.vertical, SettingsRowStyle.verticalPadding)
+        }
+    }
+
+    private var shortcutsSection: some View {
+        section("Shortcuts") {
+            shortcutRecorder("Capture Area", name: .captureArea)
+            Divider()
+            shortcutRecorder("Capture Window", name: .captureWindow)
+            Divider()
+            shortcutRecorder("Capture Fullscreen", name: .captureFullscreen)
+            Divider()
+            shortcutRecorder("Capture Scrolling Area", name: .captureScrollingArea)
+            Divider()
+            shortcutRecorder("Capture Text", name: .captureText)
+            Divider()
+            shortcutRecorder("Record Area", name: .recordArea)
+            Divider()
+            shortcutRecorder("Record Window", name: .recordWindow)
+            Divider()
+            shortcutRecorder("Record Fullscreen", name: .recordFullscreen)
+        }
     }
 
     private func shortcutRecorder(_ title: LocalizedStringKey, name: KeyboardShortcuts.Name) -> some View {

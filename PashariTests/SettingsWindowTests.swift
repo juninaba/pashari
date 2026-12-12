@@ -19,6 +19,7 @@ struct SettingsWindowTests {
         SettingsWindowController.fit(window, in: tallDisplay)
         let naturalFrame = window.frame
         #expect(naturalFrame.maxY == initialTop)
+        #expect(naturalFrame.width > naturalFrame.height)
 
         let shortDisplay = CGRect(x: 0, y: 50, width: 900, height: naturalFrame.height - 40)
         SettingsWindowController.fit(window, in: shortDisplay)
