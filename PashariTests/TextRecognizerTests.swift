@@ -160,19 +160,125 @@ struct TextRecognizerTests {
         #expect(controller.pendingCount == 1)
     }
 
-    private func makeImage(rows: [[String]]) -> CGImage {
+    @Test func findsARepeatedCompanyNameInsideJapaneseText() async throws {
+        let image = makeImage(rows: [["株式会社パシャリ"], ["発注先：株式会社パシャリです"]])
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()))
+        let source = CGRect(x: 10, y: 10, width: 180, height: 30)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 1)
+        let match = try #require(boxes.first)
+        #expect(match.contains(CGPoint(x: 180, y: 56)))
+        #expect(!match.contains(CGPoint(x: 32, y: 56)))
+        #expect(model.document.annotations.map(\.shape) == [.redaction(source)])
+    }
+
+    @Test func findsBothOccurrencesFromPartOfALine() async throws {
+        let image = makeImage(rows: [["Pashari team"], ["Pashari and Pashari"]])
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        let source = CGRect(x: 25, y: 24, width: 143, height: 52)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 2)
+        #expect(boxes.first?.contains(CGPoint(x: 80, y: 115)) == true)
+        #expect(boxes.last?.contains(CGPoint(x: 320, y: 115)) == true)
+    }
+
+    @Test func findsAnnWhenOnlyThePrefixOfAnnabelleIsCovered() async throws {
+        let font = NSFont.monospacedSystemFont(ofSize: 42, weight: .regular)
+        let image = makeImage(rows: [["Annabelle"], ["Ann"], ["Belle"]], font: font)
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        let width = ("Ann" as NSString).size(withAttributes: [.font: font]).width
+        let source = CGRect(x: 25, y: 24, width: width + 5, height: 52)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 1)
+        #expect(boxes.first?.contains(CGPoint(x: 60, y: 115)) == true)
+    }
+
+    @Test func doesNotFindAnnAcrossPlanAndNumber() async throws {
+        let image = makeImage(rows: [["ANN"], ["PLAN", "NUMBER"], ["PLAN NUMBER"], ["ANN"]], height: 300)
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        let source = CGRect(x: 20, y: 20, width: 110, height: 60)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 1)
+        #expect(boxes.first?.contains(CGPoint(x: 60, y: 245)) == true)
+    }
+
+    @Test func coversTheEmailPrefixAndTheStreetNumberInTheExport() async throws {
+        let image = makeImage(rows: [["james.o'brien＠example.com"], ["〒105-0011 東京都港区芝公園 4-2-8"]])
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        await model.startSmartRedaction(.personalInfo)?.value
+        model.applySmartRedaction()
+
+        let result = try model.flattened().image
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(TestImages.pixel(of: result, x: 45, y: 50) == black)
+        #expect(TestImages.pixel(of: result, x: 675, y: 115) == black)
+    }
+
+    @Test func keepsAnAddressAndPhoneIndependentlySelectableAndFindsAFullWidthEmail() async throws {
+        let image = makeImage(rows: [
+            ["〒100-0001 東京都千代田区千代田1-1／電話：090-1234-5678"],
+            ["info＠example.com"],
+        ], width: 1400)
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        await model.startSmartRedaction(.personalInfo)?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 3)
+        let phone = CGPoint(x: 990, y: 50)
+        model.redactionReview?.toggle(at: phone)
+        #expect(model.redactionReview?.selected == [0, 2])
+        model.applySmartRedaction()
+        let redactions = model.document.annotations.map(\.bounds)
+        #expect(redactions.contains { $0.contains(CGPoint(x: 430, y: 50)) })
+        #expect(redactions.contains { $0.contains(CGPoint(x: 200, y: 115)) })
+        #expect(!redactions.contains { $0.contains(phone) })
+    }
+
+    @Test func locatesAnEmailInACroppedRetinaScrollCaptureOnlyOnce() async throws {
+        var rows = [[String]](repeating: [], count: 40)
+        rows[0] = ["outside@example.com"]
+        rows[36] = ["Email: hello@example.com"]
+        let image = makeImage(rows: rows, height: 5000)
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()))
+        model.crop(to: CGRect(x: 10, y: 50, width: 470, height: 2450))
+        await model.startSmartRedaction(.personalInfo)?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 1)
+        let match = try #require(boxes.first)
+        #expect(match.contains(CGPoint(x: 150, y: 1195)))
+        #expect(!match.contains(CGPoint(x: 30, y: 1195)))
+        model.applySmartRedaction()
+        await model.startSmartRedaction(.personalInfo)?.value
+        #expect(model.redactionReview?.boxes.isEmpty == true)
+    }
+
+    private func makeImage(
+        rows: [[String]], width: Int = 1000, height: Int = 220, font: NSFont = .systemFont(ofSize: 42)
+    ) -> CGImage {
         let context = CGContext(
-            data: nil, width: 1000, height: 220, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         )!
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
 
-        let font = NSFont.systemFont(ofSize: 42)
         for (row, fragments) in rows.enumerated() {
             for (column, text) in fragments.enumerated() {
                 let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black])
-                context.textPosition = CGPoint(x: 30 + column * 460, y: 155 - row * 65)
+                context.textPosition = CGPoint(x: 30 + column * 460, y: height - 65 - row * 65)
                 CTLineDraw(CTLineCreateWithAttributedString(string), context)
             }
         }
@@ -183,16 +289,16 @@ struct TextRecognizerTests {
 struct TextLayoutTests {
     @Test func ordersRowsFromTopToBottomAndFragmentsFromLeftToRight() {
         let text = TextRecognizer.assemble([
-            (" 下の行 ", CGRect(x: 0.2, y: 0.5, width: 0.3, height: 0.1)),
-            ("right", CGRect(x: 0.6, y: 0.81, width: 0.3, height: 0.1)),
-            ("left", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
+            .init(" 下の行 ", CGRect(x: 0.2, y: 0.5, width: 0.3, height: 0.1)),
+            .init("right", CGRect(x: 0.6, y: 0.81, width: 0.3, height: 0.1)),
+            .init("left", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
         ])
 
         #expect(text == "left right\n下の行")
     }
 
     @Test func whitespaceIsNotACopyableResult() {
-        #expect(TextRecognizer.assemble([(" \n ", .zero)]) == nil)
+        #expect(TextRecognizer.assemble([.init(" \n ", .zero)]) == nil)
     }
 
     @Test func bandsLeaveShortImagesWholeAndOverlapTallImages() {
@@ -219,26 +325,26 @@ struct TextLayoutTests {
 
         var collected: [TextRecognizer.BandFragment] = []
         TextRecognizer.mergeBand([
-            ("Top line", box(top: 100, height: 30, x: 0.1, width: 0.3, in: firstBand)),
+            .init("Top line", box(top: 100, height: 30, x: 0.1, width: 0.3, in: firstBand)),
             // Closer to band 1's top cut than band 0's bottom cut -> band 0 wins.
-            ("Shared left", box(top: 2200, height: 30, x: 0.1, width: 0.25, in: firstBand)),
-            ("Shared right", box(top: 2200, height: 30, x: 0.5, width: 0.25, in: firstBand)),
+            .init("Shared left", box(top: 2200, height: 30, x: 0.1, width: 0.25, in: firstBand)),
+            .init("Shared right", box(top: 2200, height: 30, x: 0.5, width: 0.25, in: firstBand)),
             // Near band 0's bottom cut (6px away) -> replaced by band 1's cleaner read.
-            ("Garbled near edge", box(top: 2364, height: 30, x: 0.1, width: 0.3, in: firstBand)),
+            .init("Garbled near edge", box(top: 2364, height: 30, x: 0.1, width: 0.3, in: firstBand)),
             // Clipped at the bottom edge of band 0 (0px away) -> dropped here.
-            ("Clipped bottom", box(top: 2370, height: 30, x: 0.5, width: 0.3, in: firstBand)),
+            .init("Clipped bottom", box(top: 2370, height: 30, x: 0.5, width: 0.3, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &collected)
 
         TextRecognizer.mergeBand([
             // Clipped at the top edge of band 1 (0px away) -> dropped here.
-            ("Clipped top", box(top: 2160, height: 20, x: 0.1, width: 0.3, in: secondBand)),
+            .init("Clipped top", box(top: 2160, height: 20, x: 0.1, width: 0.3, in: secondBand)),
             // Near band 1's top cut (41px away) vs band 0 (170px away) -> band 0 stays.
-            ("Shared left garbled", box(top: 2201, height: 30, x: 0.1, width: 0.25, in: secondBand)),
+            .init("Shared left garbled", box(top: 2201, height: 30, x: 0.1, width: 0.25, in: secondBand)),
             // Far from band 1's top cut (204px away) vs band 0 (6px away) -> replaces band 0.
-            ("Clean boundary", box(top: 2364, height: 30, x: 0.1, width: 0.3, in: secondBand)),
+            .init("Clean boundary", box(top: 2364, height: 30, x: 0.1, width: 0.3, in: secondBand)),
             // Full unclipped copy of the line that touched band 0's bottom edge -> kept here.
-            ("Whole boundary", box(top: 2370, height: 30, x: 0.5, width: 0.3, in: secondBand)),
-            ("Bottom line", box(top: 4400, height: 30, x: 0.1, width: 0.3, in: secondBand)),
+            .init("Whole boundary", box(top: 2370, height: 30, x: 0.5, width: 0.3, in: secondBand)),
+            .init("Bottom line", box(top: 4400, height: 30, x: 0.1, width: 0.3, in: secondBand)),
         ], band: secondBand, imageHeight: imageHeight, into: &collected)
 
         let text = TextRecognizer.assemble(collected.map(\.fragment))
@@ -259,19 +365,19 @@ struct TextLayoutTests {
         var collected: [TextRecognizer.BandFragment] = []
         // Sits 80px above band 0's bottom cut; band 1 is farther (130px) but only sees "Quarterly".
         TextRecognizer.mergeBand([
-            ("Quarterly Report", box(top: 2290, height: 30, x: 0.1, width: 0.4, in: firstBand)),
+            .init("Quarterly Report", box(top: 2290, height: 30, x: 0.1, width: 0.4, in: firstBand)),
             // Sits 42px above band 0's bottom cut vs 168px below band 1's top cut, with 84% width coverage:
             // only the 1-to-1 substring guard preserves the full line here.
-            ("Quarterly earnings total: 5", box(top: 2328, height: 30, x: 0.1, width: 0.5, in: firstBand)),
+            .init("Quarterly earnings total: 5", box(top: 2328, height: 30, x: 0.1, width: 0.5, in: firstBand)),
             // Sits 6px above band 0's bottom cut; band 1 splits it into two fragments covering the whole width.
-            ("Split near edge", box(top: 2364, height: 30, x: 0.1, width: 0.4, in: firstBand)),
+            .init("Split near edge", box(top: 2364, height: 30, x: 0.1, width: 0.4, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &collected)
 
         TextRecognizer.mergeBand([
-            ("Quarterly", box(top: 2290, height: 30, x: 0.1, width: 0.18, in: secondBand)),
-            ("Quarterly earnings total:", box(top: 2328, height: 30, x: 0.1, width: 0.42, in: secondBand)),
-            ("Clean", box(top: 2364, height: 30, x: 0.1, width: 0.18, in: secondBand)),
-            ("Split", box(top: 2364, height: 30, x: 0.3, width: 0.2, in: secondBand)),
+            .init("Quarterly", box(top: 2290, height: 30, x: 0.1, width: 0.18, in: secondBand)),
+            .init("Quarterly earnings total:", box(top: 2328, height: 30, x: 0.1, width: 0.42, in: secondBand)),
+            .init("Clean", box(top: 2364, height: 30, x: 0.1, width: 0.18, in: secondBand)),
+            .init("Split", box(top: 2364, height: 30, x: 0.3, width: 0.2, in: secondBand)),
         ], band: secondBand, imageHeight: imageHeight, into: &collected)
 
         #expect(
@@ -294,19 +400,19 @@ struct TextLayoutTests {
         var collected: [TextRecognizer.BandFragment] = []
         TextRecognizer.mergeBand([
             // Band 0 is farther from its cut (180px vs 30px) but only recognized the trailing word.
-            ("Summary", box(top: 2190, height: 30, x: 0.27, width: 0.18, in: firstBand)),
+            .init("Summary", box(top: 2190, height: 30, x: 0.27, width: 0.18, in: firstBand)),
             // Band 0 is farther from its cut (140px vs 70px) but only recognized the prefix.
-            ("Quarterly", box(top: 2230, height: 30, x: 0.1, width: 0.18, in: firstBand)),
+            .init("Quarterly", box(top: 2230, height: 30, x: 0.1, width: 0.18, in: firstBand)),
             // Band 0 is farther from its cut (110px vs 100px); many-to-1 must not use the 1-to-1 superstring bypass
             // even when both priors are substrings covering < 75% of the incoming width (~66%).
-            ("Alpha", box(top: 2260, height: 30, x: 0.1, width: 0.16, in: firstBand)),
-            ("Gamma", box(top: 2260, height: 30, x: 0.43, width: 0.17, in: firstBand)),
+            .init("Alpha", box(top: 2260, height: 30, x: 0.1, width: 0.16, in: firstBand)),
+            .init("Gamma", box(top: 2260, height: 30, x: 0.43, width: 0.17, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &collected)
 
         TextRecognizer.mergeBand([
-            ("Annual Summary", box(top: 2190, height: 30, x: 0.1, width: 0.35, in: secondBand)),
-            ("Quarterly Report", box(top: 2230, height: 30, x: 0.1, width: 0.40, in: secondBand)),
-            ("Alpha Beta Gamma", box(top: 2260, height: 30, x: 0.1, width: 0.50, in: secondBand)),
+            .init("Annual Summary", box(top: 2190, height: 30, x: 0.1, width: 0.35, in: secondBand)),
+            .init("Quarterly Report", box(top: 2230, height: 30, x: 0.1, width: 0.40, in: secondBand)),
+            .init("Alpha Beta Gamma", box(top: 2260, height: 30, x: 0.1, width: 0.50, in: secondBand)),
         ], band: secondBand, imageHeight: imageHeight, into: &collected)
 
         #expect(
@@ -329,22 +435,22 @@ struct TextLayoutTests {
         // Band 0 reads one box AB at edgeDistance 105; band 1 splits into B (104) and A (106).
         var oneToTwo: [TextRecognizer.BandFragment] = []
         TextRecognizer.mergeBand([
-            ("AB", box(top: 2265, height: 30, x: 0.1, width: 0.4, in: firstBand)),
+            .init("AB", box(top: 2265, height: 30, x: 0.1, width: 0.4, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &oneToTwo)
         TextRecognizer.mergeBand([
-            ("B", box(top: 2264, height: 30, x: 0.3, width: 0.2, in: secondBand)),
-            ("A", box(top: 2266, height: 30, x: 0.1, width: 0.2, in: secondBand)),
+            .init("B", box(top: 2264, height: 30, x: 0.3, width: 0.2, in: secondBand)),
+            .init("A", box(top: 2266, height: 30, x: 0.1, width: 0.2, in: secondBand)),
         ], band: secondBand, imageHeight: imageHeight, into: &oneToTwo)
         #expect(TextRecognizer.assemble(oneToTwo.map(\.fragment)) == "AB")
 
         // Reverse: band 0 reads Left (106) and Right (104); band 1 merges them at edgeDistance 105.
         var twoToOne: [TextRecognizer.BandFragment] = []
         TextRecognizer.mergeBand([
-            ("Left", box(top: 2264, height: 30, x: 0.1, width: 0.2, in: firstBand)),
-            ("Right", box(top: 2266, height: 30, x: 0.3, width: 0.2, in: firstBand)),
+            .init("Left", box(top: 2264, height: 30, x: 0.1, width: 0.2, in: firstBand)),
+            .init("Right", box(top: 2266, height: 30, x: 0.3, width: 0.2, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &twoToOne)
         TextRecognizer.mergeBand([
-            ("Left Right", box(top: 2265, height: 30, x: 0.1, width: 0.4, in: secondBand)),
+            .init("Left Right", box(top: 2265, height: 30, x: 0.1, width: 0.4, in: secondBand)),
         ], band: secondBand, imageHeight: imageHeight, into: &twoToOne)
         #expect(TextRecognizer.assemble(twoToOne.map(\.fragment)) == "Left Right")
     }

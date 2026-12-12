@@ -171,6 +171,16 @@
         }
       }
     },
+    "Click a match to toggle it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "候補をクリックして選択・解除できます。"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "ja" : {
@@ -271,6 +281,16 @@
         }
       }
     },
+    "Deselect All" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて解除"
+          }
+        }
+      }
+    },
     "Discard Screenshot" : {
       "localizations" : {
         "ja" : {
@@ -327,6 +347,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "フィルムカメラ"
+          }
+        }
+      }
+    },
+    "Find email addresses, phone numbers and postal addresses on this Mac" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacでメールアドレス、電話番号、住所を探します"
+          }
+        }
+      }
+    },
+    "Find other occurrences of the text in the selected or last redaction" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択中または直前の黒塗りと同じ文字を探します"
+          }
+        }
+      }
+    },
+    "Find Personal Info" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "個人情報を探す"
+          }
+        }
+      }
+    },
+    "Find Same Text" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同じ文字を探す"
+          }
+        }
+      }
+    },
+    "Finding matches on this Mac…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacで候補を検索中…"
           }
         }
       }
@@ -467,6 +537,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "マイク：オン"
+          }
+        }
+      }
+    },
+    "Next Match" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の候補"
+          }
+        }
+      }
+    },
+    "No new matches found" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい候補は見つかりませんでした"
+          }
+        }
+      }
+    },
+    "No text found under the redaction" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黒塗りの範囲から文字を読み取れませんでした"
           }
         }
       }
@@ -631,6 +731,16 @@
         }
       }
     },
+    "Previous Match" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の候補"
+          }
+        }
+      }
+    },
     "Quit" : {
       "localizations" : {
         "ja" : {
@@ -771,6 +881,16 @@
         }
       }
     },
+    "Redact (%lld)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件を黒塗り"
+          }
+        }
+      }
+    },
     "Redo" : {
       "localizations" : {
         "ja" : {
@@ -861,6 +981,16 @@
         }
       }
     },
+    "Select All" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて選択"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "localizations" : {
         "ja" : {
@@ -897,6 +1027,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "小"
+          }
+        }
+      }
+    },
+    "Smart Redaction" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマート黒塗り"
           }
         }
       }
