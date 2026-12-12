@@ -188,9 +188,9 @@ struct TextRecognizerTests {
         #expect(boxes.last?.contains(CGPoint(x: 320, y: 115)) == true)
     }
 
-    @Test func findsAnnWhenOnlyThePrefixOfAnnabelleIsCovered() async throws {
+    @Test func findsAndRedactsOnlyTheAnnPrefixOfAnnabelle() async throws {
         let font = NSFont.monospacedSystemFont(ofSize: 42, weight: .regular)
-        let image = makeImage(rows: [["Annabelle"], ["Ann"], ["Belle"]], font: font)
+        let image = makeImage(rows: [["Annabelle"], ["Ann"], ["Belle"], ["Annabelle"]], height: 300, font: font)
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
         let width = ("Ann" as NSString).size(withAttributes: [.font: font]).width
         let source = CGRect(x: 25, y: 24, width: width + 5, height: 52)
@@ -198,8 +198,17 @@ struct TextRecognizerTests {
         await model.startSmartRedaction(.sameText(under: source))?.value
 
         let boxes = try #require(model.redactionReview?.boxes)
-        #expect(boxes.count == 1)
+        #expect(boxes.count == 2)
         #expect(boxes.first?.contains(CGPoint(x: 60, y: 115)) == true)
+        let prefix = try #require(boxes.last)
+        #expect(prefix.contains(CGPoint(x: 30 + width - 10, y: 245)))
+        #expect(!prefix.contains(CGPoint(x: 30 + width + 10, y: 245)))
+
+        model.applySmartRedaction()
+        let result = try model.flattened().image
+        #expect(TestImages.pixel(of: result, x: 60, y: 245) == .init(red: 0, green: 0, blue: 0, alpha: 255))
+        let suffix = Int(30 + 2 * width)
+        #expect(TestImages.pixel(of: result, x: suffix, y: 245) == TestImages.pixel(of: image, x: suffix, y: 245))
     }
 
     @Test func doesNotFindAnnAcrossPlanAndNumber() async throws {

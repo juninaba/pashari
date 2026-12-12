@@ -39,12 +39,27 @@ struct SmartRedactionTests {
         "〒100-0001 東京都千代田区千代田 1丁目2番3号",
         "〒100-0001 東京都千代田区千代田1-1 123号室",
         "〒100-0001 東京都千代田区千代田1-1 千代田マンション205号室",
+        "〒100-0001 東京都千代田区千代田1-1 千代田マンション 205号室",
+        "〒100-0001 東京都千代田区千代田1-1 グランメール　205 号室",
         "〒100-0001 東京都千代田区千代田1-1 グランメール205号室",
     ], ["（090-1234-5678）", "・090-1234-5678"])
     func includesTheHouseAndRoomNumberButNotThePhone(address: String, phone: String) throws {
         let detector = try PersonalInfoDetector()
         let text = address + phone
         #expect(detector.ranges(in: text).map { String(text[$0]) } == [address, "090-1234-5678"])
+    }
+
+    @Test func includesTheRoomWhenVisionSplitsItFromTheBuildingName() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("〒100-0001 東京都千代田区千代田1-1", CGRect(x: 0, y: 0.5, width: 0.46, height: 0.1)),
+            .init("千代田マンション", CGRect(x: 0.48, y: 0.5, width: 0.22, height: 0.1)),
+            .init("205号室", CGRect(x: 0.72, y: 0.5, width: 0.15, height: 0.1)),
+        ]
+        let boxes = try SmartRedaction.personalInfo.boxes(in: fragments, visibleRect: crop, excluding: [])
+        #expect(boxes.count == 1)
+        let match = try #require(boxes.first)
+        #expect(match.contains(CGPoint(x: 50, y: 190)))
+        #expect(match.contains(CGPoint(x: 380, y: 190)))
     }
 
     @Test(arguments: ["james.o'brien @ example.com", "james.o'brien＠example.com", "o’connor　＠example.co.jp"])
@@ -119,11 +134,77 @@ struct SmartRedactionTests {
             in: fragments, visibleRect: crop, excluding: [source]
         ) { fragment in
             #expect(fragment.text == "Annabelle")
-            return hasCharacterBoxes ? [0.14, 0.22, 0.30, 0.36, 0.40, 0.44, 0.47, 0.50, 0.53] : nil
+            return hasCharacterBoxes ? annabelleBoxes(in: fragment.bounds) : nil
         }
         #expect(boxes.count == 2)
         #expect(boxes.first?.contains(CGPoint(x: 350, y: 130)) == true)
         #expect(boxes.last?.contains(CGPoint(x: 110, y: 190)) == true)
+    }
+
+    @Test(arguments: [true, false])
+    func limitsTheDestinationToTheMatchingPrefix(hasCharacterBoxes: Bool) throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("Ann", CGRect(x: 0.1, y: 0.8, width: 0.15, height: 0.1)),
+            .init("Annabelle", CGRect(x: 0.1, y: 0.5, width: 0.45, height: 0.1)),
+        ]
+        let source = CGRect(x: 75, y: 115, width: 70, height: 30)
+        let boxes = try SmartRedaction.sameText(under: source).boxes(
+            in: fragments, visibleRect: crop, excluding: [source]
+        ) { fragment in
+            #expect(fragment.text == "Annabelle")
+            return hasCharacterBoxes ? annabelleBoxes(in: fragment.bounds) : nil
+        }
+        #expect(boxes.count == 1)
+        let match = try #require(boxes.first)
+        let endOfAnn: CGFloat = hasCharacterBoxes ? 176 : 140
+        #expect(match.contains(CGPoint(x: endOfAnn - 1, y: 190)))
+        #expect(!match.contains(CGPoint(x: endOfAnn + 1, y: 190)))
+        #expect(match.minX < 80)
+    }
+
+    private func annabelleBoxes(in bounds: CGRect) -> [CGRect] {
+        let edges: [CGFloat] = [0.1, 0.18, 0.26, 0.34, 0.38, 0.42, 0.46, 0.48, 0.52, 0.55]
+        return zip(edges, edges.dropFirst()).map { left, right in
+            CGRect(x: left, y: bounds.minY, width: right - left, height: bounds.height)
+        }
+    }
+
+    @Test func ignoresTheSpaceBoxWhenMatchingPartsOfTwoWords() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("Ann Lee", CGRect(x: 0.1, y: 0.8, width: 0.35, height: 0.1)),
+            .init("JoAnn LeeAnn", CGRect(x: 0.1, y: 0.5, width: 0.6, height: 0.1)),
+        ]
+        let source = CGRect(x: 75, y: 115, width: 150, height: 30)
+        let boxes = try SmartRedaction.sameText(under: source).boxes(
+            in: fragments, visibleRect: crop, excluding: [source]
+        ) { fragment in
+            fragment.text.enumerated().map { index, character in
+                if character.isWhitespace { return fragment.bounds }
+                return CGRect(x: 0.1 + CGFloat(index) * 0.05, y: 0.5, width: 0.05, height: 0.1)
+            }
+        }
+        let match = try #require(boxes.first)
+        #expect(abs(match.minX - 120) <= 1)
+        #expect(abs(match.maxX - 260) <= 1)
+    }
+
+    @Test func reusesCharacterBoxesForOtherOccurrencesInTheSourceWord() throws {
+        let fragment = TextRecognizer.Fragment("AnnAnnAnn", CGRect(x: 0.1, y: 0.8, width: 0.45, height: 0.1))
+        let source = CGRect(x: 75, y: 115, width: 65, height: 30)
+        var reads = 0
+        let boxes = try SmartRedaction.sameText(under: source).boxes(
+            in: [fragment], visibleRect: crop, excluding: [source]
+        ) { _ in
+            reads += 1
+            return nil
+        }
+        #expect(reads == 1)
+        #expect(boxes.count == 2)
+        let middle = try #require(boxes.first)
+        #expect(middle.contains(CGPoint(x: 170, y: 130)))
+        #expect(!middle.contains(CGPoint(x: 138, y: 130)))
+        #expect(!middle.contains(CGPoint(x: 202, y: 130)))
+        #expect(boxes.last?.contains(CGPoint(x: 230, y: 130)) == true)
     }
 
     @Test func findsSpacedEmailAddressesWithoutShiftingLaterMatches() throws {

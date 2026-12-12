@@ -14,7 +14,7 @@ nonisolated enum SmartRedaction {
     @concurrent
     func find(in image: CGImage, visibleRect: CGRect, excluding redactions: [CGRect]) async throws -> [CGRect] {
         try boxes(in: TextRecognizer.fragments(in: image), visibleRect: visibleRect, excluding: redactions) {
-            TextRecognizer.characterCenters(for: $0, in: image)
+            TextRecognizer.characterBoxes(for: $0, in: image)
         }
     }
 
@@ -22,12 +22,12 @@ nonisolated enum SmartRedaction {
         in fragments: [TextRecognizer.Fragment],
         visibleRect: CGRect,
         excluding redactions: [CGRect],
-        characterCenters: (TextRecognizer.Fragment) -> [CGFloat]? = { _ in nil }
+        characterBoxes: (TextRecognizer.Fragment) -> [CGRect]? = { _ in nil }
     ) throws -> [CGRect] {
         let groups = TextRecognizer.rows(in: fragments).flatMap { self.groups(in: $0, crop: visibleRect) }
         let lines = try groups.map { group in
             try Task.checkCancellation()
-            return SearchText(group, for: self, crop: visibleRect, characterCenters: characterCenters)
+            return SearchText(group, for: self, crop: visibleRect, characterBoxes: characterBoxes)
         }
         let ranges: (String) -> [Range<String.Index>]
         switch self {
@@ -40,16 +40,14 @@ nonisolated enum SmartRedaction {
         }
 
         var results: [CGRect] = []
-        for line in lines {
+        for var line in lines {
             try Task.checkCancellation()
             for range in ranges(line.text) {
-                guard let bounds = line.bounds(for: range) else { continue }
-                let rect = Self.imageRect(bounds, in: visibleRect)
+                guard let match = line.match(for: range, search: self, characterBoxes: characterBoxes) else { continue }
+                let rect = Self.imageRect(match.bounds, in: visibleRect)
                 guard !rect.isEmpty, !redactions.contains(where: { $0.contains(rect) }) else { continue }
 
-                // OCR boxes are approximate. Round the padded edges outwards.
-                let padded = rect.insetBy(dx: -max(2, rect.height * 0.25), dy: -max(2, rect.height * 0.15))
-                let box = padded.integral.intersection(visibleRect)
+                let box = match.padded(rect).integral.intersection(visibleRect)
                 if !results.contains(box) { results.append(box) }
             }
         }
@@ -93,17 +91,20 @@ private nonisolated struct SearchText {
     private let fragments: [TextRecognizer.Fragment]
     private var positions: [(fragment: Int, index: String.Index)] = []
     private var sourceRange: Range<Int>?
+    private var cachedBoxes: [Int: [CGRect]] = [:]
 
     init(
         _ fragments: [TextRecognizer.Fragment], for search: SmartRedaction, crop: CGRect,
-        characterCenters: (TextRecognizer.Fragment) -> [CGFloat]?
+        characterBoxes: (TextRecognizer.Fragment) -> [CGRect]?
     ) {
         self.fragments = fragments
         for (number, fragment) in fragments.enumerated() {
             let part = fragment.text
             let covered: Range<String.Index>?
             if case .sameText(let source) = search {
-                covered = fragment.range(under: source, in: crop, characterCenters: characterCenters)
+                covered = fragment.range(under: source, in: crop) {
+                    boxes(for: number, using: characterBoxes)
+                }
             } else {
                 covered = nil
             }
@@ -140,7 +141,36 @@ private nonisolated struct SearchText {
         return String(text.dropFirst(sourceRange.lowerBound).prefix(sourceRange.count))
     }
 
-    func bounds(for range: Range<String.Index>) -> CGRect? {
+    // Only run fast OCR once when a fragment contains several partial matches.
+    private mutating func boxes(
+        for index: Int, using recognize: (TextRecognizer.Fragment) -> [CGRect]?
+    ) -> [CGRect] {
+        if let cached = cachedBoxes[index] { return cached }
+        let fragment = fragments[index]
+        let boxes = recognize(fragment) ?? fragment.estimatedCharacterBoxes()
+        cachedBoxes[index] = boxes
+        return boxes
+    }
+
+    struct Match {
+        var bounds = CGRect.null
+        var startsInsideWord = false
+        var endsInsideWord = false
+
+        /// Leave room for imprecise OCR without padding over the next character.
+        func padded(_ rect: CGRect) -> CGRect {
+            let dx = max(2, rect.height * 0.25)
+            let left = startsInsideWord ? 0 : dx
+            let right = endsInsideWord ? 0 : dx
+            return CGRect(x: rect.minX - left, y: rect.minY, width: rect.width + left + right, height: rect.height)
+                .insetBy(dx: 0, dy: -max(2, rect.height * 0.15))
+        }
+    }
+
+    mutating func match(
+        for range: Range<String.Index>, search: SmartRedaction,
+        characterBoxes: (TextRecognizer.Fragment) -> [CGRect]?
+    ) -> Match? {
         let lower = text.distance(from: text.startIndex, to: range.lowerBound)
         let upper = text.distance(from: text.startIndex, to: range.upperBound)
         // A word's midpoint can lie outside the source when only a prefix
@@ -148,16 +178,29 @@ private nonisolated struct SearchText {
         if sourceRange?.contains(lower..<upper) == true { return nil }
         let first = positions[lower]
         let last = positions[upper - 1]
-        var box = CGRect.null
+        var match = Match()
         for index in first.fragment...last.fragment {
             let fragment = fragments[index]
             let text = fragment.text
             let start = index == first.fragment ? first.index : text.startIndex
             let end = index == last.fragment ? text.index(after: last.index) : text.endIndex
-            guard let part = fragment.bounds(for: start..<end) else { return nil }
-            box = box.union(part)
+            let partialStart = text[..<start].last?.isWhitespace == false
+            let partialEnd = text[end...].first?.isWhitespace == false
+            if case .sameText = search, partialStart || partialEnd {
+                if partialStart { match.startsInsideWord = true }
+                if partialEnd { match.endsInsideWord = true }
+                let characters = boxes(for: index, using: characterBoxes)
+                let offset = text.distance(from: text.startIndex, to: start)
+                // Vision can return the entire line for a space with no ink.
+                for (character, box) in zip(text[start..<end], characters[offset...]) where !character.isWhitespace {
+                    match.bounds = match.bounds.union(box)
+                }
+            } else {
+                guard let part = fragment.bounds(for: start..<end) else { return nil }
+                match.bounds = match.bounds.union(part)
+            }
         }
-        return box
+        return match
     }
 }
 
@@ -213,7 +256,7 @@ nonisolated struct PersonalInfoDetector {
             (?:\s*\p{Han}{2,3}[都道府県]
                 (?:\s*[\p{Han}\p{Hiragana}\p{Katakana}々ー])*
                 (?:\s+(?=\d))?[^\s、。,／/｜|：:（(・]*
-                (?:\s+[^\s、。,／/｜|：:（(・]*号室)?
+                (?:\s+[^\s、。,／/｜|：:（(・]*(?:\s+\d+)?\s*号室)?
             )?
             /#
         // メール also occurs in building names such as グランメール205号室.
@@ -237,15 +280,14 @@ private extension TextRecognizer.Fragment {
     /// Read the covered part of a line in context. A separate OCR pass on a
     /// tightly cropped box can mistake a clipped neighbour for another letter.
     nonisolated func range(
-        under source: CGRect, in crop: CGRect, characterCenters: (Self) -> [CGFloat]?
+        under source: CGRect, in crop: CGRect, characterBoxes: () -> [CGRect]
     ) -> Range<String.Index>? {
         let line = SmartRedaction.imageRect(bounds, in: crop)
         guard source.intersects(line), source.minY <= line.midY, line.midY <= source.maxY else { return nil }
         if source.minX <= line.minX && source.maxX >= line.maxX { return text.startIndex..<text.endIndex }
-        let centers = characterCenters(self) ?? estimatedCharacterCenters()
-        let covered = zip(text.indices, centers).compactMap { index, center -> String.Index? in
+        let covered = zip(text.indices, characterBoxes()).compactMap { index, box -> String.Index? in
             guard !text[index].isWhitespace else { return nil }
-            let x = crop.minX + center * crop.width
+            let x = crop.minX + box.midX * crop.width
             return source.minX <= x && x <= source.maxX ? index : nil
         }
         guard let first = covered.first, let last = covered.last else { return nil }
@@ -254,18 +296,19 @@ private extension TextRecognizer.Fragment {
 
     /// Accurate OCR can give every character of a word the same rectangle.
     /// If fast OCR cannot read it, divide only that shared span among its characters.
-    private nonisolated func estimatedCharacterCenters() -> [CGFloat] {
+    nonisolated func estimatedCharacterBoxes() -> [CGRect] {
         let boxes = text.indices.map { bounds(for: $0..<text.index(after: $0)) ?? bounds }
-        var centers: [CGFloat] = []
-        while centers.count < boxes.count {
-            let start = centers.count
+        var characters: [CGRect] = []
+        while characters.count < boxes.count {
+            let start = characters.count
             let box = boxes[start]
             let end = boxes[start...].firstIndex { $0 != box } ?? boxes.endIndex
             let width = box.width / CGFloat(end - start)
             for offset in 0..<(end - start) {
-                centers.append(box.minX + (CGFloat(offset) + 0.5) * width)
+                let x = box.minX + CGFloat(offset) * width
+                characters.append(CGRect(x: x, y: box.minY, width: width, height: box.height))
             }
         }
-        return centers
+        return characters
     }
 }

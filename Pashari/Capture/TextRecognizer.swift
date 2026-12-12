@@ -103,7 +103,7 @@ enum TextRecognizer {
 
     /// The fast recognizer gives character boxes. Only borrow its geometry
     /// when it agrees with the accurate reading of the same line.
-    nonisolated static func characterCenters(for fragment: Fragment, in image: CGImage) -> [CGFloat]? {
+    nonisolated static func characterBoxes(for fragment: Fragment, in image: CGImage) -> [CGRect]? {
         let bounds = fragment.bounds
         let height = CGFloat(image.height)
         let line = CGRect(
@@ -122,12 +122,12 @@ enum TextRecognizer {
         guard let reading = readings.first(where: { $0.text == fragment.text && overlaps($0.bounds, expected) })
         else { return nil }
         let text = reading.text
-        let centers = text.indices.compactMap { index -> CGFloat? in
-            // Spaces have no ink and are ignored when selecting the endpoints.
-            if text[index].isWhitespace { return reading.bounds.midX }
-            return reading.bounds(for: index..<text.index(after: index))?.midX
+        let boxes = text.indices.compactMap { index -> CGRect? in
+            if text[index].isWhitespace { return .null }
+            guard let box = reading.bounds(for: index..<text.index(after: index)) else { return nil }
+            return CGRect(x: box.minX, y: bounds.minY, width: box.width, height: bounds.height)
         }
-        return centers.count == text.count ? centers : nil
+        return boxes.count == text.count ? boxes : nil
     }
 
     nonisolated static func bands(forHeight height: Int) -> [Range<Int>] {
