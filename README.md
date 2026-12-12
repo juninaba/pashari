@@ -9,9 +9,7 @@ drag it straight into a message.
 
 **[Download Pashari][release]** · macOS 14 or later · [Installing](#installing) · [Shortcuts](#capture-shortcuts) · [Building from source](#building)
 
-<p align="center">
-  <img src="docs/images/thumbnails.png" width="640" alt="Four captures stacked in the bottom-left corner of the desktop. The newest screenshot has buttons for Copy, Save, Annotate, Pin to Screen and Close.">
-</p>
+https://github.com/user-attachments/assets/0932a0f6-c395-4be6-bd6a-3aa4290ee139
 
 [Capture a long page](#scroll-capture) in one PNG, [copy text](#text-capture)
 from an image, or [mark up a screenshot](#annotating-screenshots) and
@@ -79,6 +77,10 @@ turn off the conflicting ones in **System Settings → Keyboard → Keyboard
 Shortcuts → Screenshots**.
 
 ### Thumbnails
+
+<p align="center">
+  <img src="docs/images/thumbnails.png" width="640" alt="Four captures stacked in the bottom-left corner of the desktop. The newest screenshot has buttons for Copy, Save, Annotate, Pin to Screen and Close.">
+</p>
 
 Hover over the pile to spread out as many thumbnails as fit, up to five.
 The badge counts the whole pile. As you dismiss thumbnails, older ones
