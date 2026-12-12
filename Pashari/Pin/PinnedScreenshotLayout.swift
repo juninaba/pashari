@@ -5,8 +5,8 @@ import CoreGraphics
 enum PinnedScreenshotLayout {
     static let border: CGFloat = 8
     static let toolbarHeight: CGFloat = 36
-    static let minimumCardWidth: CGFloat = 150
-    static let maximumToolbarWidth: CGFloat = 200
+    static let minimumCardWidth: CGFloat = 180
+    static let maximumToolbarWidth: CGFloat = 240
     private static let minimumPictureSide: CGFloat = 80
     private static let cascadeStep: CGFloat = 24
 
@@ -110,13 +110,15 @@ enum PinnedScreenshotLayout {
     static func zoomed(
         _ placement: Placement,
         originalSize: CGSize,
-        by factor: CGFloat,
+        to requestedScale: CGFloat,
         at anchor: CGPoint,
         in visibleFrame: CGRect
     ) -> Placement {
         let currentScale = placement.imageSize.width / originalSize.width
         let minimumScale = min(1, minimumPictureSide / max(originalSize.width, originalSize.height))
-        let scale = min(max(currentScale * factor, minimumScale), fittingScale(for: originalSize, in: visibleFrame))
+        // A zoom step and its inverse can land a rounding error away from 100%.
+        let target = abs(requestedScale - 1) < 1e-9 ? 1 : requestedScale
+        let scale = min(max(target, minimumScale), fittingScale(for: originalSize, in: visibleFrame))
         guard scale != currentScale else { return placement }
         let size = scaledSize(originalSize, by: scale)
         let cardSize = cardSize(for: size)

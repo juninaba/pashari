@@ -124,7 +124,7 @@ struct PinnedScreenshotLayoutTests {
         )
         let anchor = CGPoint(x: capture.minX + 50, y: capture.midY)
         let zoomed = PinnedScreenshotLayout.zoomed(
-            placement, originalSize: capture.size, by: 1.5, at: anchor, in: screen
+            placement, originalSize: capture.size, to: 1.5, at: anchor, in: screen
         )
 
         #expect(zoomed.imageSize == CGSize(width: 450, height: 300))
@@ -178,7 +178,7 @@ struct PinnedScreenshotPanelTests {
         let buttons = content.subviews.compactMap { $0 as? NSButton }
         #expect(buttons.map { $0.accessibilityLabel() } == [
             String(localized: "Copy"), String(localized: "Save"),
-            String(localized: "Annotate"), String(localized: "Unpin"),
+            String(localized: "Annotate"), String(localized: "Zoom"), String(localized: "Unpin"),
         ])
         var didCopy = false
         panel.onCopy = { didCopy = true }

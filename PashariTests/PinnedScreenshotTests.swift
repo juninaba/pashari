@@ -174,6 +174,66 @@ struct PinnedScreenshotTests {
         #expect(capture.screenFrame == pinnedFrame)
     }
 
+    @Test func zoomMenuResizesAroundTheImageCentreAndRestoresItsOriginalSize() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let capture = fixture.makeCapture()
+        _ = try await capture.fileURL()
+        let panel = try fixture.show(capture)
+        let original = panel.imageFrame
+        let menu = panel.makeZoomMenu()
+        #expect(menu.items.map(\.title) == [
+            String(localized: "Zoom In"), String(localized: "Zoom Out"), String(localized: "Original Size"),
+        ])
+        #expect(menu.items.map(\.isEnabled) == [true, true, false])
+
+        menu.performActionForItem(at: 0)
+        #expect(panel.imageFrame.width > original.width)
+        #expect(abs(panel.imageFrame.midX - original.midX) <= 1)
+        #expect(abs(panel.imageFrame.midY - original.midY) <= 1)
+        #expect(panel.makeZoomMenu().items[2].isEnabled)
+
+        panel.makeZoomMenu().performActionForItem(at: 1)
+        #expect(panel.imageFrame.size == original.size)
+        panel.makeZoomMenu().performActionForItem(at: 1)
+        #expect(panel.imageFrame.width < original.width)
+        panel.makeZoomMenu().performActionForItem(at: 2)
+        #expect(panel.imageFrame.size == original.size)
+        #expect(!panel.isKeyWindow)
+    }
+
+    @Test func zoomingOutThenInDisablesOriginalSizeDespiteRounding() throws {
+        let imageSize = CGSize(width: 192, height: 150)
+        let placement = PinnedScreenshotLayout.initialPlacement(
+            imageSize: imageSize, captureFrame: nil, visibleFrame: try #require(NSScreen.main?.visibleFrame)
+        )
+        let panel = PinnedScreenshotPanel(imageSize: imageSize, placement: placement)
+        defer { panel.close() }
+
+        panel.makeZoomMenu().performActionForItem(at: 1)
+        #expect(panel.makeZoomMenu().items[2].isEnabled)
+        panel.makeZoomMenu().performActionForItem(at: 0)
+        #expect(panel.imageFrame.size == imageSize)
+        #expect(!panel.makeZoomMenu().items[2].isEnabled)
+    }
+
+    @Test func originalSizeFitsAnOversizedPinToTheScreen() throws {
+        let visibleFrame = try #require(NSScreen.main?.visibleFrame)
+        let imageSize = CGSize(width: 100, height: visibleFrame.height * 2)
+        let placement = PinnedScreenshotLayout.initialPlacement(
+            imageSize: imageSize, captureFrame: nil, visibleFrame: visibleFrame
+        )
+        let panel = PinnedScreenshotPanel(imageSize: imageSize, placement: placement)
+        defer { panel.close() }
+        let menu = panel.makeZoomMenu()
+        #expect(menu.items.map(\.isEnabled) == [false, true, false])
+
+        menu.performActionForItem(at: 1)
+        #expect(panel.imageFrame.height < placement.imageSize.height)
+        panel.makeZoomMenu().performActionForItem(at: 2)
+        #expect(panel.imageFrame.size == placement.imageSize)
+    }
+
     @Test func aScrollCaptureHidesOverlappingPinsUntilItEnds() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }

@@ -61,15 +61,43 @@ final class PinnedScreenshotPanel: NSPanel, NSWindowDelegate {
         apply(PinnedScreenshotLayout.relocated(placement, in: visibleFrame))
     }
 
+    private var currentScale: CGFloat { card.imageSize.width / originalSize.width }
+
     fileprivate func zoom(by factor: CGFloat, at locationInWindow: CGPoint) {
-        guard let screen else { return }
-        apply(PinnedScreenshotLayout.zoomed(
+        apply(zoomedPlacement(at: currentScale * factor, anchor: convertPoint(toScreen: locationInWindow)))
+    }
+
+    private func zoomedPlacement(at scale: CGFloat, anchor: CGPoint? = nil) -> PinnedScreenshotLayout.Placement {
+        guard let screen else { return placement }
+        return PinnedScreenshotLayout.zoomed(
             placement,
             originalSize: originalSize,
-            by: factor,
-            at: convertPoint(toScreen: locationInWindow),
+            to: scale,
+            at: anchor ?? CGPoint(x: imageFrame.midX, y: imageFrame.midY),
             in: screen.visibleFrame
-        ))
+        )
+    }
+
+    func makeZoomMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func addItem(_ title: String, scale: CGFloat) {
+            let item = menu.addItem(withTitle: title, action: #selector(zoomFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = scale
+            item.isEnabled = zoomedPlacement(at: scale).imageSize != card.imageSize
+        }
+
+        let step: CGFloat = 1.25
+        addItem(String(localized: "Zoom In"), scale: currentScale * step)
+        addItem(String(localized: "Zoom Out"), scale: currentScale / step)
+        addItem(String(localized: "Original Size"), scale: 1)
+        return menu
+    }
+
+    @objc private func zoomFromMenu(_ item: NSMenuItem) {
+        guard let scale = item.representedObject as? CGFloat else { return }
+        apply(zoomedPlacement(at: scale))
     }
 
     fileprivate func adjustOpacity(by delta: CGFloat) {
@@ -104,6 +132,11 @@ private final class PinnedScreenshotCard: NSView {
     private let controls = CALayer()
     private let fileDrag = ThumbnailPreviewView(frame: .zero)
     private let fileIcon = NSImageView(frame: .zero)
+    private lazy var zoomButton = ThumbnailButton(
+        symbolName: "plus.magnifyingglass", label: String(localized: "Zoom")
+    ) { [weak self] in
+        self?.showZoomMenu()
+    }
     private var buttons: [ThumbnailButton] = []
     private var hoverTracking: NSTrackingArea?
     private var actionsEnabled = true
@@ -127,7 +160,7 @@ private final class PinnedScreenshotCard: NSView {
         picture.borderWidth = 0.5
         controls.opacity = 0
 
-        toolTip = String(localized: "Drag to move. Scroll or pinch to resize. Option-scroll to change opacity.")
+        toolTip = String(localized: "Drag to move. Scroll up or down to resize. Option-scroll to change opacity.")
         let dragLabel = String(localized: "Drag File")
         fileDrag.toolTip = dragLabel
         fileDrag.setAccessibilityElement(true)
@@ -159,6 +192,7 @@ private final class PinnedScreenshotCard: NSView {
             ThumbnailButton(symbolName: "pencil.and.outline", label: String(localized: "Annotate")) { [weak panel] in
                 panel?.onAnnotate?()
             },
+            zoomButton,
             ThumbnailButton(symbolName: "xmark", label: String(localized: "Unpin")) { [weak panel] in
                 panel?.onUnpin?()
             },
@@ -172,8 +206,14 @@ private final class PinnedScreenshotCard: NSView {
             return panel?.fileURL?()
         }
         fileDrag.onDrop = { [weak panel] in panel?.onDrop?() }
-        fileDrag.onDragEnd = { [weak self] in self?.refreshHoverAfterDrag() }
+        fileDrag.onDragEnd = { [weak self] in self?.refreshHover() }
         needsLayout = true
+    }
+
+    private func showZoomMenu() {
+        guard let panel = window as? PinnedScreenshotPanel else { return }
+        panel.makeZoomMenu().popUp(positioning: nil, at: zoomButton.frame.origin, in: self)
+        refreshHover()
     }
 
     func setActionsEnabled(_ enabled: Bool) {
@@ -208,7 +248,7 @@ private final class PinnedScreenshotCard: NSView {
             picture.frame = placement.imageBounds
             controls.frame = bounds
             for (index, button) in buttons.enumerated() {
-                // The file-drag handle sits between Annotate and Unpin.
+                // The file-drag handle sits between Zoom and Unpin.
                 button.frame = buttonFrame(at: index == buttons.count - 1 ? index + 1 : index)
                 button.placeLook(in: button.frame)
             }
@@ -255,11 +295,12 @@ private final class PinnedScreenshotCard: NSView {
         updateControls()
     }
 
-    private func refreshHoverAfterDrag() {
-        // Dragging out of the card can skip mouseExited.
+    private func refreshHover() {
+        // Dragging and menu tracking can skip mouseExited.
         guard let window else { return }
         let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
         isHovered = bounds.contains(convert(point, from: nil))
+        buttons.forEach { $0.refreshHover() }
         updateControls()
     }
 
@@ -277,10 +318,6 @@ private final class PinnedScreenshotCard: NSView {
 
     override func mouseDown(with event: NSEvent) {
         window?.performDrag(with: event)
-    }
-
-    override func magnify(with event: NSEvent) {
-        (window as? PinnedScreenshotPanel)?.zoom(by: 1 + event.magnification, at: event.locationInWindow)
     }
 
     override func scrollWheel(with event: NSEvent) {
