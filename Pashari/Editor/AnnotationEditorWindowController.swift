@@ -17,6 +17,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private lazy var toolbar = NSHostingView(
         rootView: EditorToolbarView(
             model: model,
+            onRemoveBackground: { [weak self] in self?.removeBackground() },
             // The same as ⌘Z and ⇧⌘Z. While text is being typed, they take
             // back the typing; going past it to the picture underneath would
             // leave the text field over the wrong spot, say after a crop is
@@ -198,6 +199,44 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     // MARK: - Actions
 
     @discardableResult
+    func removeBackground(
+        using remove: @escaping (CGImage) async throws -> CGImage = BackgroundRemover.remove(from:)
+    ) -> Task<Void, Never>? {
+        guard !model.isBusy, model.document.cutout == nil, window.attachedSheet == nil else { return nil }
+        canvas.finishEditing()
+        guard let input = model.screenshot.cropped(to: model.visibleRect) else {
+            showRemovalError(CaptureError.cannotApplyEdits)
+            return nil
+        }
+        model.backgroundRemoval = Task {
+            var cutout: CGImage?
+            do {
+                try Task.checkCancellation()
+                cutout = try await remove(input.image)
+            } catch {
+                if !Task.isCancelled { showRemovalError(error) }
+            }
+            model.backgroundRemoval = nil
+            if let cutout, !Task.isCancelled {
+                model.applyCutout(cutout)
+            }
+        }
+        return model.backgroundRemoval
+    }
+
+    private func showRemovalError(_ error: Error) {
+        // A modal alert would end a selection or recording started while Vision was working.
+        let message: String
+        if case CaptureError.noSubjectFound = error {
+            message = error.localizedDescription
+        } else {
+            Log.app.error("Background removal failed: \(error.localizedDescription)")
+            message = String(localized: "The background could not be removed")
+        }
+        CaptureFeedbackView(message: message).show(on: window.screen ?? NSScreen.main, for: .seconds(3))
+    }
+
+    @discardableResult
     func pinToScreen() -> Task<Void, Never>? {
         guard let onPin else { return nil }
         return deliver(errorTitle: String(localized: "The screenshot could not be pinned"), to: onPin)
@@ -223,7 +262,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     ) -> Task<Void, Never>? {
         // Encoding a large screenshot takes a moment. A second click on Save
         // (or a held-down ⌘S) in that time would save it twice.
-        guard !model.isExporting, window.attachedSheet == nil else { return nil }
+        guard !model.isBusy, window.attachedSheet == nil else { return nil }
         canvas.finishEditing()
         let screenshot: Screenshot
         do {
@@ -273,6 +312,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        model.backgroundRemoval?.cancel()
         window.delegate = nil
         let result = thumbnailResult
         thumbnailResult = nil

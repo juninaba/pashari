@@ -88,6 +88,23 @@ struct CaptureStorageTests {
         #expect(!manager.fileExists(atPath: file.url.path))
     }
 
+    @Test func recoveryKeepsTheCutoutPresentationWithoutChangingThePNG() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = makeModel()
+        model.applyCutout(TestImages.make(
+            width: 200, height: 120, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+            patchRect: CGRect(x: 20, y: 20, width: 120, height: 80)
+        ))
+        let cutout = try model.flattened()
+        let stopped = try await writeAndReleaseRun(cutout, root: root)
+        let storage = CaptureStorage(rootDirectory: root)
+        let recovered = try PendingCapture(restoring: stopped.url, storage: storage)
+
+        #expect(recovered.isCutout)
+        #expect(try await recovered.file().data == ScreenshotWriter.pngData(for: cutout))
+    }
+
     @Test func aTruncatedPNGStaysAvailableToDiscardAfterRestoreFails() async throws {
         let manager = FileManager.default
         let root = manager.temporaryDirectory.appending(path: UUID().uuidString)

@@ -10,8 +10,17 @@ struct AnnotationDocument: Equatable {
     /// The part of the image to keep, in image points. nil keeps all of it.
     var cropRect: CGRect?
 
+    /// The visible area when the background was removed. Later crops and
+    /// annotations still use the original screenshot's coordinates.
+    struct Cutout: Equatable {
+        let screenshot: Screenshot
+        let origin: CGPoint
+    }
+
+    var cutout: Cutout?
+
     var isEmpty: Bool {
-        annotations.isEmpty && cropRect == nil
+        annotations.isEmpty && cropRect == nil && cutout == nil
     }
 
     /// The number the next badge gets: one more than the highest so far.

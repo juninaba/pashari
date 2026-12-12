@@ -491,6 +491,16 @@
         }
       }
     },
+    "No subject found. Try cropping closer to the subject." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被写体が見つかりませんでした。「切り抜き」で範囲を絞ってから、もう一度お試しください。"
+          }
+        }
+      }
+    },
     "No text found" : {
       "localizations" : {
         "ja" : {
@@ -781,12 +791,32 @@
         }
       }
     },
+    "Remove Background" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景を削除"
+          }
+        }
+      }
+    },
     "Remove Unsaved Files" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "未保存のファイルを破棄"
+          }
+        }
+      }
+    },
+    "Removing background…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景を削除中…"
           }
         }
       }
@@ -971,12 +1001,12 @@
         }
       }
     },
-    "The annotations and crop could not be applied to the screenshot." : {
+    "The background could not be removed" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "注釈と切り抜きをスクリーンショットに反映できませんでした。"
+            "value" : "背景を削除できませんでした"
           }
         }
       }
@@ -997,6 +1027,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "キャプチャするディスプレイが見つかりませんでした。"
+          }
+        }
+      }
+    },
+    "The edits could not be applied to the screenshot." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編集内容をスクリーンショットに反映できませんでした。"
           }
         }
       }

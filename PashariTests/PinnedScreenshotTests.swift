@@ -51,6 +51,186 @@ struct PinnedScreenshotTests {
         try await waitFor { !FileManager.default.fileExists(atPath: file.url.path) }
     }
 
+    @Test func aCutoutFloatsWithoutPaperAndKeepsTransparencyInTheCopiedAndSavedPNG() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let model = EditorModel(screenshot: fixture.screenshot)
+        model.applyCutout(TestImages.make(
+            width: 320, height: 200, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+            patchRect: CGRect(x: 120, y: 50, width: 80, height: 100)
+        ))
+        let capture = PendingCapture(screenshot: try model.flattened(), storage: fixture.thumbnails.storage)
+        let file = try await capture.fileURL()
+        let reloaded = try await capture.screenshot()
+        #expect(reloaded.isCutout)
+        #expect(TestImages.pixel(of: reloaded.image, x: 0, y: 0).alpha == 0)
+        #expect(TestImages.pixel(of: reloaded.image, x: 160, y: 100) == .red)
+        let panel = try fixture.show(capture)
+        let layer = try #require(panel.contentView?.layer)
+        #expect((layer.backgroundColor?.alpha ?? 0) < 0.02 && layer.borderWidth == 0)
+
+        // The first delivery marks the pin as delivered after the write finishes.
+        panel.onSave?()
+        try await waitFor { !fixture.pins.hasPendingCaptures }
+        let saved = fixture.output.appending(path: file.lastPathComponent)
+        let png = try Data(contentsOf: file)
+        #expect(try Data(contentsOf: saved) == png)
+
+        panel.onCopy?()
+        try await waitFor { fixture.pasteboard.data(forType: .png) != nil }
+        #expect(fixture.pasteboard.data(forType: .png) == png)
+    }
+
+    @Test(arguments: [false, true])
+    func aSecondPinLeavesTheCutoutReachable(whileLoading: Bool) async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let storage = fixture.thumbnails.storage
+        let cutout = Screenshot(
+            image: TestImages.make(
+                width: 400, height: 200, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+                patchRect: CGRect(x: 160, y: 40, width: 80, height: 30)
+            ),
+            scale: 1, capturedAt: Date(), isCutout: true
+        )
+        let first = PendingCapture(screenshot: cutout, storage: storage)
+        let second = PendingCapture(
+            screenshot: Screenshot(image: TestImages.make(width: 400, height: 200), scale: 1, capturedAt: Date()),
+            storage: storage
+        )
+        _ = try await first.fileURL()
+        _ = try await second.fileURL()
+
+        let earlier = try fixture.show(first)
+        let image = earlier.imageFrame
+        func canReachSubject() -> Bool {
+            for x in stride(from: 165, through: 235, by: 10) {
+                for y in [45, 55, 65] {
+                    let point = CGPoint(x: image.minX + CGFloat(x), y: image.maxY - CGFloat(y))
+                    if NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == earlier.windowNumber {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+        if !whileLoading { try await waitFor { canReachSubject() } }
+        let later = try fixture.show(second)
+        try await waitUntilOnScreen(later)
+        #expect(!later.frame.intersects(earlier.toolbarFrame))
+
+        if whileLoading {
+            // The subject was unknown when the second pin was placed.
+            try await waitFor { earlier.keepControlsVisible }
+        } else {
+            #expect(canReachSubject())
+            earlier.contentView?.mouseEntered(with: try #require(NSEvent.enterExitEvent(
+                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: earlier.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+            )))
+        }
+        let unpin = try await visibleUnpinButton(in: earlier)
+        _ = unpin.accessibilityPerformPress()
+        #expect(fixture.pins.panels == [later])
+    }
+
+    @Test func croppingAwayTheEntireSubjectLeavesAReachableUnpinButton() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let model = EditorModel(screenshot: fixture.screenshot)
+        model.applyCutout(TestImages.make(
+            width: 320, height: 200, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+            patchRect: CGRect(x: 120, y: 50, width: 80, height: 100)
+        ))
+        model.crop(to: CGRect(x: 0, y: 0, width: 40, height: 40))
+        try await fixture.pins.show(model.flattened())
+        let panel = try #require(fixture.pins.panels.first)
+        let unpin = try await visibleUnpinButton(in: panel)
+        _ = unpin.accessibilityPerformPress()
+        #expect(fixture.pins.panels.isEmpty)
+        #expect(fixture.thumbnails.hasPendingCaptures)
+    }
+
+    @Test func aMissingCutoutPreviewStillLetsTheUserUnpin() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let storage = fixture.thumbnails.storage
+        let model = EditorModel(screenshot: fixture.screenshot)
+        model.applyCutout(fixture.screenshot.image)
+        let capture = PendingCapture(screenshot: try model.flattened(), storage: storage)
+        let file = try await capture.fileURL()
+        try FileManager.default.removeItem(at: file)
+        var errors: [Error] = []
+        let pins = PinnedScreenshotController(storage: storage, showError: { error, _ in errors.append(error) })
+        var returned: PendingCapture?
+        pins.onUnpin = { capture, _ in returned = capture }
+
+        try #require(pins.show(capture))
+        let panel = try #require(pins.panels.first)
+        defer { panel.close() }
+        try await waitFor { !errors.isEmpty }
+        let unpin = try await visibleUnpinButton(in: panel)
+        _ = unpin.accessibilityPerformPress()
+        #expect(returned === capture)
+        #expect(!pins.hasPendingCaptures)
+        #expect(pins.panels.isEmpty)
+    }
+
+    @Test func transparentMarginsAndGapsPassClicksThroughEvenWhileHovering() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let context = try #require(CGContext(
+            data: nil, width: 320, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(gray: 0.5, alpha: 1))
+        context.fill(CGRect(x: 40, y: 80, width: 60, height: 40))
+        context.fill(CGRect(x: 220, y: 80, width: 60, height: 40))
+        let model = EditorModel(screenshot: fixture.screenshot)
+        model.applyCutout(try #require(context.makeImage()))
+        try await fixture.pins.show(model.flattened())
+        let panel = try #require(fixture.pins.panels.first)
+        let content = try #require(panel.contentView)
+        let originalSize = panel.imageFrame.size
+        func hitsPin(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            let frame = panel.imageFrame
+            let point = CGPoint(
+                x: frame.minX + x * frame.width / originalSize.width,
+                y: frame.minY + y * frame.height / originalSize.height
+            )
+            return NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == panel.windowNumber
+        }
+        try await waitFor { hitsPin(35, 50) && hitsPin(125, 50) }
+        #expect(!hitsPin(10, 10))
+        #expect(!hitsPin(80, 50))
+
+        content.mouseEntered(with: try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+        )))
+        _ = try await visibleUnpinButton(in: panel)
+        #expect(!hitsPin(10, 10))
+        #expect(!hitsPin(80, 50))
+        #expect(hitsPin(35, 50))
+
+        panel.makeZoomMenu().performActionForItem(at: 0)
+        #expect(panel.imageFrame.width > originalSize.width)
+        try await waitFor { hitsPin(35, 50) && hitsPin(125, 50) }
+        #expect(!hitsPin(80, 50))
+    }
+
+    private func visibleUnpinButton(in panel: PinnedScreenshotPanel) async throws -> ThumbnailButton {
+        let content = try #require(panel.contentView)
+        content.layoutSubtreeIfNeeded()
+        let unpin = try #require(content.subviews.compactMap { $0 as? ThumbnailButton }.last)
+        let buttonCenter = panel.convertPoint(toScreen: CGPoint(x: unpin.frame.midX, y: unpin.frame.midY))
+        try await waitFor {
+            NSWindow.windowNumber(at: buttonCenter, belowWindowWithWindowNumber: 0) == panel.windowNumber
+        }
+        return unpin
+    }
+
     @Test func aCompletedDropLeavesThePinAndTheReceiversFileInPlace() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }

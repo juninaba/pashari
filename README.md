@@ -160,6 +160,16 @@ area in solid black. **Blur** softens the pixels underneath.
 - Use ⌘Z to undo and ⇧⌘Z to redo. The crop and marks become part of the
   image when you copy, save or pin it, or when you close the editor.
 
+### Removing backgrounds
+
+Right-click a screenshot thumbnail and choose **Remove Background**, or
+click the dotted person icon next to Crop in the editor. Pashari finds
+the subjects on your Mac. To isolate one subject, crop around it first.
+
+The checkerboard shows which parts will be transparent. Your annotations
+stay editable, and ⌘Z restores the background. Copy or save a transparent
+PNG at the current crop's full resolution, or pin the subjects to your screen.
+
 ### Pinning screenshots
 
 Choose **Pin to Screen** from a thumbnail or the editor to keep a reference
@@ -170,6 +180,10 @@ Hover over a pin to see its controls. Click the magnifying glass for
 **Zoom In**, **Zoom Out** or **Original Size**. Large images shrink to fit
 the display. Scroll to zoom around the pointer or Option-scroll to adjust
 opacity.
+
+On a [cutout](#removing-backgrounds), clicks through transparent areas go
+to the app underneath. Hover over a subject to reveal the controls. If you
+crop away every subject, the controls stay visible so you can unpin the image.
 
 Copying, saving or dragging the PNG by its **Drag File** handle leaves the
 pin in place. **Annotate** opens it in the editor. Pashari keeps pins out

@@ -24,6 +24,16 @@ enum EditorStyle {
         dark: NSColor(white: 1, alpha: 0.09)
     )
 
+    /// Drawn beneath transparent pixels only on the editor canvas.
+    static let transparencyGrid = NSColor(patternImage: NSImage(size: CGSize(width: 16, height: 16), flipped: false) { rect in
+        NSColor(white: 0.96, alpha: 1).setFill()
+        rect.fill()
+        NSColor(white: 0.84, alpha: 1).setFill()
+        CGRect(x: 0, y: 0, width: 8, height: 8).fill()
+        CGRect(x: 8, y: 8, width: 8, height: 8).fill()
+        return true
+    })
+
     private static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light

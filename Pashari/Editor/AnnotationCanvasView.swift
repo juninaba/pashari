@@ -119,6 +119,11 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         let visible = model.visibleRect
 
         context.saveGState()
+        let showsGrid = model.document.cutout != nil || model.screenshot.isCutout
+        if showsGrid {
+            EditorStyle.transparencyGrid.setFill()
+            dirtyRect.fill()
+        }
         // From here on, coordinates are image points: the visible part's
         // top-left corner sits at the view's top-left corner.
         context.translateBy(x: -visible.minX, y: -visible.minY)
@@ -147,12 +152,18 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let draft, Self.isLargeEnough(draft.shape) {
             annotations.append(draft)
         }
+        // A blur replaces image pixels. Keep the grid beneath that operation.
+        let blurredImage = model.blurredImage(for: annotations)
+        let isolateBlur = showsGrid && blurredImage != nil
+        if isolateBlur { context.beginTransparencyLayer(auxiliaryInfo: nil) }
         AnnotationRenderer.draw(
             annotations,
             over: model.screenshot,
-            blurredImage: model.blurredImage(for: annotations),
+            cutout: model.document.cutout,
+            blurredImage: blurredImage,
             in: context
         )
+        if isolateBlur { context.endTransparencyLayer() }
 
         if model.editingTextID == nil,
            let selected = annotations.first(where: { $0.id == model.selectedID })
@@ -224,7 +235,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     // MARK: - Mouse
 
     override func mouseDown(with event: NSEvent) {
-        guard !model.isExporting else { return }
+        guard !model.isBusy else { return }
         if textView != nil {
             commitText()
             if model.tool == .text { return }
