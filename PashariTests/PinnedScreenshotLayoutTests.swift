@@ -53,6 +53,45 @@ struct PinnedScreenshotLayoutTests {
         #expect(screen.contains(second.frame))
     }
 
+    @Test(arguments: [false, true])
+    func aNewPinLeavesTheSubjectAndToolbarOfACutoutExposed(screenFilling: Bool) {
+        let capture = CGRect(x: -1150, y: 300, width: 400, height: 200)
+        let first = PinnedScreenshotLayout.initialPlacement(
+            imageSize: capture.size, captureFrame: capture, visibleFrame: screen
+        )
+        let subject = CGRect(x: capture.midX - 12, y: capture.midY - 12, width: 24, height: 24)
+        let second = PinnedScreenshotLayout.initialPlacement(
+            imageSize: screenFilling ? screen.size : capture.size,
+            captureFrame: screenFilling ? nil : capture,
+            visibleFrame: screen,
+            occupiedFrames: [first.frame],
+            cutoutTargets: [subject, first.toolbarFrame]
+        )
+
+        #expect(!second.frame.intersects(subject))
+        #expect(!second.frame.intersects(first.toolbarFrame))
+        #expect(screen.contains(second.frame))
+        if !screenFilling { #expect(second.imageSize == capture.size) }
+    }
+
+    @Test func movingDiagonallyKeepsTheSecondPinAtFullSizeOnASmallScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 800, height: 540)
+        let size = CGSize(width: 400, height: 200)
+        let first = PinnedScreenshotLayout.initialPlacement(
+            imageSize: size, captureFrame: nil, visibleFrame: screen
+        )
+        let subject = CGRect(x: 350, y: 330, width: 24, height: 24)
+        let second = PinnedScreenshotLayout.initialPlacement(
+            imageSize: size, captureFrame: nil, visibleFrame: screen,
+            occupiedFrames: [first.frame], cutoutTargets: [subject, first.toolbarFrame]
+        )
+
+        #expect(second.imageSize == size)
+        #expect(screen.contains(second.frame))
+        #expect(!second.frame.intersects(subject))
+        #expect(!second.frame.intersects(first.toolbarFrame))
+    }
+
     @Test func aSecondPinOffsetsFromAnOriginRoundedByAppKit() {
         let visibleFrame = CGRect(x: 0, y: 0, width: 1024, height: 799)
         let imageSize = CGSize(width: 160, height: 100)

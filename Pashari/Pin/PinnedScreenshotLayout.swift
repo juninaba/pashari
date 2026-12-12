@@ -26,14 +26,21 @@ enum PinnedScreenshotLayout {
         var imageFrame: CGRect {
             imageBounds.offsetBy(dx: frame.minX, dy: frame.minY)
         }
+
+        var toolbarFrame: CGRect {
+            let width = min(frame.width, maximumToolbarWidth)
+            return CGRect(x: frame.midX - width / 2, y: frame.minY, width: width, height: toolbarHeight)
+        }
     }
 
     static func initialPlacement(
         imageSize: CGSize,
         captureFrame: CGRect?,
         visibleFrame: CGRect,
-        occupiedFrames: [CGRect] = []
+        occupiedFrames: [CGRect] = [],
+        cutoutTargets: [CGRect] = []
     ) -> Placement {
+        let cutoutTargets = cutoutTargets.filter { $0.intersects(visibleFrame) }
         let scale = min(1, fittingScale(for: imageSize, in: visibleFrame))
         let size = scaledSize(imageSize, by: scale)
         let cardSize = cardSize(for: size)
@@ -56,6 +63,7 @@ enum PinnedScreenshotLayout {
             // AppKit can round the window's position when it is displayed.
             let tolerance: CGFloat = 1
             let roundedFrame = frame.insetBy(dx: -tolerance, dy: -tolerance)
+            if cutoutTargets.contains(where: { roundedFrame.intersects($0) }) { return true }
             return occupiedFrames.contains { earlier in
                 let sameOrigin = abs(earlier.minX - frame.minX) < tolerance
                     && abs(earlier.minY - frame.minY) < tolerance
@@ -65,8 +73,8 @@ enum PinnedScreenshotLayout {
 
         func availableFrame(startingAt frame: CGRect) -> CGRect? {
             guard needsOffset(frame) else { return frame }
-            for step in 1...occupiedFrames.count {
-                let offset = CGFloat(step) * cascadeStep
+            for step in occupiedFrames.indices {
+                let offset = CGFloat(step + 1) * cascadeStep
                 for direction: CGFloat in [1, -1] {
                     let shifted = confined(
                         frame.offsetBy(dx: offset * direction, dy: -offset * direction), to: visibleFrame
@@ -74,7 +82,26 @@ enum PinnedScreenshotLayout {
                     if !needsOffset(shifted) { return shifted }
                 }
             }
-            return nil
+            // A cutout's exposed edge can be transparent. Try the closest
+            // position clear of both the draggable patch and the toolbar.
+            guard !cutoutTargets.isEmpty else { return nil }
+            let gap: CGFloat = 2
+            let xs = [frame.minX] + cutoutTargets.flatMap { [$0.maxX + gap, $0.minX - frame.width - gap] }
+            let ys = [frame.minY] + cutoutTargets.flatMap { [$0.maxY + gap, $0.minY - frame.height - gap] }
+            var closest: CGRect?
+            var distance = CGFloat.infinity
+            for x in xs where x >= visibleFrame.minX && x + frame.width <= visibleFrame.maxX {
+                for y in ys where y >= visibleFrame.minY && y + frame.height <= visibleFrame.maxY {
+                    let shift = hypot(x - frame.minX, y - frame.minY)
+                    guard shift < distance else { continue }
+                    let candidate = CGRect(origin: CGPoint(x: x, y: y), size: frame.size)
+                    if !needsOffset(candidate) {
+                        closest = candidate
+                        distance = shift
+                    }
+                }
+            }
+            return closest
         }
 
         let frame = confined(CGRect(origin: location, size: cardSize), to: visibleFrame)
@@ -85,13 +112,16 @@ enum PinnedScreenshotLayout {
         // If moving the pin cannot uncover the ones underneath, try smaller
         // sizes with a wider margin around the new pin.
         var placement = Placement(frame: frame, imageSize: size)
-        for step in 1...occupiedFrames.count {
-            let margin = CGFloat(step) * cascadeStep
+        let maximumMargin = cutoutTargets.isEmpty
+            ? CGFloat(occupiedFrames.count) * cascadeStep
+            : min(visibleFrame.width, visibleFrame.height) / 2
+        for margin in stride(from: cascadeStep, through: maximumMargin, by: cascadeStep) {
             let inset = visibleFrame.insetBy(dx: margin, dy: margin)
             guard inset.width >= minimumCardWidth, inset.height >= toolbarHeight + border + minimumPictureSide else {
                 break
             }
             let reducedSize = scaledSize(imageSize, by: min(scale, fittingScale(for: imageSize, in: inset)))
+            guard reducedSize != placement.imageSize else { continue }
             let reducedCard = Self.cardSize(for: reducedSize)
             let reducedFrame = CGRect(
                 x: frame.midX - reducedCard.width / 2, y: frame.midY - reducedCard.height / 2,

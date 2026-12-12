@@ -21,6 +21,11 @@ final class PinnedScreenshotPanel: NSPanel, NSWindowDelegate {
     }
 
     var imageFrame: CGRect { placement.imageFrame }
+    var toolbarFrame: CGRect { placement.toolbarFrame }
+    var keepControlsVisible: Bool {
+        get { card.keepControlsVisible }
+        set { card.keepControlsVisible = newValue }
+    }
 
     init(imageSize: CGSize, placement: PinnedScreenshotLayout.Placement, isCutout: Bool = false) {
         originalSize = imageSize
@@ -52,13 +57,9 @@ final class PinnedScreenshotPanel: NSPanel, NSWindowDelegate {
         card.setActionsEnabled(enabled)
     }
 
-    func show(_ image: CGImage, keepControlsVisible: Bool) {
-        card.show(image, keepControlsVisible: keepControlsVisible)
+    func show(_ image: CGImage) {
+        card.show(image)
         invalidateShadow()
-    }
-
-    func showPreviewFailure() {
-        card.showPreviewFailure()
     }
 
     func place(in visibleFrame: CGRect) {
@@ -150,7 +151,11 @@ private final class PinnedScreenshotCard: NSView {
     private var hoverTracking: NSTrackingArea?
     private var actionsEnabled = true
     private var isHovered = false
-    private var keepControlsVisible = false
+    var keepControlsVisible = false {
+        didSet {
+            if oldValue != keepControlsVisible { updateControls() }
+        }
+    }
     private var hoverExitTask: Task<Void, Error>?
 
     init(placement: PinnedScreenshotLayout.Placement, isCutout: Bool) {
@@ -236,7 +241,7 @@ private final class PinnedScreenshotCard: NSView {
         updateControls()
     }
 
-    func show(_ image: CGImage, keepControlsVisible: Bool) {
+    func show(_ image: CGImage) {
         fileDrag.show(image)
         if isCutout {
             cutout = image
@@ -248,17 +253,6 @@ private final class PinnedScreenshotCard: NSView {
                 picture.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.2), forKey: "develop")
             }
         }
-        if self.keepControlsVisible != keepControlsVisible {
-            self.keepControlsVisible = keepControlsVisible
-            updateControls()
-        }
-    }
-
-    func showPreviewFailure() {
-        // Keep a previous preview when only a resize failed.
-        guard isCutout, cutout == nil else { return }
-        keepControlsVisible = true
-        updateControls()
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -271,21 +265,19 @@ private final class PinnedScreenshotCard: NSView {
     override func layout() {
         super.layout()
         let placement = PinnedScreenshotLayout.Placement(frame: bounds, imageSize: imageSize)
-        let width = min(bounds.width, PinnedScreenshotLayout.maximumToolbarWidth)
-        let buttonWidth = width / CGFloat(buttons.count + 1)
+        let toolbar = placement.toolbarFrame
+        let buttonWidth = toolbar.width / CGFloat(buttons.count + 1)
         func buttonFrame(at index: Int) -> CGRect {
             CGRect(
-                x: (bounds.width - width) / 2 + CGFloat(index) * buttonWidth,
-                y: 0,
+                x: toolbar.minX + CGFloat(index) * buttonWidth,
+                y: toolbar.minY,
                 width: buttonWidth,
-                height: PinnedScreenshotLayout.toolbarHeight
+                height: toolbar.height
             )
         }
         CALayer.withoutAnimation {
             picture.frame = placement.imageBounds
-            controls.frame = CGRect(
-                x: (bounds.width - width) / 2, y: 0, width: width, height: PinnedScreenshotLayout.toolbarHeight
-            )
+            controls.frame = toolbar
             for (index, button) in buttons.enumerated() {
                 // The file-drag handle sits between Zoom and Unpin.
                 button.frame = buttonFrame(at: index == buttons.count - 1 ? index + 1 : index)
@@ -365,7 +357,7 @@ private final class PinnedScreenshotCard: NSView {
     }
 
     private func updateControls() {
-        // A fully transparent cutout has no pixels to hover over.
+        // Some cutouts have no exposed pixels to hover over.
         let opacity: Float = isHovered || keepControlsVisible ? 1 : 0
         let current = controls.presentation()?.opacity ?? controls.opacity
         CALayer.withoutAnimation { controls.opacity = opacity }

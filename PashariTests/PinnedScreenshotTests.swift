@@ -81,6 +81,59 @@ struct PinnedScreenshotTests {
         #expect(fixture.pasteboard.data(forType: .png) == png)
     }
 
+    @Test(arguments: [false, true])
+    func aSecondPinLeavesTheCutoutReachable(whileLoading: Bool) async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let storage = fixture.thumbnails.storage
+        let cutout = Screenshot(
+            image: TestImages.make(
+                width: 400, height: 200, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+                patchRect: CGRect(x: 160, y: 40, width: 80, height: 30)
+            ),
+            scale: 1, capturedAt: Date(), isCutout: true
+        )
+        let first = PendingCapture(screenshot: cutout, storage: storage)
+        let second = PendingCapture(
+            screenshot: Screenshot(image: TestImages.make(width: 400, height: 200), scale: 1, capturedAt: Date()),
+            storage: storage
+        )
+        _ = try await first.fileURL()
+        _ = try await second.fileURL()
+
+        let earlier = try fixture.show(first)
+        let image = earlier.imageFrame
+        func canReachSubject() -> Bool {
+            for x in stride(from: 165, through: 235, by: 10) {
+                for y in [45, 55, 65] {
+                    let point = CGPoint(x: image.minX + CGFloat(x), y: image.maxY - CGFloat(y))
+                    if NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == earlier.windowNumber {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+        if !whileLoading { try await waitFor { canReachSubject() } }
+        let later = try fixture.show(second)
+        try await waitUntilOnScreen(later)
+        #expect(!later.frame.intersects(earlier.toolbarFrame))
+
+        if whileLoading {
+            // The subject was unknown when the second pin was placed.
+            try await waitFor { earlier.keepControlsVisible }
+        } else {
+            #expect(canReachSubject())
+            earlier.contentView?.mouseEntered(with: try #require(NSEvent.enterExitEvent(
+                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: earlier.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+            )))
+        }
+        let unpin = try await visibleUnpinButton(in: earlier)
+        _ = unpin.accessibilityPerformPress()
+        #expect(fixture.pins.panels == [later])
+    }
+
     @Test func croppingAwayTheEntireSubjectLeavesAReachableUnpinButton() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }

@@ -1,6 +1,4 @@
 import AppKit
-import CoreImage
-import CoreImage.CIFilterBuiltins
 
 final class PinnedScreenshotController: NSObject {
     var onUnpin: ((PendingCapture, CGDirectDisplayID) -> Void)?
@@ -15,6 +13,25 @@ final class PinnedScreenshotController: NSObject {
         var busy = false
         var previewPixelSize = 0
         var previewTask: Task<Void, Never>?
+        var subjectPosition: CGPoint?
+
+        var subjectPoint: CGPoint? {
+            guard let subjectPosition else { return nil }
+            let frame = panel.imageFrame
+            return CGPoint(
+                x: frame.minX + frame.width * subjectPosition.x,
+                y: frame.maxY - frame.height * subjectPosition.y
+            )
+        }
+
+        var cutoutTargets: [CGRect] {
+            guard capture.isCutout else { return [] }
+            // Leave room to hover over the picture and then click its controls.
+            // The toolbar alone works even before the first preview arrives.
+            guard let subjectPoint else { return [panel.toolbarFrame] }
+            let patch = CGRect(origin: subjectPoint, size: .zero).insetBy(dx: -12, dy: -12)
+            return [patch, panel.toolbarFrame]
+        }
 
         init(capture: PendingCapture, panel: PinnedScreenshotPanel, displayID: CGDirectDisplayID) {
             self.capture = capture
@@ -87,7 +104,8 @@ final class PinnedScreenshotController: NSObject {
             imageSize: capture.pointSize,
             captureFrame: captureScreen == nil ? nil : capture.screenFrame,
             visibleFrame: screen.visibleFrame,
-            occupiedFrames: panels.map(\.frame)
+            occupiedFrames: panels.map(\.frame),
+            cutoutTargets: pins.flatMap(\.cutoutTargets)
         )
         let panel = PinnedScreenshotPanel(imageSize: capture.pointSize, placement: placement, isCutout: capture.isCutout)
         let pin = Pin(capture: capture, panel: panel, displayID: displayID)
@@ -106,6 +124,7 @@ final class PinnedScreenshotController: NSObject {
             if let id = pin.panel.screen?.displayID { pin.displayID = id }
             if self?.scrollCaptureArea != nil { self?.updateVisibility(of: pin) }
             self?.refreshPreview(pin)
+            self?.updateCutoutControls()
         }
         pins.append(pin)
         updateVisibility(of: pin)
@@ -149,36 +168,69 @@ final class PinnedScreenshotController: NSObject {
         pin.previewPixelSize = pixels
         pin.previewTask?.cancel()
         pin.previewTask = Task { [weak self, weak pin, capture = pin.capture] in
+            var previewError: Error?
             do {
                 // Scrolling sends many intermediate sizes. Keep the
                 // current bitmap visible while those events settle.
                 if !firstPreview { try await Task.sleep(for: .milliseconds(100)) }
                 try Task.checkCancellation()
                 let image = try await capture.thumbnail(maxPixelSize: pixels)
-                let empty = capture.isCutout ? await Self.isFullyTransparent(image) : false
                 try Task.checkCancellation()
-                pin?.panel.show(image, keepControlsVisible: empty)
-            } catch {
+                let subject = capture.isCutout ? await Self.subjectPosition(in: image) : nil
                 guard !Task.isCancelled, let pin else { return }
-                pin.panel.showPreviewFailure()
-                self?.showError(error, String(localized: "The screenshot could not be opened"))
+                pin.subjectPosition = subject
+                pin.panel.show(image)
+            } catch {
+                previewError = error
+            }
+            guard !Task.isCancelled, let pin else { return }
+            pin.previewTask = nil
+            self?.updateCutoutControls()
+            if let previewError {
+                self?.showError(previewError, String(localized: "The screenshot could not be opened"))
             }
         }
     }
 
-    private nonisolated static let previewContext = CIContext()
-
-    /// Check the displayed pixels, including when a crop removed every subject.
+    /// Find a solid patch to leave exposed. Sample the preview at a bounded
+    /// resolution and store its position relative to the image for later zooms.
     @concurrent
-    private static func isFullyTransparent(_ image: CGImage) async -> Bool {
-        let input = CIImage(cgImage: image)
-        let maximum = CIFilter.areaMaximumAlpha()
-        maximum.inputImage = input
-        maximum.extent = input.extent
-        guard let pixel = maximum.outputImage else { return true }
-        var alpha: UInt8 = 0
-        previewContext.render(pixel, toBitmap: &alpha, rowBytes: 1, bounds: pixel.extent, format: .A8, colorSpace: nil)
-        return alpha == 0
+    private static func subjectPosition(in image: CGImage) async -> CGPoint? {
+        let width = min(image.width, 128)
+        let height = min(image.height, 128)
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.setBlendMode(.copy)
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        defer { withExtendedLifetime(context) {} }
+        var maximum: UInt8 = 0
+        var position: CGPoint?
+        for y in 0..<height {
+            let row = pixels + y * context.bytesPerRow
+            for x in 0..<width where row[4 * x + 3] > maximum {
+                maximum = row[4 * x + 3]
+                position = CGPoint(
+                    x: (CGFloat(x) + 0.5) / CGFloat(width),
+                    y: (CGFloat(y) + 0.5) / CGFloat(height)
+                )
+                if maximum == 255 { return position }
+            }
+        }
+        return position
+    }
+
+    private func updateCutoutControls() {
+        for (index, pin) in pins.enumerated() where pin.capture.isCutout && pin.previewTask == nil {
+            // Another pin may arrive before this preview tells us where the subject is.
+            let covered = pin.subjectPoint.map { point in
+                pins.dropFirst(index + 1).contains { $0.panel.frame.contains(point) }
+            } ?? true
+            pin.panel.keepControlsVisible = covered
+        }
     }
 
     private func copy(_ pin: Pin) {
@@ -263,6 +315,7 @@ final class PinnedScreenshotController: NSObject {
         pin.previewTask?.cancel()
         pin.panel.close()
         pins.removeAll { $0 === pin }
+        updateCutoutControls()
     }
 
     @objc private func screensDidChange() {
