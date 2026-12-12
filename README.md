@@ -57,8 +57,11 @@ Choose **Pin to Screen** on a screenshot thumbnail or in the annotation
 editor. The editor includes your annotations and crop in the pin. A pin
 opens at its original point size and uses the capture location when it fits.
 Larger images, including long scroll captures, shrink to fit the display.
-Drag the image to move it, scroll or pinch to resize it, and hold Option
-while scrolling to change its opacity. These interactions leave keyboard
+Drag the image to move it. Hover over it and click the magnifying glass
+to **Zoom In**, **Zoom Out**, or return to **Original Size**. If the
+original is larger than the screen, it scales to fit. You can also scroll
+over the image to resize it, using two fingers on a trackpad. Hold Option
+while scrolling to change opacity. These interactions leave keyboard
 focus in the app you are using.
 
 Hover over the pin to copy, save, annotate, drag the PNG to another app,

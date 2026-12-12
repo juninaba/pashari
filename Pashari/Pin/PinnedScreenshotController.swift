@@ -148,7 +148,7 @@ final class PinnedScreenshotController: NSObject {
         pin.previewTask?.cancel()
         pin.previewTask = Task { [weak self, weak pin, capture = pin.capture] in
             do {
-                // Pinch and scroll send many intermediate sizes. Keep the
+                // Scrolling sends many intermediate sizes. Keep the
                 // current bitmap visible while those events settle.
                 if !firstPreview { try await Task.sleep(for: .milliseconds(100)) }
                 try Task.checkCancellation()
