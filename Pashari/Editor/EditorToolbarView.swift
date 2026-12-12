@@ -6,6 +6,7 @@ struct EditorToolbarView: View {
     @Bindable var model: EditorModel
     let onUndo: () -> Void
     let onRedo: () -> Void
+    let onRemoveBackground: () -> Void
     let onPin: () -> Void
     let onCopy: () -> Void
     let onSave: () -> Void
@@ -15,6 +16,15 @@ struct EditorToolbarView: View {
             group {
                 ForEach(EditorTool.allCases) { tool in
                     toolButton(tool)
+                }
+                if model.isRemovingBackground {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 30, height: 30)
+                        .accessibilityLabel(String(localized: "Removing Background…"))
+                } else {
+                    iconButton("wand.and.stars", label: String(localized: "Remove Background"), action: onRemoveBackground)
+                        .disabled(model.screenshot.isCutout)
                 }
             }
             group {
@@ -49,7 +59,7 @@ struct EditorToolbarView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: Self.height)
-        .disabled(model.isExporting)
+        .disabled(model.isBusy)
     }
 
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

@@ -429,7 +429,10 @@ struct ThumbnailControllerTests {
         #expect(FileManager.default.fileExists(atPath: file.path))
 
         var annotated: Screenshot?
-        controller.onAnnotate = { annotated = $0 }
+        controller.onAnnotate = { screenshot, removingBackground in
+            #expect(!removingBackground)
+            annotated = screenshot
+        }
         restoredCard.onAnnotate?()
         for _ in 0..<100 where annotated == nil {
             try await Task.sleep(for: .milliseconds(10))
@@ -1001,6 +1004,7 @@ struct ThumbnailControllerTests {
             String(localized: "Copy Text"),
             String(localized: "Save"),
             String(localized: "Annotate"),
+            String(localized: "Remove Background"),
             String(localized: "Pin to Screen"),
             "",
             String(localized: "Close"),
@@ -1009,7 +1013,7 @@ struct ThumbnailControllerTests {
         for view in [card as NSView, card.previewView, button] {
             let menu = try #require(view.menu(for: event))
             #expect(menu.items.map(\.title) == expectedTitles)
-            #expect(menu.items[5].isSeparatorItem)
+            #expect(menu.items[6].isSeparatorItem)
             #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.isEnabled })
         }
 

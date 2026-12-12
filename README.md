@@ -160,6 +160,17 @@ area in solid black. **Blur** softens the pixels underneath.
 - Use ⌘Z to undo and ⇧⌘Z to redo. The crop and marks become part of the
   image when you copy, save or pin it, or when you close the editor.
 
+### Removing a background
+
+Right-click a screenshot thumbnail and choose **Remove Background**, or
+click the magic wand next to Crop in the editor. Pashari finds the subjects
+on your Mac and shows a checkerboard where the background is transparent.
+To isolate one subject, crop around it first.
+
+The image keeps its dimensions and your marks stay editable. Press ⌘Z to
+bring the background back. Copy or save the transparent PNG, or choose
+**Pin to Screen** to float the cutout above your work without a frame.
+
 ### Pinning screenshots
 
 Choose **Pin to Screen** from a thumbnail or the editor to keep a reference

@@ -8,7 +8,13 @@ import Observation
 /// `onToolChange` and `onStyleChange` instead.
 @Observable
 final class EditorModel {
-    let screenshot: Screenshot
+    private struct State: Equatable {
+        let screenshot: Screenshot
+        let document: AnnotationDocument
+    }
+
+    private var history: History<State>
+    var screenshot: Screenshot { history.current.screenshot }
     private let renderBlur: @MainActor (Screenshot) -> CGImage?
 
     var tool: EditorTool = .arrow {
@@ -40,8 +46,8 @@ final class EditorModel {
     /// cannot change meanwhile: a change would be missing from the result,
     /// and lost when the window closes after it.
     var isExporting = false
-
-    private var history = History(AnnotationDocument())
+    var isRemovingBackground = false
+    var isBusy: Bool { isExporting || isRemovingBackground }
 
     /// The mark picked with the select tool. Not part of the undo history:
     /// selecting something is not a change to the picture.
@@ -97,20 +103,20 @@ final class EditorModel {
     @ObservationIgnored var onToolChange: (() -> Void)?
     @ObservationIgnored var onStyleChange: (() -> Void)?
 
-    @ObservationIgnored private var hasAttemptedBlur = false
+    @ObservationIgnored private var blurSource: CGImage?
     @ObservationIgnored private var cachedBlurredImage: CGImage?
 
     init(
         screenshot: Screenshot,
         renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:)
     ) {
-        self.screenshot = screenshot
+        history = History(State(screenshot: screenshot, document: AnnotationDocument()))
         self.renderBlur = renderBlur
     }
 
     // MARK: - Document
 
-    var document: AnnotationDocument { history.current }
+    var document: AnnotationDocument { history.current.document }
     var canUndo: Bool { typingUndo?.canUndo ?? history.canUndo }
     var canRedo: Bool { typingUndo?.canRedo ?? history.canRedo }
 
@@ -134,7 +140,7 @@ final class EditorModel {
     }
 
     func add(_ shape: Annotation.Shape) {
-        var document = history.current
+        var document = self.document
         document.annotations.append(Annotation(shape: shape, color: color, size: size))
         apply(document)
     }
@@ -147,20 +153,39 @@ final class EditorModel {
     func crop(to rect: CGRect) {
         let clipped = rect.snappedToPixels(scale: screenshot.scale).intersection(visibleRect)
         guard !clipped.isNull, clipped.width >= 1, clipped.height >= 1 else { return }
-        var document = history.current
+        var document = self.document
         document.cropRect = clipped
         apply(document)
     }
 
+    /// The cutout replaces the visible part of the image. Keep annotations
+    /// editable in the new coordinates, including any redactions.
+    func applyCutout(_ image: CGImage) {
+        var document = self.document
+        var frame = screenshot.screenFrame
+        if let crop = document.cropRect {
+            frame = screenshot.screenFrame(forImageRect: crop)
+            let offset = CGSize(width: -crop.minX, height: -crop.minY)
+            document.annotations = document.annotations.map { $0.translated(by: offset) }
+            document.cropRect = nil
+        }
+        let cutout = Screenshot(
+            image: image, scale: screenshot.scale, capturedAt: screenshot.capturedAt,
+            screenFrame: frame, isCutout: true
+        )
+        history.apply(State(screenshot: cutout, document: document))
+        onDocumentChange?()
+    }
+
     func undo() {
-        guard !isExporting else { return }
+        guard !isBusy else { return }
         history.undo()
         dropStaleSelection()
         onDocumentChange?()
     }
 
     func redo() {
-        guard !isExporting else { return }
+        guard !isBusy else { return }
         history.redo()
         dropStaleSelection()
         onDocumentChange?()
@@ -188,7 +213,7 @@ final class EditorModel {
     /// (when it has a colour) or the text being edited, and becomes the
     /// default for new marks.
     func chooseColor(_ newColor: AnnotationColor) {
-        guard !isExporting else { return }
+        guard !isBusy else { return }
         if editingText != nil {
             color = newColor
             return
@@ -204,7 +229,7 @@ final class EditorModel {
     /// (when it has a size) or the text being edited, and becomes the default
     /// for new marks.
     func chooseSize(_ newSize: StrokeSize) {
-        guard !isExporting else { return }
+        guard !isBusy else { return }
         if editingText != nil {
             size = newSize
             return
@@ -229,15 +254,15 @@ final class EditorModel {
     }
 
     func deleteSelected() {
-        guard selectedID != nil else { return }
-        var document = history.current
+        guard !isBusy, selectedID != nil else { return }
+        var document = self.document
         document.annotations.removeAll { $0.id == selectedID }
         selectedID = nil
         apply(document)
     }
 
     func beginEditingText(id: UUID) {
-        guard !isExporting,
+        guard !isBusy,
               let annotation = document.annotations.first(where: { $0.id == id }),
               case .text = annotation.shape
         else {
@@ -254,8 +279,8 @@ final class EditorModel {
         let style = editingText?.id == id ? editingText : nil
         editingText = nil
 
-        var document = history.current
-        guard !isExporting,
+        var document = self.document
+        guard !isBusy,
               let index = document.annotations.firstIndex(where: { $0.id == id })
         else {
             onDocumentChange?()
@@ -282,7 +307,7 @@ final class EditorModel {
 
     private func updateSelected(_ mutate: (inout Annotation) -> Void) {
         guard let selectedID else { return }
-        var document = history.current
+        var document = self.document
         guard let index = document.annotations.firstIndex(where: { $0.id == selectedID }) else {
             return
         }
@@ -307,8 +332,8 @@ final class EditorModel {
     }
 
     private func apply(_ document: AnnotationDocument) {
-        guard !isExporting else { return }
-        history.apply(document)
+        guard !isBusy else { return }
+        history.apply(State(screenshot: screenshot, document: document))
         onDocumentChange?()
     }
 
@@ -318,8 +343,8 @@ final class EditorModel {
     /// canvas remembers a failure across redraws. Flattening can retry it.
     func blurredImage(for annotations: [Annotation], retryOnFailure: Bool = false) -> CGImage? {
         guard annotations.contains(where: \.isBlur) else { return nil }
-        if !hasAttemptedBlur || (retryOnFailure && cachedBlurredImage == nil) {
-            hasAttemptedBlur = true
+        if blurSource !== screenshot.image || (retryOnFailure && cachedBlurredImage == nil) {
+            blurSource = screenshot.image
             cachedBlurredImage = renderBlur(screenshot)
         }
         return cachedBlurredImage

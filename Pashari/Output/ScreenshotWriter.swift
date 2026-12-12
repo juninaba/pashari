@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 enum ScreenshotWriter {
     static func save(_ screenshot: Screenshot, in directory: URL) async throws -> URL {
         let data = try await pngData(for: screenshot)
-        return try await write(data, in: directory, named: fileName(capturedAt: screenshot.capturedAt))
+        return try await write(data, in: directory, named: fileName(for: screenshot))
     }
 
     /// A full Retina screenshot is several megabytes, and the folder may be
@@ -22,6 +22,11 @@ enum ScreenshotWriter {
             throw CaptureError.cannotWriteFile(url)
         }
         return url
+    }
+
+    static func fileName(for screenshot: Screenshot) -> String {
+        let suffix = screenshot.isCutout ? "-cutout.png" : ".png"
+        return baseName(capturedAt: screenshot.capturedAt) + suffix
     }
 
     /// "pashari-20261110-ktwu.png", or ".mp4" for a recording.

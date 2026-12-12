@@ -18,7 +18,7 @@ enum AnnotationRenderer {
         drawImage(screenshot.image, in: bounds, context: context)
         var redactions: [CGRect] = []
         for annotation in annotations {
-            draw(annotation, imageBounds: bounds, blurredImage: blurredImage, redactions: redactions, in: context)
+            draw(annotation, over: screenshot, blurredImage: blurredImage, redactions: redactions, in: context)
             if case .redaction(let rect) = annotation.shape {
                 redactions.append(rect)
             }
@@ -28,7 +28,7 @@ enum AnnotationRenderer {
     /// `redactions` are those drawn before `annotation`.
     private static func draw(
         _ annotation: Annotation,
-        imageBounds: CGRect,
+        over screenshot: Screenshot,
         blurredImage: CGImage?,
         redactions: [CGRect],
         in context: CGContext
@@ -88,7 +88,9 @@ enum AnnotationRenderer {
             guard !visible.isEmpty else { return }
             context.addPath(visible)
             context.clip()
-            drawImage(blurredImage, in: imageBounds, context: context)
+            // Keep the edge alpha and any marks under transparent pixels.
+            if screenshot.isCutout { context.setBlendMode(.sourceAtop) }
+            drawImage(blurredImage, in: CGRect(origin: .zero, size: screenshot.pointSize), context: context)
 
         case .redaction(let rect):
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
@@ -223,12 +225,18 @@ enum AnnotationRenderer {
         // The radius is in pixels; scale it so the result looks the same on
         // Retina and non-Retina screenshots.
         let sigma = Double(10 * screenshot.scale)
-        let output = input
+        var output = input
             // Repeat the edge pixels outwards, so the blur does not fade to
             // transparent at the borders.
             .clampedToExtent()
             .applyingGaussianBlur(sigma: sigma)
             .cropped(to: input.extent)
+        if screenshot.isCutout {
+            // Keep the blurred colours but restore the subject's exact alpha.
+            output = output.unpremultiplyingAlpha()
+                .settingAlphaOne(in: input.extent)
+                .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
+        }
         return CIContext().createCGImage(output, from: input.extent)
     }
 
@@ -301,6 +309,9 @@ enum AnnotationRenderer {
         let screenFrame = document.cropRect == nil
             ? screenshot.screenFrame
             : screenshot.screenFrame(forImageRect: pixelAlignedCrop)
-        return Screenshot(image: image, scale: scale, capturedAt: screenshot.capturedAt, screenFrame: screenFrame)
+        return Screenshot(
+            image: image, scale: scale, capturedAt: screenshot.capturedAt,
+            screenFrame: screenFrame, isCutout: screenshot.isCutout
+        )
     }
 }

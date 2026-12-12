@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-struct Screenshot {
+struct Screenshot: Equatable {
     let image: CGImage
 
     /// Pixels per point. 2.0 on a Retina display, 1.0 on a standard one.
@@ -11,12 +11,14 @@ struct Screenshot {
 
     /// Where the screenshot was taken or last pinned, in AppKit screen coordinates.
     let screenFrame: CGRect?
+    let isCutout: Bool
 
-    init(image: CGImage, scale: CGFloat, capturedAt: Date, screenFrame: CGRect? = nil) {
+    init(image: CGImage, scale: CGFloat, capturedAt: Date, screenFrame: CGRect? = nil, isCutout: Bool = false) {
         self.image = image
         self.scale = scale
         self.capturedAt = capturedAt
         self.screenFrame = screenFrame
+        self.isCutout = isCutout
     }
 
     var pointSize: CGSize {
@@ -53,6 +55,8 @@ struct Screenshot {
         guard let croppedImage = image.cropping(to: pixelRect) else { return nil }
         let pointRect = pixelRect.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
         let croppedFrame = screenFrame(forImageRect: pointRect)
-        return Screenshot(image: croppedImage, scale: scale, capturedAt: capturedAt, screenFrame: croppedFrame)
+        return Screenshot(
+            image: croppedImage, scale: scale, capturedAt: capturedAt, screenFrame: croppedFrame, isCutout: isCutout
+        )
     }
 }

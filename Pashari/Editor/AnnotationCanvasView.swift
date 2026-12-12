@@ -126,6 +126,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         // says otherwise. Without this, the cropped-away parts of the image
         // would spill out around the canvas.
         context.clip(to: visible)
+        if model.screenshot.isCutout {
+            Self.transparencyGrid.setFill()
+            visible.fill()
+        }
 
         var annotations: [Annotation] = []
         annotations.reserveCapacity(model.document.annotations.count + (draft == nil ? 0 : 1))
@@ -147,12 +151,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let draft, Self.isLargeEnough(draft.shape) {
             annotations.append(draft)
         }
+        // The blur uses the subject's alpha, so keep the opaque grid out of its layer.
+        let blurredImage = model.blurredImage(for: annotations)
+        let separateLayer = model.screenshot.isCutout && blurredImage != nil
+        if separateLayer { context.beginTransparencyLayer(auxiliaryInfo: nil) }
         AnnotationRenderer.draw(
             annotations,
             over: model.screenshot,
-            blurredImage: model.blurredImage(for: annotations),
+            blurredImage: blurredImage,
             in: context
         )
+        if separateLayer { context.endTransparencyLayer() }
 
         if model.editingTextID == nil,
            let selected = annotations.first(where: { $0.id == model.selectedID })
@@ -171,6 +180,18 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         }
         context.restoreGState()
     }
+
+    /// Only the preview shows the grid. The exported pixels stay transparent.
+    private static let transparencyGrid = NSColor(patternImage: NSImage(
+        size: CGSize(width: 16, height: 16), flipped: false
+    ) { rect in
+        NSColor(white: 0.95, alpha: 1).setFill()
+        rect.fill()
+        NSColor(white: 0.84, alpha: 1).setFill()
+        CGRect(x: 0, y: 0, width: 8, height: 8).fill()
+        CGRect(x: 8, y: 8, width: 8, height: 8).fill()
+        return true
+    })
 
     private func drawSelection(for annotation: Annotation, in context: CGContext) {
         let scale = zoomScale
@@ -224,7 +245,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     // MARK: - Mouse
 
     override func mouseDown(with event: NSEvent) {
-        guard !model.isExporting else { return }
+        guard !model.isBusy else { return }
         if textView != nil {
             commitText()
             if model.tool == .text { return }
