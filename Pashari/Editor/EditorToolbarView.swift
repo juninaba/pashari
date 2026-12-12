@@ -6,17 +6,48 @@ struct EditorToolbarView: View {
     @Bindable var model: EditorModel
     let onUndo: () -> Void
     let onRedo: () -> Void
+    let onSmartRedaction: (SmartRedaction) -> Void
     let onPin: () -> Void
     let onCopy: () -> Void
     let onSave: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
-            group {
-                ForEach(EditorTool.allCases) { tool in
-                    toolButton(tool)
+            if let review = model.redactionReview {
+                reviewControls(review)
+            } else {
+                editingControls
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: Self.height)
+        .disabled(model.isExporting)
+    }
+
+    @ViewBuilder
+    private var editingControls: some View {
+        group {
+            ForEach(EditorTool.allCases) { tool in
+                toolButton(tool)
+            }
+        }
+        if model.tool == .redact || model.redactionSource != nil {
+            Button {
+                onSmartRedaction(.personalInfo)
+            } label: {
+                Label(String(localized: "Find Personal Info"), systemImage: "sparkles")
+            }
+            .buttonStyle(PillButtonStyle(isProminent: false))
+            .help(String(localized: "Find email addresses, phone numbers and postal addresses on this Mac"))
+            Button(String(localized: "Find Same Text")) {
+                if let source = model.redactionSource {
+                    onSmartRedaction(.sameText(under: source))
                 }
             }
+            .buttonStyle(PillButtonStyle(isProminent: false))
+            .disabled(model.redactionSource == nil)
+            .help(String(localized: "Find other occurrences of the text in the selected or last redaction"))
+        } else {
             group {
                 ForEach(AnnotationColor.allCases) { color in
                     colorButton(color)
@@ -28,28 +59,70 @@ struct EditorToolbarView: View {
             }
             .disabled(!model.canEditStyle)
             .opacity(model.canEditStyle ? 1 : 0.35)
-
-            Spacer(minLength: 12)
-
-            group {
-                iconButton("arrow.uturn.backward", label: String(localized: "Undo"), action: onUndo)
-                    .disabled(!model.canUndo)
-                iconButton("arrow.uturn.forward", label: String(localized: "Redo"), action: onRedo)
-                    .disabled(!model.canRedo)
-            }
-            iconButton("pin", label: String(localized: "Pin to Screen"), action: onPin)
-            // `fixedSize` keeps these two at their natural width, so their
-            // titles are never shortened to "Co…" in a narrow window.
-            Button(String(localized: "Copy"), action: onCopy)
-                .buttonStyle(PillButtonStyle(isProminent: false))
-                .fixedSize()
-            Button(String(localized: "Save"), action: onSave)
-                .buttonStyle(PillButtonStyle(isProminent: true))
-                .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .frame(height: Self.height)
-        .disabled(model.isExporting)
+
+        Spacer(minLength: 12)
+
+        group {
+            iconButton("arrow.uturn.backward", label: String(localized: "Undo"), action: onUndo)
+                .disabled(!model.canUndo)
+            iconButton("arrow.uturn.forward", label: String(localized: "Redo"), action: onRedo)
+                .disabled(!model.canRedo)
+        }
+        iconButton("pin", label: String(localized: "Pin to Screen"), action: onPin)
+        // `fixedSize` keeps these two at their natural width, so their
+        // titles are never shortened to "Co…" in a narrow window.
+        Button(String(localized: "Copy"), action: onCopy)
+            .buttonStyle(PillButtonStyle(isProminent: false))
+            .fixedSize()
+        Button(String(localized: "Save"), action: onSave)
+            .buttonStyle(PillButtonStyle(isProminent: true))
+            .fixedSize()
+    }
+
+    @ViewBuilder
+    private func reviewControls(_ review: RedactionReview) -> some View {
+        Label(String(localized: "Smart Redaction"), systemImage: "sparkles")
+            .font(.headline)
+        if let message = review.message {
+            Text(message).foregroundStyle(.secondary)
+            Spacer()
+            Button(String(localized: "Done"), action: model.cancelSmartRedaction)
+                .buttonStyle(PillButtonStyle(isProminent: false))
+        } else {
+            if review.boxes.isEmpty {
+                ProgressView().controlSize(.small)
+                Text(String(localized: "Finding matches on this Mac…")).foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                group {
+                    iconButton("chevron.left", label: String(localized: "Previous Match")) {
+                        model.redactionReview?.advance(by: -1)
+                    }
+                    Text(verbatim: "\(review.current + 1) / \(review.boxes.count)")
+                        .monospacedDigit()
+                    iconButton("chevron.right", label: String(localized: "Next Match")) {
+                        model.redactionReview?.advance(by: 1)
+                    }
+                }
+                Text(String(localized: "Click a match to toggle it."))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                let allSelected = review.selected.count == review.boxes.count
+                Button(allSelected ? String(localized: "Deselect All") : String(localized: "Select All")) {
+                    model.redactionReview?.toggleAll()
+                }
+                .buttonStyle(.link)
+                .padding(.horizontal, 8)
+            }
+            Button(String(localized: "Cancel"), action: model.cancelSmartRedaction)
+                .buttonStyle(PillButtonStyle(isProminent: false))
+            if !review.boxes.isEmpty {
+                Button(String(localized: "Redact (\(review.selected.count))"), action: model.applySmartRedaction)
+                    .buttonStyle(PillButtonStyle(isProminent: true))
+                    .disabled(review.selected.isEmpty)
+            }
+        }
     }
 
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

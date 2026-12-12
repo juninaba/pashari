@@ -2,7 +2,27 @@ import Foundation
 import Vision
 
 enum TextRecognizer {
-    typealias Fragment = (text: String, bounds: CGRect)
+    nonisolated struct Fragment {
+        let text: String
+        var bounds: CGRect
+        private let candidate: VNRecognizedText?
+
+        init(_ text: String, _ bounds: CGRect, candidate: VNRecognizedText? = nil) {
+            self.text = text
+            self.bounds = bounds
+            self.candidate = candidate
+        }
+
+        /// Use the full line height, including ascenders and descenders. Only
+        /// the horizontal extent is needed from Vision, since it is the same
+        /// in a scroll capture band and in the full image.
+        func bounds(for range: Range<String.Index>) -> CGRect? {
+            if range == text.startIndex..<text.endIndex { return bounds }
+            guard let box = try? candidate?.boundingBox(for: range)?.boundingBox,
+                  !box.isEmpty else { return nil }
+            return CGRect(x: box.minX, y: bounds.minY, width: box.width, height: bounds.height)
+        }
+    }
 
     /// Tall images (such as scroll captures) are split into overlapping bands
     /// so Vision does not scale small text below its detection threshold.
@@ -23,9 +43,14 @@ enum TextRecognizer {
 
     @concurrent
     static func recognize(_ image: CGImage) async throws -> String? {
+        assemble(try fragments(in: image))
+    }
+
+    nonisolated static func fragments(in image: CGImage) throws -> [Fragment] {
+        try Task.checkCancellation()
         let bands = bands(forHeight: image.height)
         guard bands.count > 1 else {
-            return assemble(try recognizeBand(image))
+            return try recognizeBand(image)
         }
 
         var fragments: [BandFragment] = []
@@ -58,7 +83,7 @@ enum TextRecognizer {
             let recognized = try autoreleasepool { try recognizeBand(crop) }
             _ = mergeBand(recognized, band: bridge, imageHeight: image.height, into: &fragments)
         }
-        return assemble(fragments.map(\.fragment))
+        return fragments.map(\.fragment)
     }
 
     private nonisolated static func recognizeBand(_ image: CGImage) throws -> [Fragment] {
@@ -70,7 +95,7 @@ enum TextRecognizer {
         try VNImageRequestHandler(cgImage: image).perform([request])
 
         return (request.results ?? []).compactMap { observation -> Fragment? in
-            observation.topCandidates(1).first.map { ($0.string, observation.boundingBox) }
+            observation.topCandidates(1).first.map { Fragment($0.string, observation.boundingBox, candidate: $0) }
         }
     }
 
@@ -130,7 +155,9 @@ enum TextRecognizer {
                 skipped.append(SkippedEdge(bounds: fullBounds, cut: cut))
                 continue
             }
-            incoming.append(BandFragment(fragment: (fragment.text, fullBounds), edgeDistance: edgeDistance))
+            var mapped = fragment
+            mapped.bounds = fullBounds
+            incoming.append(BandFragment(fragment: mapped, edgeDistance: edgeDistance))
         }
 
         // Two-pass replacement against the unmutated prior set: a prior fragment
@@ -228,13 +255,19 @@ enum TextRecognizer {
     }
 
     nonisolated static func assemble(_ fragments: [Fragment]) -> String? {
-        let ordered = fragments
+        let trimmed = fragments
             .compactMap { fragment -> Fragment? in
                 let text = fragment.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                return text.isEmpty ? nil : (text, fragment.bounds)
+                return text.isEmpty ? nil : Fragment(text, fragment.bounds)
             }
-            .sorted { $0.bounds.midY > $1.bounds.midY } // Vision's origin is at the bottom left.
+        let text = rows(in: trimmed).map { $0.map(\.text).joined(separator: " ") }.joined(separator: "\n")
+        return text.isEmpty ? nil : text
+    }
 
+    /// Keep the original fragments so a match spanning a row can still be
+    /// located on the image. Vision's origin is at the bottom left.
+    nonisolated static func rows(in fragments: [Fragment]) -> [[Fragment]] {
+        let ordered = fragments.sorted { $0.bounds.midY > $1.bounds.midY }
         var rows: [[Fragment]] = []
         for fragment in ordered {
             if let first = rows.last?.first, shareRow(first.bounds, fragment.bounds) {
@@ -244,10 +277,7 @@ enum TextRecognizer {
             }
         }
 
-        let text = rows.map { row in
-            row.sorted { $0.bounds.minX < $1.bounds.minX }.map(\.text).joined(separator: " ")
-        }.joined(separator: "\n")
-        return text.isEmpty ? nil : text
+        return rows.map { $0.sorted { $0.bounds.minX < $1.bounds.minX } }
     }
 
     private nonisolated static func shareRow(_ first: CGRect, _ second: CGRect) -> Bool {
