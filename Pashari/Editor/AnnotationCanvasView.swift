@@ -43,6 +43,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         super.init(frame: CGRect(origin: .zero, size: model.visibleRect.size))
         clipsToBounds = true
         model.onDocumentChange = { [weak self] in self?.documentDidChange() }
+        model.onRevealRedaction = { [weak self] in self?.revealRedaction($0) }
         model.onToolChange = { [weak self] in self?.toolDidChange() }
         model.onStyleChange = { [weak self] in self?.applyTextStyle() }
     }
@@ -75,6 +76,12 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         setFrameSize(model.visibleRect.size)
         needsDisplay = true
         updateCursorForCurrentPointer()
+    }
+
+    private func revealRedaction(_ box: CGRect) {
+        let crop = model.visibleRect
+        let local = box.offsetBy(dx: -crop.minX, dy: -crop.minY)
+        scrollToVisible(local.insetBy(dx: -16 / zoomScale, dy: -16 / zoomScale))
     }
 
     private func toolDidChange() {
@@ -158,8 +165,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             in: context
         )
 
-        if model.editingTextID == nil,
-           let selected = annotations.first(where: { $0.id == model.selectedID })
+        if let review = model.redactionReview {
+            drawRedactionReview(review, in: context)
+        } else if model.editingTextID == nil,
+                  let selected = annotations.first(where: { $0.id == model.selectedID })
         {
             drawSelection(for: selected, in: context)
         }
@@ -187,6 +196,32 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         CGRect(x: 8, y: 8, width: 8, height: 8).fill()
         return true
     })
+
+    private func drawRedactionReview(_ review: RedactionReview, in context: CGContext) {
+        let unit = 1 / zoomScale
+        context.saveGState()
+        for (index, box) in review.boxes.enumerated() {
+            let selected = review.selected.contains(index)
+            let color = selected ? NSColor.systemBlue : NSColor.systemGray
+            if selected {
+                context.setFillColor(color.withAlphaComponent(0.25).cgColor)
+                context.fill(box)
+            }
+            context.setLineDash(phase: 0, lengths: [])
+            context.setLineWidth(3 * unit)
+            context.setStrokeColor(NSColor.white.cgColor)
+            context.stroke(box)
+            context.setLineWidth(2 * unit)
+            context.setStrokeColor(color.cgColor)
+            if !selected { context.setLineDash(phase: 0, lengths: [4 * unit, 3 * unit]) }
+            context.stroke(box)
+        }
+        if let current = review.currentBox {
+            context.setLineDash(phase: 0, lengths: [])
+            drawSelectionOutline(frame: current.insetBy(dx: -4 * unit, dy: -4 * unit), scale: zoomScale, in: context)
+        }
+        context.restoreGState()
+    }
 
     private func drawSelection(for annotation: Annotation, in context: CGContext) {
         let scale = zoomScale
@@ -248,6 +283,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         window?.makeFirstResponder(self)
 
         let point = imagePoint(of: event)
+        if model.redactionReview != nil {
+            model.redactionReview?.toggle(at: point)
+            return
+        }
         switch model.tool {
         case .select:
             let rawPoint = unclampedImagePoint(of: event)
@@ -468,6 +507,22 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     override func keyDown(with event: NSEvent) {
+        if model.redactionReview != nil {
+            switch Int(event.keyCode) {
+            case kVK_Escape: model.cancelSmartRedaction()
+            case kVK_LeftArrow: model.redactionReview?.advance(by: -1)
+            case kVK_RightArrow: model.redactionReview?.advance(by: 1)
+            case kVK_Space: model.redactionReview?.toggleCurrent()
+            case kVK_Return:
+                if model.redactionReview?.message != nil {
+                    model.cancelSmartRedaction()
+                } else {
+                    model.applySmartRedaction()
+                }
+            default: super.keyDown(with: event)
+            }
+            return
+        }
         switch Int(event.keyCode) {
         case kVK_Delete, kVK_ForwardDelete:
             cancelDrag()
@@ -833,6 +888,9 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     private func cursor(at point: CGPoint) -> NSCursor {
+        if let review = model.redactionReview {
+            return review.boxes.contains(where: { $0.contains(point) }) ? .pointingHand : .arrow
+        }
         if let activeResize {
             return Self.cursor(for: activeResize.handle)
         }

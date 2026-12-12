@@ -24,6 +24,12 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             onUndo: { [weak self] in self?.canvas.undo(nil) },
             onRedo: { [weak self] in self?.canvas.redo(nil) },
             onRemoveBackground: { [weak self] in self?.removeBackground() },
+            onSmartRedaction: { [weak self] search in
+                guard let self else { return }
+                canvas.finishEditing()
+                window.makeFirstResponder(canvas)
+                model.startSmartRedaction(search)
+            },
             onPin: { [weak self] in self?.pinToScreen() },
             onCopy: { [weak self] in self?.copyToClipboard() },
             onSave: { [weak self] in self?.saveToDisk() }
@@ -202,7 +208,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     func removeBackground(
         using remove: @escaping (CGImage) async throws -> CGImage = SubjectCutout.removeBackground
     ) -> Task<Void, Never>? {
-        guard !model.isBusy, !model.screenshot.isCutout, window.attachedSheet == nil else { return nil }
+        guard model.canEdit, !model.screenshot.isCutout, window.attachedSheet == nil else { return nil }
         canvas.finishEditing()
         model.isRemovingBackground = true
         return Task {
@@ -245,7 +251,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     ) -> Task<Void, Never>? {
         // Encoding a large screenshot takes a moment. A second click on Save
         // (or a held-down ⌘S) in that time would save it twice.
-        guard !model.isBusy, window.attachedSheet == nil else { return nil }
+        guard model.canEdit, window.attachedSheet == nil else { return nil }
         canvas.finishEditing()
         let screenshot: Screenshot
         do {
@@ -271,6 +277,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
 
     private func requestClose() {
         guard !model.isBusy, window.attachedSheet == nil else { return }
+        if model.redactionReview != nil { model.cancelSmartRedaction() }
         canvas.finishEditing()
         do {
             thumbnailResult = try model.flattened()

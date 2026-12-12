@@ -160,6 +160,30 @@ area in solid black. **Blur** softens the pixels underneath.
 - Use ⌘Z to undo and ⇧⌘Z to redo. The crop and marks become part of the
   image when you copy, save or pin it, or when you close the editor.
 
+#### Smart Redaction
+
+Choose **Redact** in the annotation editor. **Find Personal Info** looks for
+email addresses, phone numbers and postal addresses. To hide a repeated
+name, draw a black box over it and click **Find Same Text**. You can also
+use **Select** to pick an earlier box and search from there.
+
+Pashari searches the current crop on your Mac, even in long scroll captures.
+All matches start selected. Click a highlight to include or exclude it.
+You can also move between matches with the left and right arrow keys and
+press Space to toggle the current one.
+
+<p align="center">
+  <img src="docs/images/smart-redaction.png" width="760" alt="Smart Redaction with the email address selected in blue. A dashed grey outline marks the phone number excluded from this batch.">
+</p>
+
+Click **Redact** or press Return to apply the selected boxes. Escape cancels
+the search. Once applied, ⌘Z removes the whole batch and leaves your
+original box in place.
+
+Check the result before sharing. Text recognition can miss a match or
+misjudge its edges. You can resize a box with **Select** or draw another
+one with **Redact**.
+
 ### Removing a background
 
 Right-click a screenshot thumbnail and choose **Remove Background**, or
