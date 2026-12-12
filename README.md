@@ -4,7 +4,8 @@
 
 A menu bar screenshot and screen recording app for macOS, written in Swift.
 
-> **Status:** early development.
+> **Status:** early development. This README follows `main`, so some
+> features and screenshots may be ahead of the latest release.
 
 <p align="center">
   <img src="docs/images/thumbnails.png" width="640" alt="Four captures piled up like instant photos in the bottom-left corner of the screen. The newest lies on top, with buttons to copy, save, annotate, pin or close it, and a badge that counts four.">
@@ -14,67 +15,93 @@ A menu bar screenshot and screen recording app for macOS, written in Swift.
 
 - Capture an area, a window or the full screen, from the menu bar or with
   global hotkeys
-- Scroll capture: pick an area, scroll its content, and get one tall
-  picture of everything that scrolled past
-- Text capture: drag over English or Japanese text on screen, and
-  Pashari reads it on your Mac and copies it as plain text
-- Record an area, a window or the full screen (optionally with system audio
-  and the microphone) for up to five minutes, then trim, copy, save or drag
-  the video like a screenshot
+- Scroll through an area to capture everything in one tall picture
+- Copy English or Japanese text from an area of the screen or a screenshot
+  thumbnail. Pashari reads the text on your Mac
+- Record an area, a window or the full screen for up to five minutes.
+  Trim and share the recording as an MP4 with optional system audio and
+  microphone input, or as a silent animated GIF
 - A film camera's shutter sound for each screenshot, if you want it.
   Screenshots are silent until you pick it under Settings
-- A floating thumbnail after each screenshot or recording, like an
-  instant photo: copy, save, annotate, pin or play, drag it into another
-  app, or close it. Captures pile up in the corner; rest the pointer on
-  the pile to spread them out
+- A floating thumbnail appears after each screenshot or recording. Copy
+  or save the capture, drag it into another app or close the thumbnail.
+  You can also annotate or pin a screenshot, or play a recording
 - Pin screenshots above other apps while you work, including in full-screen
   Spaces. Keep several pins open and move or resize them independently
-- An annotation editor: arrow, rectangle, ellipse, line, pen, multi-line
-  text, numbered badges, blur, redaction, crop, with undo and redo
-  - Redact hides names, email addresses and the like under a solid black
-    box, painted into the picture you copy, save or pin
-  - Select a mark to move, resize, restyle or delete it, or double-click
-    text to edit it again
-  - Hold Shift to snap arrows and lines in 45° steps, and for squares and
-    circles, when drawing and when dragging an end or a corner
-- Saves PNG files at full Retina resolution, and MP4 (up to 4,096 pixels on
-  the longer side) or animated GIF (up to 1,280 pixels) files for recordings,
-  to the Desktop or a folder of your choice. Open Save Folder in the menu bar
-  opens it in the Finder
-- Names files like `pashari-20260728-bnan.png` (or `.mp4` / `.gif`): the date,
-  then the time of day as four letters, so sorting by name keeps them in the
-  order taken
+- Annotate screenshots with arrows, rectangles, ellipses, lines, a pen,
+  multi-line text and numbered badges. Blur, redact or crop parts of the
+  picture, with undo and redo
+- Save full-resolution Retina screenshots as PNG and recordings as MP4 or
+  GIF to the Desktop or a folder of your choice. **Open Save Folder** in
+  the menu bar opens it in the Finder
+- File names like `pashari-20260728-bnan.png` (or `.mp4` / `.gif`) use the
+  date followed by the time of day as four letters, so sorting by name
+  keeps captures in the order taken
+
+### Thumbnails
+
+Each display has its own pile of thumbnails in the bottom-left corner.
+For screenshots, the thumbnail appears on the display you captured.
+For recordings, it appears on the display under the pointer when the
+recording ends.
+
+Rest the pointer on the pile to spread the thumbnails out like instant
+photos. Each pile shows up to five, depending on how many fit. The badge
+includes older captures waiting for room. Copy, save or close a thumbnail
+to reveal the next one.
+
+When you copy or save a capture from its thumbnail, the thumbnail briefly
+shows **Copied** or **Saved** before fading away.
+
+### Annotating screenshots
+
+Choose **Annotate** on a screenshot thumbnail to open the editor.
+
+- To cover a name or email address with solid black, choose **Redact**
+  (the filled rectangle between Blur and Crop) and drag over the text.
+- Select a mark to move or delete it. Drag any handles that appear to
+  resize it. The colour and size controls apply to all marks except
+  blurs and redactions. Double-click text to edit it again.
+- Hold Shift to snap arrows and lines in 45° steps or draw squares and
+  circles. This also works when you drag an endpoint or a corner.
+
+When you copy, save or pin the screenshot, Pashari applies the crop and
+makes your annotations part of the image. Closing the editor does the
+same and returns the image to the pile on the editor's display. Make
+any changes to individual marks before closing.
 
 <p align="center">
-  <img src="docs/images/editor.png" width="800" alt="The annotation editor. A screenshot of a web page lies like a print on a dotted desk, with numbered badges, a blurred email address, a box, an arrow and a label drawn on it. The tools, colours and sizes run along the top, next to Undo, Redo, Pin to Screen, Copy and Save.">
+  <img src="docs/images/editor.png" width="800" alt="The annotation editor with Redact selected between Blur and Crop. Solid black boxes cover the customer's name and email address, and the phone number is blurred.">
 </p>
 
-Up to five thumbnails lie on the pile, as many as fit on screen when
-spread out. Older captures wait until space is available: copy, save, or
-close thumbnails to reveal them.
+### Pinning screenshots
 
 Choose **Pin to Screen** on a screenshot thumbnail or in the annotation
-editor. The editor includes your annotations and crop in the pin. A pin
-opens at its original point size and uses the capture location when it fits.
-Larger images, including long scroll captures, shrink to fit the display.
-Drag the image to move it. Hover over it and click the magnifying glass
-to **Zoom In**, **Zoom Out**, or return to **Original Size**. If the
-original is larger than the screen, it scales to fit. You can also scroll
-over the image to resize it, using two fingers on a trackpad. Hold Option
-while scrolling to change opacity. These interactions leave keyboard
-focus in the app you are using.
+editor. A pin opens at its original point size and uses the capture
+location when it fits. Larger images, including long scroll captures,
+shrink to fit the display.
 
-Hover over the pin to copy, save, annotate, drag the PNG to another app,
-or unpin. Copy, Save and a completed drop leave the image on screen for
-reference. Unpin returns a screenshot to the thumbnails until it has been
-copied, saved or dropped. Annotate takes the pin into the editor. Closing
-that editor returns the edited image to the thumbnails.
+Drag the image to move it. Hover over it and click the magnifying glass
+to **Zoom In**, **Zoom Out** or return to **Original Size** within the
+display bounds. You can also scroll to zoom around the pointer, using
+two fingers on a trackpad. Hold Option while scrolling to change opacity.
+These actions leave keyboard focus in the app you are using.
+
+To drag the PNG into another app, use **Drag File** between the
+magnifying glass and **Unpin** (×). Copy, Save and a completed drop
+leave the pin on screen. If you haven't copied, saved or dropped the
+image, Unpin returns it to the thumbnails.
+
+**Annotate** opens the pin in the editor. Closing that editor returns
+the edited image to the thumbnails on the pin's display.
 
 Pashari leaves pins out of screenshots, scroll captures and recordings.
 Pins are also excluded from window selection, and hide while you pick a
 window. During a scroll capture, overlapping pins hide temporarily so you
 can scroll the selected area. Pins also hide during screen recording so
 you can operate the apps beneath them.
+
+### Unsaved captures
 
 Quitting asks for confirmation while unsaved work remains in thumbnails,
 pins, editors or players.
@@ -83,9 +110,12 @@ Working files live under
 `~/Library/Application Support/Pashari/PendingCaptures`, which is excluded
 from Time Machine. Quitting removes the current session's files. If any
 remain after an interruption, the next launch offers to restore them to
-the thumbnail stack, discard them, or leave them for later.
+the thumbnail stack, discard them, or leave them for later. If a GIF
+conversion was interrupted, restoring the recording starts it again.
 
-Default hotkeys (change them under Settings):
+### Settings and hotkeys
+
+You can change the default hotkeys under **Shortcuts** in Settings.
 
 | Action             | Hotkey |
 | ------------------ | ------ |
@@ -105,27 +135,28 @@ behind the notch, open Pashari again from Spotlight or the Finder and
 Settings appears.
 
 <p align="center">
-  <img src="docs/images/settings.png" width="720" alt="Pashari Settings in two columns: on the left, launch at login, the folder captures are saved to, the shutter sound set to Film camera, the appearance, and recording settings with MP4 selected, system audio turned on and the microphone off; on the right, the hotkeys for capturing an area, a window and the full screen, with Capture Scrolling Area, Capture Text, Record Area, Record Window and Record Fullscreen unset.">
+  <img src="docs/images/settings.png" width="720" alt="Pashari Settings with General and Recording on the left and Shortcuts on the right. Launch at login is on, captures go to the Desktop, and the shutter sound is Film camera. The format switch offers MP4 and GIF. MP4 is selected, with system audio on and the microphone off.">
 </p>
 
 ### Text capture
 
-Choose Capture Text from the menu bar icon, or press its hotkey, and drag
-over the text you want. When you let go, Pashari reads the text in the
-area and copies it to the clipboard as plain text, ready to paste with ⌘V.
-A message at the top of the screen says whether text was copied. Escape
-or a right click cancels.
+Choose **Capture Text** from the menu bar or press its hotkey. Drag the
+crosshair over the text and release to copy it. Press Escape or
+right-click to cancel.
 
-You can also right-click a screenshot thumbnail and choose **Copy Text** to
-read text from a screenshot you already took, including scroll captures,
-without dismissing the thumbnail.
+To read a screenshot you already took, right-click or Control-click its
+thumbnail and choose **Copy Text**. This also works for scroll captures.
+The thumbnail stays open so you can still annotate, copy or save the image.
 
-Pashari reads English and Japanese, on your Mac.
+In both cases, Pashari reads English and Japanese on your Mac and copies
+plain text, ready to paste with ⌘V. A message at the top of the screen
+tells you whether the text was copied.
 
 ### Scroll capture
 
-Select the part of a window that scrolls, wait until the bar next to it
-prompts you to scroll, then scroll it as usual.
+Choose **Capture Scrolling Area** and drag the crosshair over the part of
+a window that scrolls. Wait for the bar next to it to prompt you, then
+scroll as usual.
 Pashari records the area and adds whatever scrolls into view to the bottom
 of the picture. The bar shows the picture's size so far in points, and a
 preview of the part added last. Click Done or press Return to finish;
@@ -143,19 +174,19 @@ app until you click Pashari's bar again.
 
 ### Recording
 
-Choose Record Area from the menu bar icon, or press its hotkey, and drag
-a frame over the screen, which goes on as it is. Next time, the frame
-starts where your last recording was; drag elsewhere to draw a new one.
-Drag inside the frame to move it, or drag its edges and corners. Click
-Record, press Return or press the hotkey again to start; Escape or a right
-click cancels.
+Choose **Record Area** from the menu bar or press its hotkey. Drag the
+crosshair to draw a frame over the live screen. Next time, the frame
+starts where you last recorded. Drag inside the frame to move it, drag
+an edge or corner to resize it, or drag outside to draw a new one.
+Click Record, press Return or press the hotkey again to start. Press
+Escape or right-click to cancel.
 
-Choose Record Window, or press its hotkey, and click a window to start
+Choose **Record Window**, or press its hotkey, and click a window to start
 recording it on its own, without whatever is in front of or behind it.
 Escape or a right click cancels. The recording follows the window when you
 move or resize it, and ends automatically if you close it.
 
-Choose Record Fullscreen, or press its hotkey, to start recording the
+Choose **Record Fullscreen**, or press its hotkey, to start recording the
 entire display under the pointer.
 
 While recording, your clicks, scrolls and keys go to your apps as usual.
@@ -163,14 +194,15 @@ To stop, click Stop on the bar, click the menu bar icon, which has
 turned into a stop button, or press the hotkey again. A recording stops
 by itself at five minutes.
 
-- Choose MP4 or GIF from the Record Area bar or under Settings. Your choice
-  is remembered and applies to area, window and fullscreen recordings.
-- Recordings are silent until you turn on system audio or the microphone,
-  either from the buttons on the Record Area bar or under Settings. Your
-  choice is remembered and applies to area, window (recording that window's
-  app audio) and fullscreen recordings when recording as MP4. GIF recordings
-  are always silent. Turning the microphone on asks for the Microphone
-  permission.
+- Choose **MP4** (the default) or **GIF** on the Record Area bar or under
+  **Recording** in Settings. Pashari remembers your choice for all three
+  recording modes.
+- For MP4, you can turn on system audio, the microphone or both in the
+  same places. Both are off by default. For a window recording, system
+  audio comes from that window's app. The first time you turn on the
+  microphone, macOS asks for permission.
+- GIF recordings are silent. Choosing GIF disables the audio controls.
+  Switch back to MP4 before recording to use your previous audio settings.
 - The pointer is in the video. Pashari's bar, frame, thumbnails and
   sounds stay out.
 - MP4 recordings use H.264 (with stereo AAC audio when sound is enabled)
@@ -178,12 +210,17 @@ by itself at five minutes.
   GIF recordings loop continuously at up to 15 frames per second and up to
   1,280 pixels on the longer side. Larger recordings are scaled down to fit,
   and a window recording keeps the size it started at if you resize the window.
-- The bar shows how long the recording is, and how large its file is so
-  far.
-- In the thumbnail, Play opens the recording in a window where you can
-  trim it with the yellow handles (⌘T), undo or redo trims, switch between
-  MP4 and GIF, and copy or save it.
-- Copy puts the file itself on the clipboard: paste it into Slack,
+- The bar shows elapsed time and the size of the MP4 so far. If you chose
+  GIF, Pashari converts the recording after you stop.
+- While the thumbnail shows **Converting to GIF…**, you can click Copy
+  or Save. To drag the file into another app, wait for **GIF** and the
+  duration to appear. If conversion fails, click Copy or Save to try again.
+- Click **Play** on the thumbnail to open the recording. Press ⌘T and
+  drag the yellow handles to trim it. You can undo or redo trims and
+  choose MP4 or GIF for just this recording before copying or saving.
+  Closing the player returns the recording to the thumbnails with your
+  trims and chosen format.
+- **Copy** puts the file itself on the clipboard. Paste it into Slack,
   Messages, Finder or a browser. Pashari keeps the file until it quits.
 
 ## Installing
