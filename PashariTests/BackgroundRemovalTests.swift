@@ -140,10 +140,10 @@ struct BackgroundRemovalTests {
         #expect(abs(Int(light.red) - Int(dark.red)) < 5)
     }
 
-    @Test(.takesTurnsOnTheScreen)
-    func noSubjectLeavesRecordingRunningAndAllowsRetry() async throws {
+    @Test(.takesTurnsOnTheScreen, arguments: [true, false])
+    func removalFailureLeavesRecordingRunningAndAllowsRetry(noSubject: Bool) async throws {
         let recording = RecordingControlPanel()
-        recording.onInterrupt = { Issue.record("No subject should not interrupt recording") }
+        recording.onInterrupt = { Issue.record("Background removal interrupted recording") }
         recording.show(.recording(elapsed: 1, bytes: 100))
         recording.orderFrontRegardless()
         defer { recording.close() }
@@ -151,7 +151,8 @@ struct BackgroundRemovalTests {
         var errors: [Error] = []
         let editor = AnnotationEditorWindowController(model: model) { error, _ in errors.append(error) }
         defer { editor.window.close() }
-        await editor.removeBackground { _ in throw CaptureError.noSubjectFound }?.value
+        let failure: CaptureError = noSubject ? .noSubjectFound : .cannotApplyEdits
+        await editor.removeBackground { _ in throw failure }?.value
 
         #expect(errors.isEmpty)
         let feedback = try #require(NSApp.windows.first { $0.isVisible && $0.contentView is CaptureFeedbackView })
@@ -159,7 +160,8 @@ struct BackgroundRemovalTests {
         #expect(feedback.styleMask.contains(.nonactivatingPanel))
         #expect(feedback.ignoresMouseEvents)
         let message = feedback.contentView?.subviews.compactMap { ($0 as? NSTextField)?.stringValue }.first
-        #expect(message == CaptureError.noSubjectFound.localizedDescription)
+        let expected = noSubject ? failure.localizedDescription : String(localized: "The background could not be removed")
+        #expect(message == expected)
         #expect(!model.isBusy && !model.canUndo)
         #expect(try model.flattened().image === model.screenshot.image)
         await editor.removeBackground { $0 }?.value

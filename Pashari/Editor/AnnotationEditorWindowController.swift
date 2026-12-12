@@ -225,12 +225,15 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     private func showRemovalError(_ error: Error) {
+        // A modal alert would end a selection or recording started while Vision was working.
+        let message: String
         if case CaptureError.noSubjectFound = error {
-            CaptureFeedbackView(message: error.localizedDescription)
-                .show(on: window.screen ?? NSScreen.main, for: .seconds(3))
+            message = error.localizedDescription
         } else {
-            showError(error, String(localized: "The background could not be removed"))
+            Log.app.error("Background removal failed: \(error.localizedDescription)")
+            message = String(localized: "The background could not be removed")
         }
+        CaptureFeedbackView(message: message).show(on: window.screen ?? NSScreen.main, for: .seconds(3))
     }
 
     @discardableResult
