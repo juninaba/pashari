@@ -3,9 +3,8 @@ import AppKit
 final class ThumbnailController {
     static let feedbackDuration: Duration = .milliseconds(800)
 
-    /// Called when the user asks to annotate a screenshot. The thumbnail is
-    /// already gone by then; the editor takes over.
-    var onAnnotate: ((Screenshot) -> Void)?
+    /// Hands the screenshot to the editor, optionally starting background removal.
+    var onAnnotate: ((_ screenshot: Screenshot, _ removingBackground: Bool) -> Void)?
 
     /// Hands the working capture and its display to the pin controller.
     var onPin: ((PendingCapture, CGDirectDisplayID) -> Void)?
@@ -138,6 +137,7 @@ final class ThumbnailController {
         card.onAnnotate = { [weak self] in self?.annotate(capture) }
         if capture.kind == .screenshot {
             card.onCopyText = { [weak self] in self?.copyText(capture) }
+            card.onRemoveBackground = { [weak self] in self?.annotate(capture, removingBackground: true) }
             card.onPin = { [weak self] in self?.pin(capture) }
         }
         card.onPlay = { [weak self] in self?.play(capture) }
@@ -410,8 +410,8 @@ final class ThumbnailController {
         onPin(capture, entry.displayID)
     }
 
-    private func annotate(_ capture: PendingCapture) {
-        guard capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted else { return }
+    private func annotate(_ capture: PendingCapture, removingBackground: Bool = false) {
+        guard let onAnnotate, capturesBeingDelivered.insert(ObjectIdentifier(capture)).inserted else { return }
         updateActions(for: capture)
         Task {
             defer {
@@ -423,7 +423,7 @@ final class ThumbnailController {
                 // The thumbnail may have been closed while its PNG was loading.
                 guard entries.contains(where: { $0.capture === capture }) else { return }
                 dismiss(capture)
-                onAnnotate?(screenshot)
+                onAnnotate(screenshot, removingBackground)
             } catch {
                 guard entries.contains(where: { $0.capture === capture }) else { return }
                 showError(error, String(localized: "The screenshot could not be opened"))

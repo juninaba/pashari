@@ -10,11 +10,13 @@ enum AnnotationRenderer {
     /// corner and y growing downwards.
     static func draw(
         _ annotations: [Annotation],
-        over screenshot: Screenshot,
+        over original: Screenshot,
+        cutout: AnnotationDocument.Cutout?,
         blurredImage: CGImage?,
         in context: CGContext
     ) {
-        let bounds = CGRect(origin: .zero, size: screenshot.pointSize)
+        let screenshot = cutout?.screenshot ?? original
+        let bounds = CGRect(origin: cutout?.origin ?? .zero, size: screenshot.pointSize)
         drawImage(screenshot.image, in: bounds, context: context)
         var redactions: [CGRect] = []
         for annotation in annotations {
@@ -88,6 +90,9 @@ enum AnnotationRenderer {
             guard !visible.isEmpty else { return }
             context.addPath(visible)
             context.clip()
+            // A blurred edge can be translucent. Replace the sharp pixels
+            // underneath so their detail cannot show through.
+            context.setBlendMode(.copy)
             drawImage(blurredImage, in: imageBounds, context: context)
 
         case .redaction(let rect):
@@ -289,7 +294,7 @@ enum AnnotationRenderer {
         context.translateBy(x: -left, y: -top)
         context.scaleBy(x: scale, y: scale)
 
-        draw(document.annotations, over: screenshot, blurredImage: blurredImage, in: context)
+        draw(document.annotations, over: screenshot, cutout: document.cutout, blurredImage: blurredImage, in: context)
 
         guard let image = context.makeImage() else { throw CaptureError.cannotApplyEdits }
         let pixelAlignedCrop = CGRect(
@@ -301,6 +306,9 @@ enum AnnotationRenderer {
         let screenFrame = document.cropRect == nil
             ? screenshot.screenFrame
             : screenshot.screenFrame(forImageRect: pixelAlignedCrop)
-        return Screenshot(image: image, scale: scale, capturedAt: screenshot.capturedAt, screenFrame: screenFrame)
+        return Screenshot(
+            image: image, scale: scale, capturedAt: screenshot.capturedAt, screenFrame: screenFrame,
+            isCutout: document.cutout != nil || screenshot.isCutout
+        )
     }
 }

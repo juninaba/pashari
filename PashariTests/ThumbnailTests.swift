@@ -429,7 +429,10 @@ struct ThumbnailControllerTests {
         #expect(FileManager.default.fileExists(atPath: file.path))
 
         var annotated: Screenshot?
-        controller.onAnnotate = { annotated = $0 }
+        controller.onAnnotate = { screenshot, removingBackground in
+            #expect(!removingBackground)
+            annotated = screenshot
+        }
         restoredCard.onAnnotate?()
         for _ in 0..<100 where annotated == nil {
             try await Task.sleep(for: .milliseconds(10))
@@ -1001,6 +1004,7 @@ struct ThumbnailControllerTests {
             String(localized: "Copy Text"),
             String(localized: "Save"),
             String(localized: "Annotate"),
+            String(localized: "Remove Background"),
             String(localized: "Pin to Screen"),
             "",
             String(localized: "Close"),
@@ -1009,7 +1013,7 @@ struct ThumbnailControllerTests {
         for view in [card as NSView, card.previewView, button] {
             let menu = try #require(view.menu(for: event))
             #expect(menu.items.map(\.title) == expectedTitles)
-            #expect(menu.items[5].isSeparatorItem)
+            #expect(menu.items[6].isSeparatorItem)
             #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.isEnabled })
         }
 
@@ -1019,6 +1023,32 @@ struct ThumbnailControllerTests {
 
         card.showFeedback(CaptureFeedbackView(message: String(localized: "Copied")))
         #expect(card.menu(for: event) == nil)
+    }
+
+    @Test func removeBackgroundOpensTheFullScreenshotInTheEditorOnce() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = ThumbnailController(storage: CaptureStorage(rootDirectory: root))
+        var inputs: [Screenshot] = []
+        controller.onAnnotate = { screenshot, removingBackground in
+            #expect(removingBackground)
+            inputs.append(screenshot)
+        }
+        let screenshot = makeScreenshot()
+        controller.show(screenshot)
+        let card = try #require(controller.cards.first)
+        let menu = card.makeContextMenu()
+        let index = try #require(menu.items.firstIndex { $0.title == String(localized: "Remove Background") })
+        menu.performActionForItem(at: index)
+        card.onRemoveBackground?()
+        for _ in 0..<100 where inputs.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(inputs.count == 1)
+        #expect(inputs.first?.image.width == screenshot.image.width)
+        #expect(inputs.first?.capturedAt == screenshot.capturedAt)
+        #expect(!controller.hasPendingCaptures)
     }
 
     @Test func copyingTextFromAThumbnailCopiesPlainTextAndKeepsTheThumbnailOpen() async throws {

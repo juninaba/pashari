@@ -4,6 +4,7 @@ struct EditorToolbarView: View {
     static let height: CGFloat = 50
 
     @Bindable var model: EditorModel
+    let onRemoveBackground: () -> Void
     let onUndo: () -> Void
     let onRedo: () -> Void
     let onPin: () -> Void
@@ -15,6 +16,21 @@ struct EditorToolbarView: View {
             group {
                 ForEach(EditorTool.allCases) { tool in
                     toolButton(tool)
+                }
+                if model.backgroundRemoval != nil {
+                    let label = String(localized: "Removing background…")
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 30, height: 30)
+                        .help(label)
+                        .accessibilityLabel(label)
+                } else {
+                    iconButton(
+                        "person.and.background.dotted",
+                        label: String(localized: "Remove Background"),
+                        action: onRemoveBackground
+                    )
+                        .disabled(model.document.cutout != nil)
                 }
             }
             group {
@@ -49,7 +65,7 @@ struct EditorToolbarView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: Self.height)
-        .disabled(model.isExporting)
+        .disabled(model.isBusy)
     }
 
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

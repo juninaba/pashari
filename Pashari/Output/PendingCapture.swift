@@ -10,6 +10,9 @@ import UniformTypeIdentifiers
 ///
 /// A recording comes with its MP4 already written.
 final class PendingCapture {
+    // Keep the pin style across recovery without changing the exported PNG.
+    private nonisolated static let cutoutAttribute = "io.github.juninaba.pashari.cutout"
+
     struct File: Sendable {
         let data: Data
         let url: URL
@@ -24,6 +27,7 @@ final class PendingCapture {
     let pointSize: CGSize
     let capturedAt: Date
     var screenFrame: CGRect?
+    private(set) var isCutout = false
     private let scale: CGFloat
     private var original: Screenshot?
     private var sourceRecording: Recording?
@@ -54,6 +58,7 @@ final class PendingCapture {
         pointSize = screenshot.pointSize
         capturedAt = screenshot.capturedAt
         screenFrame = screenshot.screenFrame
+        isCutout = screenshot.isCutout
         scale = screenshot.scale
         original = screenshot
         // Each capture gets a folder of its own, so the file inside can
@@ -62,7 +67,7 @@ final class PendingCapture {
             let data = try await ScreenshotWriter.pngData(for: screenshot)
             let url = try storage.makeCaptureDirectory()
                 .appending(path: ScreenshotWriter.fileName(capturedAt: screenshot.capturedAt))
-            try await Self.write(data, to: url)
+            try await Self.write(data, to: url, isCutout: screenshot.isCutout)
             return url
         })
         Task {
@@ -204,6 +209,7 @@ final class PendingCapture {
         capturedAt = try file.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
         kind = .screenshot
         let restored = try storage.restore(file)
+        isCutout = getxattr(restored.path, Self.cutoutAttribute, nil, 0, 0, 0) >= 0
         folderURL = restored.deletingLastPathComponent()
         backing = .ready(restored)
     }
@@ -261,7 +267,7 @@ final class PendingCapture {
         } else {
             image = try await Self.readImage(from: fileURL())
         }
-        return Screenshot(image: image, scale: scale, capturedAt: capturedAt, screenFrame: screenFrame)
+        return Screenshot(image: image, scale: scale, capturedAt: capturedAt, screenFrame: screenFrame, isCutout: isCutout)
     }
 
     /// A standalone small bitmap, so a preview never retains a full frame,
@@ -453,7 +459,10 @@ final class PendingCapture {
     }
 
     @concurrent
-    private static func write(_ data: Data, to url: URL) async throws {
+    private static func write(_ data: Data, to url: URL, isCutout: Bool) async throws {
         try data.write(to: url)
+        if isCutout {
+            setxattr(url.path, cutoutAttribute, nil, 0, 0, 0)
+        }
     }
 }

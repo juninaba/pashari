@@ -8,6 +8,7 @@ enum CaptureError: LocalizedError {
     case cannotWriteFile(URL)
     case cannotReadFile(URL)
     case cannotApplyEdits
+    case noSubjectFound
     case cannotSaveRecording(URL)
     case cannotReadRecording(URL)
     case cannotTrimRecording
@@ -24,7 +25,9 @@ enum CaptureError: LocalizedError {
         case .cannotWriteClipboard:
             String(localized: "The clipboard could not be updated.")
         case .cannotApplyEdits:
-            String(localized: "The annotations and crop could not be applied to the screenshot.")
+            String(localized: "The edits could not be applied to the screenshot.")
+        case .noSubjectFound:
+            String(localized: "No subject found. Try cropping closer to the subject.")
         case .cannotWriteFile(let url):
             String(localized: "The screenshot could not be saved to \(url.path).")
         case .cannotReadFile(let url):

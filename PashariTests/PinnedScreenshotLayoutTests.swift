@@ -187,12 +187,13 @@ struct PinnedScreenshotPanelTests {
         #expect(didCopy)
     }
 
-    @Test func endingAFileDragOutsideThePinClearsTheHover() throws {
+    @Test(arguments: [false, true])
+    func endingAFileDragOutsideThePinClearsTheHover(isCutout: Bool) throws {
         let placement = PinnedScreenshotLayout.initialPlacement(
             imageSize: CGSize(width: 300, height: 190), captureFrame: nil,
             visibleFrame: CGRect(x: 0, y: 0, width: 900, height: 700)
         )
-        let panel = PinnedScreenshotPanel(imageSize: placement.imageSize, placement: placement)
+        let panel = PinnedScreenshotPanel(imageSize: placement.imageSize, placement: placement, isCutout: isCutout)
         defer { panel.close() }
         let pointer = NSEvent.mouseLocation
         panel.setFrameOrigin(CGPoint(x: pointer.x + 1000, y: pointer.y + 1000))
@@ -206,9 +207,11 @@ struct PinnedScreenshotPanelTests {
         ))
         content.mouseEntered(with: enter)
         #expect(icon.alphaValue == 1)
+        #expect((content.layer?.backgroundColor == nil) == isCutout)
 
         handle.dragDidEnd(operation: .copy)
 
         #expect(icon.alphaValue == 0)
+        #expect((content.layer?.backgroundColor == nil) == isCutout)
     }
 }

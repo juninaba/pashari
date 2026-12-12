@@ -22,9 +22,9 @@ final class PinnedScreenshotPanel: NSPanel, NSWindowDelegate {
 
     var imageFrame: CGRect { placement.imageFrame }
 
-    init(imageSize: CGSize, placement: PinnedScreenshotLayout.Placement) {
+    init(imageSize: CGSize, placement: PinnedScreenshotLayout.Placement, isCutout: Bool = false) {
         originalSize = imageSize
-        card = PinnedScreenshotCard(placement: placement)
+        card = PinnedScreenshotCard(placement: placement, isCutout: isCutout)
         super.init(
             contentRect: placement.frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -52,9 +52,13 @@ final class PinnedScreenshotPanel: NSPanel, NSWindowDelegate {
         card.setActionsEnabled(enabled)
     }
 
-    func show(_ image: CGImage) {
-        card.show(image)
+    func show(_ image: CGImage, keepControlsVisible: Bool) {
+        card.show(image, keepControlsVisible: keepControlsVisible)
         invalidateShadow()
+    }
+
+    func showPreviewFailure() {
+        card.showPreviewFailure()
     }
 
     func place(in visibleFrame: CGRect) {
@@ -125,11 +129,16 @@ final class PinnedScreenshotPanel: NSPanel, NSWindowDelegate {
 
 private final class PinnedScreenshotCard: NSView {
     var imageSize: CGSize {
-        didSet { needsLayout = true }
+        didSet {
+            needsLayout = true
+            if isCutout { needsDisplay = true }
+        }
     }
 
     private let picture = CALayer()
     private let controls = CALayer()
+    private let isCutout: Bool
+    private var cutout: CGImage?
     private let fileDrag = ThumbnailPreviewView(frame: .zero)
     private let fileIcon = NSImageView(frame: .zero)
     private lazy var zoomButton = ThumbnailButton(
@@ -141,23 +150,28 @@ private final class PinnedScreenshotCard: NSView {
     private var hoverTracking: NSTrackingArea?
     private var actionsEnabled = true
     private var isHovered = false
+    private var keepControlsVisible = false
+    private var hoverExitTask: Task<Void, Error>?
 
-    init(placement: PinnedScreenshotLayout.Placement) {
+    init(placement: PinnedScreenshotLayout.Placement, isCutout: Bool) {
         imageSize = placement.imageSize
+        self.isCutout = isCutout
         super.init(frame: CGRect(origin: .zero, size: placement.frame.size))
         wantsLayer = true
-        layer?.cornerRadius = ThumbnailStyle.cornerRadius
-        layer?.cornerCurve = .continuous
-        layer?.borderWidth = 0.5
-        layer?.addSublayer(picture)
-        layer?.addSublayer(controls)
-
         picture.frame = placement.imageBounds
-        picture.cornerRadius = ThumbnailStyle.pictureCornerRadius
-        picture.cornerCurve = .continuous
-        picture.masksToBounds = true
-        picture.contentsGravity = .resizeAspect
-        picture.borderWidth = 0.5
+        if !isCutout {
+            layer?.cornerRadius = ThumbnailStyle.cornerRadius
+            layer?.cornerCurve = .continuous
+            layer?.borderWidth = 0.5
+            picture.cornerRadius = ThumbnailStyle.pictureCornerRadius
+            picture.cornerCurve = .continuous
+            picture.masksToBounds = true
+            picture.contentsGravity = .resizeAspect
+            picture.borderWidth = 0.5
+            layer?.addSublayer(picture)
+        }
+        layer?.addSublayer(controls)
+        controls.cornerRadius = ThumbnailStyle.cornerRadius
         controls.opacity = 0
 
         toolTip = String(localized: "Drag to move. Scroll up or down to resize. Option-scroll to change opacity.")
@@ -222,13 +236,36 @@ private final class PinnedScreenshotCard: NSView {
         updateControls()
     }
 
-    func show(_ image: CGImage) {
-        let isFirstPicture = picture.contents == nil
+    func show(_ image: CGImage, keepControlsVisible: Bool) {
         fileDrag.show(image)
-        CALayer.withoutAnimation { picture.contents = image }
-        if isFirstPicture && !ThumbnailMotion.isReduced {
-            picture.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.2), forKey: "develop")
+        if isCutout {
+            cutout = image
+            needsDisplay = true
+        } else {
+            let isFirstPicture = picture.contents == nil
+            CALayer.withoutAnimation { picture.contents = image }
+            if isFirstPicture && !ThumbnailMotion.isReduced {
+                picture.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.2), forKey: "develop")
+            }
         }
+        if self.keepControlsVisible != keepControlsVisible {
+            self.keepControlsVisible = keepControlsVisible
+            updateControls()
+        }
+    }
+
+    func showPreviewFailure() {
+        // Keep a previous preview when only a resize failed.
+        guard isCutout, cutout == nil else { return }
+        keepControlsVisible = true
+        updateControls()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // A CGImage assigned to CALayer.contents intercepts clicks throughout
+        // its rectangle. Drawing into the view lets clear pixels pass them on.
+        guard let cutout else { return }
+        NSGraphicsContext.current?.cgContext.draw(cutout, in: picture.frame)
     }
 
     override func layout() {
@@ -246,11 +283,13 @@ private final class PinnedScreenshotCard: NSView {
         }
         CALayer.withoutAnimation {
             picture.frame = placement.imageBounds
-            controls.frame = bounds
+            controls.frame = CGRect(
+                x: (bounds.width - width) / 2, y: 0, width: width, height: PinnedScreenshotLayout.toolbarHeight
+            )
             for (index, button) in buttons.enumerated() {
                 // The file-drag handle sits between Zoom and Unpin.
                 button.frame = buttonFrame(at: index == buttons.count - 1 ? index + 1 : index)
-                button.placeLook(in: button.frame)
+                button.placeLook(in: button.frame.offsetBy(dx: -controls.frame.minX, dy: 0))
             }
         }
         fileDrag.frame = buttonFrame(at: buttons.count - 1)
@@ -265,10 +304,15 @@ private final class PinnedScreenshotCard: NSView {
     private func updateColors() {
         let colors = ThumbnailStyle.colors(for: effectiveAppearance)
         CALayer.withoutAnimation {
-            layer?.backgroundColor = colors.paper
-            layer?.borderColor = colors.edge
-            picture.backgroundColor = colors.pictureBackground
-            picture.borderColor = colors.pictureEdge
+            if isCutout {
+                // Only the controls need paper behind them.
+                controls.backgroundColor = colors.paper
+            } else {
+                layer?.backgroundColor = colors.paper
+                layer?.borderColor = colors.edge
+                picture.backgroundColor = colors.pictureBackground
+                picture.borderColor = colors.pictureEdge
+            }
         }
         fileIcon.contentTintColor = colors.ink
     }
@@ -286,32 +330,49 @@ private final class PinnedScreenshotCard: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        hoverExitTask?.cancel()
         isHovered = true
         updateControls()
     }
 
     override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        updateControls()
+        if isCutout {
+            refreshHover()
+        } else {
+            isHovered = false
+            updateControls()
+        }
     }
 
     private func refreshHover() {
         // Dragging and menu tracking can skip mouseExited.
         guard let window else { return }
+        hoverExitTask?.cancel()
         let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
         isHovered = bounds.contains(convert(point, from: nil))
         buttons.forEach { $0.refreshHover() }
         updateControls()
+        guard isCutout, isHovered else { return }
+        // Crossing a transparent gap can send mouseExited before the pointer
+        // reaches the controls. The app underneath gets the next mouse move.
+        hoverExitTask = Task { [weak self, weak window] in
+            repeat {
+                try await Task.sleep(for: .milliseconds(150))
+            } while window?.isVisible == true && window?.frame.contains(NSEvent.mouseLocation) == true
+            self?.isHovered = false
+            self?.updateControls()
+        }
     }
 
     private func updateControls() {
-        let opacity: Float = isHovered ? 1 : 0
+        // A fully transparent cutout has no pixels to hover over.
+        let opacity: Float = isHovered || keepControlsVisible ? 1 : 0
         let current = controls.presentation()?.opacity ?? controls.opacity
         CALayer.withoutAnimation { controls.opacity = opacity }
         if current != opacity && !ThumbnailMotion.isReduced {
             controls.add(ThumbnailMotion.fade(from: current, to: opacity, duration: 0.12), forKey: "hover")
         }
-        fileIcon.alphaValue = isHovered ? (actionsEnabled ? 1 : 0.35) : 0
+        fileIcon.alphaValue = CGFloat(opacity) * (actionsEnabled ? 1 : 0.35)
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

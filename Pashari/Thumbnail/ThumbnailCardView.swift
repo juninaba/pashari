@@ -14,6 +14,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     var onCopyText: (() -> Void)?
     var onSave: (() -> Void)?
     var onAnnotate: (() -> Void)?
+    var onRemoveBackground: (() -> Void)?
     var onPin: (() -> Void)?
     /// A recording's card has Play where a screenshot's has Annotate.
     var onPlay: (() -> Void)?
@@ -163,6 +164,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         menu.addItem(makeMenuItem(String(localized: "Copy Text"), #selector(performCopyText)))
         menu.addItem(makeMenuItem(String(localized: "Save"), #selector(performSave)))
         menu.addItem(makeMenuItem(String(localized: "Annotate"), #selector(performAnnotate)))
+        menu.addItem(makeMenuItem(String(localized: "Remove Background"), #selector(performRemoveBackground)))
         menu.addItem(makeMenuItem(String(localized: "Pin to Screen"), #selector(performPin)))
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(String(localized: "Close"), #selector(performClose)))
@@ -212,6 +214,11 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     @objc private func performAnnotate() {
         guard actionsEnabled, !isLeaving, !showsFeedback else { return }
         onAnnotate?()
+    }
+
+    @objc private func performRemoveBackground() {
+        guard actionsEnabled, !isLeaving, !showsFeedback else { return }
+        onRemoveBackground?()
     }
 
     @objc private func performPin() {

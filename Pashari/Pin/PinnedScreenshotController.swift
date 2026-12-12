@@ -1,4 +1,6 @@
 import AppKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
 
 final class PinnedScreenshotController: NSObject {
     var onUnpin: ((PendingCapture, CGDirectDisplayID) -> Void)?
@@ -87,7 +89,7 @@ final class PinnedScreenshotController: NSObject {
             visibleFrame: screen.visibleFrame,
             occupiedFrames: panels.map(\.frame)
         )
-        let panel = PinnedScreenshotPanel(imageSize: capture.pointSize, placement: placement)
+        let panel = PinnedScreenshotPanel(imageSize: capture.pointSize, placement: placement, isCutout: capture.isCutout)
         let pin = Pin(capture: capture, panel: panel, displayID: displayID)
         panel.onCopy = { [weak self, weak pin] in if let pin { self?.copy(pin) } }
         panel.onSave = { [weak self, weak pin] in if let pin { self?.save(pin) } }
@@ -153,13 +155,30 @@ final class PinnedScreenshotController: NSObject {
                 if !firstPreview { try await Task.sleep(for: .milliseconds(100)) }
                 try Task.checkCancellation()
                 let image = try await capture.thumbnail(maxPixelSize: pixels)
+                let empty = capture.isCutout ? await Self.isFullyTransparent(image) : false
                 try Task.checkCancellation()
-                pin?.panel.show(image)
+                pin?.panel.show(image, keepControlsVisible: empty)
             } catch {
-                guard !Task.isCancelled, pin != nil else { return }
+                guard !Task.isCancelled, let pin else { return }
+                pin.panel.showPreviewFailure()
                 self?.showError(error, String(localized: "The screenshot could not be opened"))
             }
         }
+    }
+
+    private nonisolated static let previewContext = CIContext()
+
+    /// Check the displayed pixels, including when a crop removed every subject.
+    @concurrent
+    private static func isFullyTransparent(_ image: CGImage) async -> Bool {
+        let input = CIImage(cgImage: image)
+        let maximum = CIFilter.areaMaximumAlpha()
+        maximum.inputImage = input
+        maximum.extent = input.extent
+        guard let pixel = maximum.outputImage else { return true }
+        var alpha: UInt8 = 0
+        previewContext.render(pixel, toBitmap: &alpha, rowBytes: 1, bounds: pixel.extent, format: .A8, colorSpace: nil)
+        return alpha == 0
     }
 
     private func copy(_ pin: Pin) {
