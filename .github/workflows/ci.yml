@@ -11,7 +11,29 @@ permissions:
   contents: read
 
 jobs:
+  # main requires the test check. Skipping the whole workflow with
+  # paths-ignore would leave that check pending on README-only PRs.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      readme_only: ${{ steps.diff.outputs.readme_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check for changes outside the README and its images
+        id: diff
+        run: |
+          # The first parent of the PR merge commit is the base branch.
+          if git diff --quiet HEAD^1 HEAD -- . ':(exclude)README.md' ':(exclude)docs/images/'; then
+            echo "readme_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: changes
+    # Run tests even if the change check fails.
+    if: ${{ !cancelled() && needs.changes.outputs.readme_only != 'true' }}
     runs-on: xcode-27
     timeout-minutes: 30
     env:
