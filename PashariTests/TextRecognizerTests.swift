@@ -188,6 +188,20 @@ struct TextRecognizerTests {
         #expect(boxes.last?.contains(CGPoint(x: 320, y: 115)) == true)
     }
 
+    @Test func findsAnnWhenOnlyThePrefixOfAnnabelleIsCovered() async throws {
+        let font = NSFont.monospacedSystemFont(ofSize: 42, weight: .regular)
+        let image = makeImage(rows: [["Annabelle"], ["Ann"], ["Belle"]], font: font)
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        let width = ("Ann" as NSString).size(withAttributes: [.font: font]).width
+        let source = CGRect(x: 25, y: 24, width: width + 5, height: 52)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 1)
+        #expect(boxes.first?.contains(CGPoint(x: 60, y: 115)) == true)
+    }
+
     @Test func doesNotFindAnnAcrossPlanAndNumber() async throws {
         let image = makeImage(rows: [["ANN"], ["PLAN", "NUMBER"], ["PLAN NUMBER"], ["ANN"]], height: 300)
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
@@ -251,7 +265,9 @@ struct TextRecognizerTests {
         #expect(model.redactionReview?.boxes.isEmpty == true)
     }
 
-    private func makeImage(rows: [[String]], width: Int = 1000, height: Int = 220) -> CGImage {
+    private func makeImage(
+        rows: [[String]], width: Int = 1000, height: Int = 220, font: NSFont = .systemFont(ofSize: 42)
+    ) -> CGImage {
         let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
@@ -259,7 +275,6 @@ struct TextRecognizerTests {
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
 
-        let font = NSFont.systemFont(ofSize: 42)
         for (row, fragments) in rows.enumerated() {
             for (column, text) in fragments.enumerated() {
                 let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black])

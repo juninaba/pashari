@@ -17,8 +17,8 @@ enum TextRecognizer {
         /// the horizontal extent is needed from Vision, since it is the same
         /// in a scroll capture band and in the full image.
         func bounds(for range: Range<String.Index>) -> CGRect? {
-            if range == text.startIndex..<text.endIndex { return bounds }
-            guard let box = try? candidate?.boundingBox(for: range)?.boundingBox,
+            guard let candidate, range != text.startIndex..<text.endIndex else { return bounds }
+            guard let box = try? candidate.boundingBox(for: range)?.boundingBox,
                   !box.isEmpty else { return nil }
             return CGRect(x: box.minX, y: bounds.minY, width: box.width, height: bounds.height)
         }
@@ -86,17 +86,48 @@ enum TextRecognizer {
         return fragments.map(\.fragment)
     }
 
-    private nonisolated static func recognizeBand(_ image: CGImage) throws -> [Fragment] {
+    private nonisolated static func recognizeBand(
+        _ image: CGImage, level: VNRequestTextRecognitionLevel = .accurate
+    ) throws -> [Fragment] {
         let request = VNRecognizeTextRequest()
         request.revision = VNRecognizeTextRequestRevision3
-        request.recognitionLevel = .accurate
+        request.recognitionLevel = level
         // The Japanese model also recognizes Latin characters in mixed-script lines.
-        request.recognitionLanguages = ["ja-JP", "en-US"]
+        if level == .accurate { request.recognitionLanguages = ["ja-JP", "en-US"] }
         try VNImageRequestHandler(cgImage: image).perform([request])
 
         return (request.results ?? []).compactMap { observation -> Fragment? in
             observation.topCandidates(1).first.map { Fragment($0.string, observation.boundingBox, candidate: $0) }
         }
+    }
+
+    /// The fast recognizer gives character boxes. Only borrow its geometry
+    /// when it agrees with the accurate reading of the same line.
+    nonisolated static func characterCenters(for fragment: Fragment, in image: CGImage) -> [CGFloat]? {
+        let bounds = fragment.bounds
+        let height = CGFloat(image.height)
+        let line = CGRect(
+            x: 0, y: (1 - bounds.maxY) * height, width: CGFloat(image.width), height: bounds.height * height
+        )
+        let strip = line.insetBy(dx: 0, dy: -line.height / 2).integral
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let crop = image.cropping(to: strip),
+              let readings = try? autoreleasepool(invoking: { try recognizeBand(crop, level: .fast) })
+        else { return nil }
+        // The strip spans the image width, so normalized x stays unchanged.
+        let expected = CGRect(
+            x: bounds.minX, y: (strip.maxY - line.maxY) / strip.height,
+            width: bounds.width, height: line.height / strip.height
+        )
+        guard let reading = readings.first(where: { $0.text == fragment.text && overlaps($0.bounds, expected) })
+        else { return nil }
+        let text = reading.text
+        let centers = text.indices.compactMap { index -> CGFloat? in
+            // Spaces have no ink and are ignored when selecting the endpoints.
+            if text[index].isWhitespace { return reading.bounds.midX }
+            return reading.bounds(for: index..<text.index(after: index))?.midX
+        }
+        return centers.count == text.count ? centers : nil
     }
 
     nonisolated static func bands(forHeight height: Int) -> [Range<Int>] {
