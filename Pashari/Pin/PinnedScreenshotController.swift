@@ -207,16 +207,20 @@ final class PinnedScreenshotController: NSObject {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         guard let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         defer { withExtendedLifetime(context) {} }
+        // A single pixel or a faint fringe of the mask is hard to hover over.
+        // Pick the most opaque 2 × 2 patch, measuring its faintest pixel.
+        let minimumAlpha: UInt8 = 32
         var maximum: UInt8 = 0
         var position: CGPoint?
-        for y in 0..<height {
+        for y in 1..<height {
             let row = pixels + y * context.bytesPerRow
-            for x in 0..<width where row[4 * x + 3] > maximum {
-                maximum = row[4 * x + 3]
-                position = CGPoint(
-                    x: (CGFloat(x) + 0.5) / CGFloat(width),
-                    y: (CGFloat(y) + 0.5) / CGFloat(height)
-                )
+            let above = row - context.bytesPerRow
+            for x in 1..<width {
+                let i = 4 * x + 3
+                let alpha = min(above[i - 4], above[i], row[i - 4], row[i])
+                guard alpha >= minimumAlpha, alpha > maximum else { continue }
+                maximum = alpha
+                position = CGPoint(x: CGFloat(x) / CGFloat(width), y: CGFloat(y) / CGFloat(height))
                 if maximum == 255 { return position }
             }
         }

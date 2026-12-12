@@ -134,17 +134,21 @@ struct PinnedScreenshotTests {
         #expect(fixture.pins.panels == [later])
     }
 
-    @Test func croppingAwayTheEntireSubjectLeavesAReachableUnpinButton() async throws {
+    @Test(arguments: [(0, 255), (1, 1), (1, 255), (8, 1)])
+    func croppingAwayTheSubjectLeavesAReachableUnpinButton(overlap: Int, alpha: Int) async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
         let model = EditorModel(screenshot: fixture.screenshot)
+        // The 60 × 60 pixel crop can retain a sliver of Vision's soft mask.
         model.applyCutout(TestImages.make(
             width: 320, height: 200, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
-            patchRect: CGRect(x: 120, y: 50, width: 80, height: 100)
+            patch: .init(red: 255, green: 0, blue: 0, alpha: UInt8(alpha)),
+            patchRect: CGRect(x: 60 - overlap, y: 60 - overlap, width: 80, height: 100)
         ))
-        model.crop(to: CGRect(x: 0, y: 0, width: 40, height: 40))
+        model.crop(to: CGRect(x: 0, y: 0, width: 30, height: 30))
         try await fixture.pins.show(model.flattened())
         let panel = try #require(fixture.pins.panels.first)
+        try await waitFor { panel.keepControlsVisible }
         let unpin = try await visibleUnpinButton(in: panel)
         _ = unpin.accessibilityPerformPress()
         #expect(fixture.pins.panels.isEmpty)
@@ -202,6 +206,7 @@ struct PinnedScreenshotTests {
             return NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == panel.windowNumber
         }
         try await waitFor { hitsPin(35, 50) && hitsPin(125, 50) }
+        #expect(!panel.keepControlsVisible)
         #expect(!hitsPin(10, 10))
         #expect(!hitsPin(80, 50))
 
