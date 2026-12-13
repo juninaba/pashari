@@ -44,6 +44,29 @@ struct CaptureStorageTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: capture.path).isEmpty)
     }
 
+    @Test func aRecoveredCutoutKeepsItsTransparencyAndPinStyle() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let image = TestImages.make(
+            width: 200, height: 120, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+            patchRect: CGRect(x: 80, y: 40, width: 40, height: 40)
+        )
+        let cutout = Screenshot(image: image, scale: 2, capturedAt: Date(), isCutout: true)
+        _ = try await writeAndReleaseRun(cutout, root: root)
+
+        let storage = CaptureStorage(rootDirectory: root)
+        var restored: PendingCapture?
+        try storage.withInterruptedFiles(includeLegacy: { false }) { files in
+            restored = try PendingCapture(restoring: #require(files.first), storage: storage)
+        }
+        let capture = try #require(restored)
+        let screenshot = try await capture.screenshot()
+        #expect(capture.isCutout && screenshot.isCutout)
+        #expect(screenshot.scale == 2)
+        #expect(TestImages.pixel(of: screenshot.image, x: 10, y: 10).alpha == 0)
+        #expect(TestImages.pixel(of: screenshot.image, x: 100, y: 60) == .red)
+    }
+
     @Test func anInterruptedRunCanBeClaimedAndLegacyFilesCanBeRestoredOrDiscarded() async throws {
         let manager = FileManager.default
         let root = manager.temporaryDirectory.appending(path: UUID().uuidString)

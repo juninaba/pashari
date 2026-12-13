@@ -14,6 +14,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     var onCopyText: (() -> Void)?
     var onSave: (() -> Void)?
     var onAnnotate: (() -> Void)?
+    var onRemoveBackground: (() -> Void)?
     var onPin: (() -> Void)?
     /// A recording's card has Play where a screenshot's has Annotate.
     var onPlay: (() -> Void)?
@@ -23,6 +24,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     /// How long the recording is, for a recording's card.
     let duration: TimeInterval?
     let recordingFormat: RecordingFormat?
+    private let isCutout: Bool
     private let canPlay: Bool
     private let previewFrame: CGRect
 
@@ -52,6 +54,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     /// `duration` is given for a recording, and nil for a screenshot.
     init(
         imageSize: CGSize,
+        isCutout: Bool = false,
         duration: TimeInterval? = nil,
         recordingFormat: RecordingFormat? = nil,
         canPlay: Bool = true
@@ -59,6 +62,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         let size = ThumbnailLayout.cardSize(for: imageSize)
         let previewFrame = ThumbnailLayout.previewFrame(inCardOf: size)
         self.previewFrame = previewFrame
+        self.isCutout = isCutout
         previewView = ThumbnailPreviewView(frame: previewFrame)
         toolbar = NSView(frame: CGRect(x: 0, y: 0, width: size.width, height: ThumbnailLayout.toolbarHeight))
         self.duration = duration
@@ -163,6 +167,9 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         menu.addItem(makeMenuItem(String(localized: "Copy Text"), #selector(performCopyText)))
         menu.addItem(makeMenuItem(String(localized: "Save"), #selector(performSave)))
         menu.addItem(makeMenuItem(String(localized: "Annotate"), #selector(performAnnotate)))
+        if !isCutout {
+            menu.addItem(makeMenuItem(String(localized: "Remove Background"), #selector(performRemoveBackground)))
+        }
         menu.addItem(makeMenuItem(String(localized: "Pin to Screen"), #selector(performPin)))
         menu.addItem(.separator())
         menu.addItem(makeMenuItem(String(localized: "Close"), #selector(performClose)))
@@ -212,6 +219,11 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     @objc private func performAnnotate() {
         guard actionsEnabled, !isLeaving, !showsFeedback else { return }
         onAnnotate?()
+    }
+
+    @objc private func performRemoveBackground() {
+        guard actionsEnabled, !isLeaving, !showsFeedback else { return }
+        onRemoveBackground?()
     }
 
     @objc private func performPin() {

@@ -87,7 +87,7 @@ final class PinnedScreenshotController: NSObject {
             visibleFrame: screen.visibleFrame,
             occupiedFrames: panels.map(\.frame)
         )
-        let panel = PinnedScreenshotPanel(imageSize: capture.pointSize, placement: placement)
+        let panel = PinnedScreenshotPanel(imageSize: capture.pointSize, placement: placement, isCutout: capture.isCutout)
         let pin = Pin(capture: capture, panel: panel, displayID: displayID)
         panel.onCopy = { [weak self, weak pin] in if let pin { self?.copy(pin) } }
         panel.onSave = { [weak self, weak pin] in if let pin { self?.save(pin) } }

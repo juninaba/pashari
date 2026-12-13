@@ -22,9 +22,9 @@ final class PinnedScreenshotPanel: NSPanel, NSWindowDelegate {
 
     var imageFrame: CGRect { placement.imageFrame }
 
-    init(imageSize: CGSize, placement: PinnedScreenshotLayout.Placement) {
+    init(imageSize: CGSize, placement: PinnedScreenshotLayout.Placement, isCutout: Bool = false) {
         originalSize = imageSize
-        card = PinnedScreenshotCard(placement: placement)
+        card = PinnedScreenshotCard(placement: placement, isCutout: isCutout)
         super.init(
             contentRect: placement.frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -130,6 +130,8 @@ private final class PinnedScreenshotCard: NSView {
 
     private let picture = CALayer()
     private let controls = CALayer()
+    private let isCutout: Bool
+    private var cutoutImage: CGImage?
     private let fileDrag = ThumbnailPreviewView(frame: .zero)
     private let fileIcon = NSImageView(frame: .zero)
     private lazy var zoomButton = ThumbnailButton(
@@ -142,22 +144,24 @@ private final class PinnedScreenshotCard: NSView {
     private var actionsEnabled = true
     private var isHovered = false
 
-    init(placement: PinnedScreenshotLayout.Placement) {
+    init(placement: PinnedScreenshotLayout.Placement, isCutout: Bool) {
         imageSize = placement.imageSize
+        self.isCutout = isCutout
         super.init(frame: CGRect(origin: .zero, size: placement.frame.size))
         wantsLayer = true
         layer?.cornerRadius = ThumbnailStyle.cornerRadius
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 0.5
+        layer?.borderWidth = isCutout ? 0 : 0.5
         layer?.addSublayer(picture)
         layer?.addSublayer(controls)
 
         picture.frame = placement.imageBounds
-        picture.cornerRadius = ThumbnailStyle.pictureCornerRadius
+        picture.cornerRadius = isCutout ? 0 : ThumbnailStyle.pictureCornerRadius
         picture.cornerCurve = .continuous
         picture.masksToBounds = true
         picture.contentsGravity = .resizeAspect
-        picture.borderWidth = 0.5
+        picture.borderWidth = isCutout ? 0 : 0.5
+        controls.cornerRadius = PinnedScreenshotLayout.toolbarHeight / 2
         controls.opacity = 0
 
         toolTip = String(localized: "Drag to move. Scroll up or down to resize. Option-scroll to change opacity.")
@@ -223,12 +227,25 @@ private final class PinnedScreenshotCard: NSView {
     }
 
     func show(_ image: CGImage) {
-        let isFirstPicture = picture.contents == nil
         fileDrag.show(image)
+        if isCutout {
+            cutoutImage = image
+            needsDisplay = true
+            return
+        }
+        let isFirstPicture = picture.contents == nil
         CALayer.withoutAnimation { picture.contents = image }
         if isFirstPicture && !ThumbnailMotion.isReduced {
             picture.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.2), forKey: "develop")
         }
+    }
+
+    // WindowServer uses the view's drawn alpha for mouse hits. An image set
+    // as a layer's contents would intercept clicks across its whole rectangle.
+    override func draw(_ dirtyRect: NSRect) {
+        guard let cutoutImage, let context = NSGraphicsContext.current?.cgContext else { return }
+        context.clear(dirtyRect)
+        context.draw(cutoutImage, in: picture.frame)
     }
 
     override func layout() {
@@ -246,7 +263,10 @@ private final class PinnedScreenshotCard: NSView {
         }
         CALayer.withoutAnimation {
             picture.frame = placement.imageBounds
-            controls.frame = bounds
+            // Keep the buttons in view coordinates, with a backing only as wide as the toolbar.
+            let height = PinnedScreenshotLayout.toolbarHeight
+            controls.bounds = CGRect(x: (bounds.width - width) / 2, y: 0, width: width, height: height)
+            controls.position = CGPoint(x: bounds.midX, y: height / 2)
             for (index, button) in buttons.enumerated() {
                 // The file-drag handle sits between Zoom and Unpin.
                 button.frame = buttonFrame(at: index == buttons.count - 1 ? index + 1 : index)
@@ -265,10 +285,11 @@ private final class PinnedScreenshotCard: NSView {
     private func updateColors() {
         let colors = ThumbnailStyle.colors(for: effectiveAppearance)
         CALayer.withoutAnimation {
-            layer?.backgroundColor = colors.paper
+            layer?.backgroundColor = isCutout ? nil : colors.paper
             layer?.borderColor = colors.edge
-            picture.backgroundColor = colors.pictureBackground
+            picture.backgroundColor = isCutout ? nil : colors.pictureBackground
             picture.borderColor = colors.pictureEdge
+            controls.backgroundColor = isCutout ? colors.paper : nil
         }
         fileIcon.contentTintColor = colors.ink
     }

@@ -35,8 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Preferences.appearance().apply()
         NSApp.mainMenu = MainMenu.make()
 
-        thumbnailController.onAnnotate = { [editorController] screenshot in
-            editorController.open(screenshot)
+        thumbnailController.onAnnotate = { [editorController] screenshot, removingBackground in
+            editorController.open(screenshot, removingBackground: removingBackground)
         }
         editorController.onFinish = { [thumbnailController] screenshot, displayID in
             if let displayID {

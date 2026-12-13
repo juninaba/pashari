@@ -10,10 +10,11 @@ final class AnnotationEditorController {
 
     var hasOpenEditors: Bool { !editors.isEmpty }
 
-    func open(_ screenshot: Screenshot, onClose: ((Screenshot?) -> Void)? = nil) {
+    func open(_ screenshot: Screenshot, removingBackground: Bool = false, onClose: ((Screenshot?) -> Void)? = nil) {
         let editor = AnnotationEditorWindowController(screenshot: screenshot)
         keep(editor, onClose: onClose)
         editor.show()
+        if removingBackground { editor.removeBackground() }
     }
 
     func keep(_ editor: AnnotationEditorWindowController, onClose: ((Screenshot?) -> Void)? = nil) {

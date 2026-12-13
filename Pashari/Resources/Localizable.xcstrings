@@ -491,6 +491,16 @@
         }
       }
     },
+    "No subject found. Try cropping closer to the subject." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被写体が見つかりませんでした。被写体の周りを切り抜いてから、もう一度お試しください。"
+          }
+        }
+      }
+    },
     "No text found" : {
       "localizations" : {
         "ja" : {
@@ -781,12 +791,32 @@
         }
       }
     },
+    "Remove Background" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景を削除"
+          }
+        }
+      }
+    },
     "Remove Unsaved Files" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "未保存のファイルを破棄"
+          }
+        }
+      }
+    },
+    "Removing Background…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景を削除中…"
           }
         }
       }
@@ -977,6 +1007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "注釈と切り抜きをスクリーンショットに反映できませんでした。"
+          }
+        }
+      }
+    },
+    "The background could not be removed" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景を削除できませんでした"
           }
         }
       }

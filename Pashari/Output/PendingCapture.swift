@@ -23,6 +23,7 @@ final class PendingCapture {
     let kind: Kind
     let pointSize: CGSize
     let capturedAt: Date
+    private(set) var isCutout = false
     var screenFrame: CGRect?
     private let scale: CGFloat
     private var original: Screenshot?
@@ -53,6 +54,7 @@ final class PendingCapture {
         kind = .screenshot
         pointSize = screenshot.pointSize
         capturedAt = screenshot.capturedAt
+        isCutout = screenshot.isCutout
         screenFrame = screenshot.screenFrame
         scale = screenshot.scale
         original = screenshot
@@ -61,7 +63,7 @@ final class PendingCapture {
         backing = .preparing(Task {
             let data = try await ScreenshotWriter.pngData(for: screenshot)
             let url = try storage.makeCaptureDirectory()
-                .appending(path: ScreenshotWriter.fileName(capturedAt: screenshot.capturedAt))
+                .appending(path: ScreenshotWriter.fileName(for: screenshot))
             try await Self.write(data, to: url)
             return url
         })
@@ -203,6 +205,7 @@ final class PendingCapture {
         pointSize = CGSize(width: width / scale, height: height / scale)
         capturedAt = try file.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
         kind = .screenshot
+        isCutout = file.lastPathComponent.hasSuffix("-cutout.png")
         let restored = try storage.restore(file)
         folderURL = restored.deletingLastPathComponent()
         backing = .ready(restored)
@@ -261,7 +264,7 @@ final class PendingCapture {
         } else {
             image = try await Self.readImage(from: fileURL())
         }
-        return Screenshot(image: image, scale: scale, capturedAt: capturedAt, screenFrame: screenFrame)
+        return Screenshot(image: image, scale: scale, capturedAt: capturedAt, screenFrame: screenFrame, isCutout: isCutout)
     }
 
     /// A standalone small bitmap, so a preview never retains a full frame,

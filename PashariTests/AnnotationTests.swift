@@ -360,6 +360,27 @@ struct AnnotationRendererTests {
         #expect(TestImages.pixel(of: result.image, x: 102, y: 10) == .blue)
     }
 
+    @Test func overlappingBlursReplaceTheColourOfATranslucentCutoutOnce() throws {
+        let image = TestImages.make(
+            width: 100, height: 60, background: .init(red: 0, green: 0, blue: 255, alpha: 128),
+            patchRect: CGRect(x: 50, y: 0, width: 50, height: 60)
+        )
+        let screenshot = Screenshot(image: image, scale: 1, capturedAt: Date(), isCutout: true)
+        let blurred = try #require(AnnotationRenderer.blurredImage(of: screenshot))
+        let document = AnnotationDocument(annotations: [
+            Annotation(shape: .redaction(CGRect(x: 59.5, y: 15, width: 10, height: 20)), color: .red, size: .medium),
+            Annotation(shape: .blur(CGRect(x: 20, y: 10, width: 50, height: 30)), color: .red, size: .medium),
+            Annotation(shape: .blur(CGRect(x: 40, y: 20.4, width: 40, height: 30)), color: .red, size: .medium),
+        ])
+        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurredImage: blurred)
+        #expect(TestImages.pixel(of: result.image, x: 59, y: 25) == .init(red: 0, green: 0, blue: 0, alpha: 255))
+        for y in [15, 20, 25, 45] {
+            let expected = TestImages.pixel(of: blurred, x: 49, y: y)
+            #expect(expected.alpha == 128)
+            #expect(TestImages.pixel(of: result.image, x: 49, y: y) == expected)
+        }
+    }
+
     @Test func flattenReflectsResizedAndRestyledAnnotations() throws {
         let model = EditorModel(
             screenshot: Screenshot(

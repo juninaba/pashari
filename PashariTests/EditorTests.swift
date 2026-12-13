@@ -311,6 +311,28 @@ struct AnnotationCanvasViewTests {
         #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 20))])
     }
 
+    @Test(arguments: [false, true])
+    func changingTheBackgroundMidDragKeepsTheRedactionInPlace(redo: Bool) throws {
+        let harness = CanvasHarness()
+        harness.model.crop(to: CGRect(x: 50, y: 20, width: 50, height: 40))
+        harness.model.applyCutout(TestImages.make(width: 100, height: 80))
+        if redo { harness.canvas.undo(nil) }
+        harness.model.tool = .redact
+        harness.mouseDown(at: CGPoint(x: 8, y: 8))
+        harness.mouseDragged(to: CGPoint(x: 30, y: 26))
+
+        if redo { harness.canvas.redo(nil) } else { harness.canvas.undo(nil) }
+
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(harness.renderedPixel(at: CGPoint(x: 16, y: 16)) == black)
+        harness.mouseDragged(to: CGPoint(x: 36, y: 30))
+        harness.mouseUp(at: CGPoint(x: 36, y: 30))
+        let output = try harness.model.flattened()
+        #expect(output.isCutout == redo)
+        #expect(TestImages.pixel(of: output.image, x: 32, y: 32) == black)
+        #expect(TestImages.pixel(of: output.image, x: 66, y: 56) == black)
+    }
+
     @Test func aBoxIsShownWhileDraggingOnlyOnceItIsBigEnoughToKeep() {
         let harness = CanvasHarness()
         harness.model.tool = .redact
@@ -445,6 +467,69 @@ struct AnnotationCanvasViewTests {
 
 @MainActor
 struct EditorWindowTests {
+    @Test func removingTheBackgroundKeepsTheCropAndMarksAndUndoesInOneStep() async throws {
+        let original = Screenshot(
+            image: TestImages.make(width: 400, height: 300), scale: 2, capturedAt: Date(),
+            screenFrame: CGRect(x: 100, y: 200, width: 200, height: 150)
+        )
+        let editor = AnnotationEditorWindowController(screenshot: original)
+        let model = editor.model
+        model.crop(to: CGRect(x: 20, y: 10, width: 160, height: 100))
+        model.add(.redaction(CGRect(x: 60, y: 40, width: 24, height: 20)))
+        model.add(.line(from: CGPoint(x: 100, y: 35), to: CGPoint(x: 130, y: 35)))
+        model.add(.blur(CGRect(x: 105, y: 30, width: 20, height: 20)))
+        let before = model.document
+        // Warm the blur cache with the original, opaque background.
+        _ = try model.flattened()
+
+        let task = try #require(editor.removeBackground { image in
+            #expect(image.width == 320 && image.height == 200)
+            #expect(TestImages.pixel(of: image, x: 100, y: 80) == .blue)
+            return TestImages.make(
+                width: 320, height: 200, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+                patchRect: CGRect(x: 190, y: 40, width: 110, height: 120)
+            )
+        })
+        await task.value
+        let result = try model.flattened()
+        #expect(result.isCutout)
+        #expect(result.screenFrame == CGRect(x: 120, y: 240, width: 160, height: 100))
+        #expect(result.scale == 2 && result.capturedAt == original.capturedAt)
+        #expect(TestImages.pixel(of: result.image, x: 180, y: 50).alpha == 255)
+        #expect(TestImages.pixel(of: result.image, x: 189, y: 60).alpha == 0)
+        #expect(TestImages.pixel(of: result.image, x: 100, y: 80) == .init(red: 0, green: 0, blue: 0, alpha: 255))
+        #expect(TestImages.pixel(of: result.image, x: 190, y: 60) == .red)
+        #expect(model.select(at: CGPoint(x: 50, y: 40)))
+        #expect(model.selectedID == before.annotations.first?.id)
+
+        model.undo()
+        #expect(model.screenshot == original)
+        #expect(model.document == before)
+        #expect(try TestImages.pixel(of: model.flattened().image, x: 189, y: 60) == .blue)
+        model.redo()
+        #expect(try TestImages.pixel(of: model.flattened().image, x: 189, y: 60).alpha == 0)
+    }
+
+    @Test func noSubjectLeavesThePictureAndItsHistoryIntact() async throws {
+        let model = makeModel()
+        model.add(.rectangle(CGRect(x: 5, y: 5, width: 20, height: 20)))
+        let before = model.document
+        var errors = 0
+        let editor = AnnotationEditorWindowController(model: model) { _, _ in errors += 1 }
+        editor.onPin = { _ in Issue.record("Cannot pin a work in progress") }
+        let task = try #require(editor.removeBackground { _ in throw CaptureError.noSubject })
+        #expect(editor.removeBackground() == nil)
+        #expect(editor.pinToScreen() == nil)
+        model.undo()
+        await task.value
+
+        #expect(errors == 1)
+        #expect(!model.isBusy && !model.screenshot.isCutout)
+        #expect(model.document == before)
+        model.undo()
+        #expect(model.document.isEmpty)
+    }
+
     @Test func smallImagesGetTheMinimumWindowSize() {
         let size = AnnotationEditorWindowController.initialContentSize(
             for: CGSize(width: 200, height: 100),

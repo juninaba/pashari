@@ -126,6 +126,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         // says otherwise. Without this, the cropped-away parts of the image
         // would spill out around the canvas.
         context.clip(to: visible)
+        if model.screenshot.isCutout {
+            Self.transparencyGrid.setFill()
+            visible.fill()
+        }
 
         var annotations: [Annotation] = []
         annotations.reserveCapacity(model.document.annotations.count + (draft == nil ? 0 : 1))
@@ -171,6 +175,18 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         }
         context.restoreGState()
     }
+
+    /// Only the preview shows the grid. The exported pixels stay transparent.
+    private static let transparencyGrid = NSColor(patternImage: NSImage(
+        size: CGSize(width: 16, height: 16), flipped: false
+    ) { rect in
+        NSColor(white: 0.95, alpha: 1).setFill()
+        rect.fill()
+        NSColor(white: 0.84, alpha: 1).setFill()
+        CGRect(x: 0, y: 0, width: 8, height: 8).fill()
+        CGRect(x: 8, y: 8, width: 8, height: 8).fill()
+        return true
+    })
 
     private func drawSelection(for annotation: Annotation, in context: CGContext) {
         let scale = zoomScale
@@ -224,7 +240,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     // MARK: - Mouse
 
     override func mouseDown(with event: NSEvent) {
-        guard !model.isExporting else { return }
+        guard !model.isBusy else { return }
         if textView != nil {
             commitText()
             if model.tool == .text { return }
@@ -410,8 +426,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             syncTypingUndoState()
         } else {
-            cancelDrag()
-            model.undo()
+            changeHistory(model.undo)
         }
     }
 
@@ -423,9 +438,25 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             syncTypingUndoState()
         } else {
-            cancelDrag()
-            model.redo()
+            changeHistory(model.redo)
         }
+    }
+
+    private func changeHistory(_ change: () -> Void) {
+        cancelDrag()
+        let wasCutout = model.screenshot.isCutout
+        let origin = model.visibleRect.origin
+        change()
+
+        // A cutout starts at (0, 0) even when the original was cropped.
+        // Keep an unfinished stroke under the pointer across that change.
+        guard model.screenshot.isCutout != wasCutout else { return }
+        let dx = model.visibleRect.minX - origin.x
+        let dy = model.visibleRect.minY - origin.y
+        dragStart?.x += dx
+        dragStart?.y += dy
+        draft = draft?.translated(by: CGSize(width: dx, height: dy))
+        cropDraft = cropDraft?.offsetBy(dx: dx, dy: dy)
     }
 
     override func flagsChanged(with event: NSEvent) {

@@ -7,6 +7,29 @@ import Testing
 @MainActor
 @Suite(.takesTurnsOnTheScreen)
 struct PinnedScreenshotTests {
+    @Test func aCutoutPinLetsClicksThroughTheTransparentMargin() async throws {
+        let screen = try #require(NSScreen.main)
+        let size = CGSize(width: 180, height: 100)
+        let placement = PinnedScreenshotLayout.initialPlacement(
+            imageSize: size, captureFrame: nil, visibleFrame: screen.visibleFrame
+        )
+        let panel = PinnedScreenshotPanel(imageSize: size, placement: placement, isCutout: true)
+        defer { panel.close() }
+        panel.orderFrontRegardless()
+        panel.show(TestImages.make(
+            width: 180, height: 100, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+            patchRect: CGRect(x: 80, y: 40, width: 20, height: 20)
+        ))
+
+        func hitsPin(_ point: CGPoint) -> Bool {
+            NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) == panel.windowNumber
+        }
+        let frame = panel.imageFrame
+        try await waitFor { hitsPin(CGPoint(x: frame.midX, y: frame.midY)) }
+        #expect(!hitsPin(CGPoint(x: frame.minX + 10, y: frame.minY + 10)))
+        #expect(!hitsPin(CGPoint(x: frame.maxX - 10, y: frame.maxY - 10)))
+    }
+
     @Test func unpinReturnsTheSameUnsavedCaptureToTheThumbnails() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }

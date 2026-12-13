@@ -23,6 +23,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             // undone. (Clicking a toolbar button does not end the typing.)
             onUndo: { [weak self] in self?.canvas.undo(nil) },
             onRedo: { [weak self] in self?.canvas.redo(nil) },
+            onRemoveBackground: { [weak self] in self?.removeBackground() },
             onPin: { [weak self] in self?.pinToScreen() },
             onCopy: { [weak self] in self?.copyToClipboard() },
             onSave: { [weak self] in self?.saveToDisk() }
@@ -198,6 +199,27 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     // MARK: - Actions
 
     @discardableResult
+    func removeBackground(
+        using remove: @escaping (CGImage) async throws -> CGImage = SubjectCutout.removeBackground
+    ) -> Task<Void, Never>? {
+        guard !model.isBusy, !model.screenshot.isCutout, window.attachedSheet == nil else { return nil }
+        canvas.finishEditing()
+        model.isRemovingBackground = true
+        return Task {
+            defer { model.isRemovingBackground = false }
+            do {
+                guard let source = model.screenshot.cropped(to: model.visibleRect) else {
+                    throw CaptureError.cannotApplyEdits
+                }
+                let image = try await remove(source.image)
+                model.applyCutout(image)
+            } catch {
+                showError(error, String(localized: "The background could not be removed"))
+            }
+        }
+    }
+
+    @discardableResult
     func pinToScreen() -> Task<Void, Never>? {
         guard let onPin else { return nil }
         return deliver(errorTitle: String(localized: "The screenshot could not be pinned"), to: onPin)
@@ -223,7 +245,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     ) -> Task<Void, Never>? {
         // Encoding a large screenshot takes a moment. A second click on Save
         // (or a held-down ⌘S) in that time would save it twice.
-        guard !model.isExporting, window.attachedSheet == nil else { return nil }
+        guard !model.isBusy, window.attachedSheet == nil else { return nil }
         canvas.finishEditing()
         let screenshot: Screenshot
         do {
@@ -248,7 +270,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     // MARK: - Closing
 
     private func requestClose() {
-        guard !model.isExporting, window.attachedSheet == nil else { return }
+        guard !model.isBusy, window.attachedSheet == nil else { return }
         canvas.finishEditing()
         do {
             thumbnailResult = try model.flattened()

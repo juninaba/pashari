@@ -367,7 +367,7 @@ final class CaptureStorage {
             at: capture, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
         )
         return files.filter { file in
-            file.lastPathComponent.wholeMatch(of: /pashari-[0-9]{8}-[a-z]{4}\.(png|mp4|gif)/) != nil
+            file.lastPathComponent.wholeMatch(of: /pashari-[0-9]{8}-[a-z]{4}((-cutout)?\.png|\.mp4|\.gif)/) != nil
                 && isRegularFile(file)
         }
     }
