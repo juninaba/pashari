@@ -311,6 +311,28 @@ struct AnnotationCanvasViewTests {
         #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 20))])
     }
 
+    @Test(arguments: [false, true])
+    func changingTheBackgroundMidDragKeepsTheRedactionInPlace(redo: Bool) throws {
+        let harness = CanvasHarness()
+        harness.model.crop(to: CGRect(x: 50, y: 20, width: 50, height: 40))
+        harness.model.applyCutout(TestImages.make(width: 100, height: 80))
+        if redo { harness.canvas.undo(nil) }
+        harness.model.tool = .redact
+        harness.mouseDown(at: CGPoint(x: 8, y: 8))
+        harness.mouseDragged(to: CGPoint(x: 30, y: 26))
+
+        if redo { harness.canvas.redo(nil) } else { harness.canvas.undo(nil) }
+
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        #expect(harness.renderedPixel(at: CGPoint(x: 16, y: 16)) == black)
+        harness.mouseDragged(to: CGPoint(x: 36, y: 30))
+        harness.mouseUp(at: CGPoint(x: 36, y: 30))
+        let output = try harness.model.flattened()
+        #expect(output.isCutout == redo)
+        #expect(TestImages.pixel(of: output.image, x: 32, y: 32) == black)
+        #expect(TestImages.pixel(of: output.image, x: 66, y: 56) == black)
+    }
+
     @Test func aBoxIsShownWhileDraggingOnlyOnceItIsBigEnoughToKeep() {
         let harness = CanvasHarness()
         harness.model.tool = .redact

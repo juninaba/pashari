@@ -15,22 +15,41 @@ enum AnnotationRenderer {
         in context: CGContext
     ) {
         let bounds = CGRect(origin: .zero, size: screenshot.pointSize)
-        drawImage(screenshot.image, in: bounds, context: context)
+        // Each cutout pixel comes from the original or the last blur covering
+        // it. Both clips must meet on the same pixel, including when zoomed.
+        var laterBlurs: [CGRect] = []
+        if screenshot.isCutout, blurredImage != nil {
+            laterBlurs = annotations.reversed().compactMap { annotation in
+                guard case .blur(let rect) = annotation.shape else { return nil }
+                let pixels = context.convertToDeviceSpace(rect).snappedToPixels(scale: 1)
+                return context.convertToUserSpace(pixels)
+            }
+        }
+        let originalArea = laterBlurs.isEmpty ? nil : blurArea(bounds, outside: laterBlurs)
+        drawImage(screenshot.image, in: bounds, clip: originalArea, context: context)
         var redactions: [CGRect] = []
-        for annotation in annotations {
-            draw(annotation, over: screenshot, blurredImage: blurredImage, redactions: redactions, in: context)
+        for var annotation in annotations {
+            if screenshot.isCutout, case .redaction(let rect) = annotation.shape {
+                // Round the fill and the blur exclusion outwards together.
+                let pixels = context.convertToDeviceSpace(rect).integral
+                annotation.shape = .redaction(context.convertToUserSpace(pixels))
+            }
+            draw(
+                annotation, imageBounds: bounds, blurredImage: blurredImage,
+                redactions: redactions, laterBlurs: &laterBlurs, in: context
+            )
             if case .redaction(let rect) = annotation.shape {
                 redactions.append(rect)
             }
         }
     }
 
-    /// `redactions` are those drawn before `annotation`.
     private static func draw(
         _ annotation: Annotation,
-        over screenshot: Screenshot,
+        imageBounds: CGRect,
         blurredImage: CGImage?,
         redactions: [CGRect],
+        laterBlurs: inout [CGRect],
         in context: CGContext
     ) {
         context.saveGState()
@@ -83,14 +102,9 @@ enum AnnotationRenderer {
 
         case .blur(let rect):
             guard let blurredImage else { return }
-            let visible = blurArea(rect, outside: redactions)
-            // Clipping to an empty path would leave the whole image unclipped.
-            guard !visible.isEmpty else { return }
-            context.addPath(visible)
-            context.clip()
-            // Keep the edge alpha and any marks under transparent pixels.
-            if screenshot.isCutout { context.setBlendMode(.sourceAtop) }
-            drawImage(blurredImage, in: CGRect(origin: .zero, size: screenshot.pointSize), context: context)
+            let area = laterBlurs.popLast() ?? rect
+            let visible = blurArea(area, outside: redactions + laterBlurs)
+            drawImage(blurredImage, in: imageBounds, clip: visible, context: context)
 
         case .redaction(let rect):
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
@@ -183,14 +197,12 @@ enum AnnotationRenderer {
         return path
     }
 
-    /// Where a blur is drawn: its rectangle, except for the redactions made
-    /// before it. The blurred copy is made from the original screenshot, so
-    /// over a redaction it would bring back what the redaction hides. The
-    /// select tool tests clicks against this same area.
-    static func blurArea(_ rect: CGRect, outside redactions: [CGRect]) -> CGPath {
-        let redacted = CGMutablePath()
-        redacted.addRects(redactions)
-        return CGPath(rect: rect, transform: nil).subtracting(redacted)
+    /// Exclude earlier redactions so a blur never uncovers them, and any
+    /// later blurs that supply the same cutout pixels.
+    static func blurArea(_ rect: CGRect, outside exclusions: [CGRect]) -> CGPath {
+        let excluded = CGMutablePath()
+        excluded.addRects(exclusions)
+        return CGPath(rect: rect, transform: nil).subtracting(excluded)
     }
 
     // MARK: - Drawing helpers
@@ -198,12 +210,17 @@ enum AnnotationRenderer {
     /// Draws an image the right way up. Core Graphics draws images with
     /// y growing upwards, so in a y-down context they come out upside down
     /// unless the axis is flipped back for the duration of the call.
-    private static func drawImage(_ image: CGImage, in rect: CGRect, context: CGContext) {
+    private static func drawImage(_ image: CGImage, in rect: CGRect, clip: CGPath?, context: CGContext) {
         context.saveGState()
+        defer { context.restoreGState() }
+        if let clip {
+            guard !clip.isEmpty else { return }
+            context.addPath(clip)
+            context.clip()
+        }
         context.translateBy(x: rect.minX, y: rect.maxY)
         context.scaleBy(x: 1, y: -1)
         context.draw(image, in: CGRect(origin: .zero, size: rect.size))
-        context.restoreGState()
     }
 
     private static func drawText(

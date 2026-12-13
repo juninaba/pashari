@@ -151,17 +151,12 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let draft, Self.isLargeEnough(draft.shape) {
             annotations.append(draft)
         }
-        // The blur uses the subject's alpha, so keep the opaque grid out of its layer.
-        let blurredImage = model.blurredImage(for: annotations)
-        let separateLayer = model.screenshot.isCutout && blurredImage != nil
-        if separateLayer { context.beginTransparencyLayer(auxiliaryInfo: nil) }
         AnnotationRenderer.draw(
             annotations,
             over: model.screenshot,
-            blurredImage: blurredImage,
+            blurredImage: model.blurredImage(for: annotations),
             in: context
         )
-        if separateLayer { context.endTransparencyLayer() }
 
         if model.editingTextID == nil,
            let selected = annotations.first(where: { $0.id == model.selectedID })
@@ -431,8 +426,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             syncTypingUndoState()
         } else {
-            cancelDrag()
-            model.undo()
+            changeHistory(model.undo)
         }
     }
 
@@ -444,9 +438,25 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             syncTypingUndoState()
         } else {
-            cancelDrag()
-            model.redo()
+            changeHistory(model.redo)
         }
+    }
+
+    private func changeHistory(_ change: () -> Void) {
+        cancelDrag()
+        let wasCutout = model.screenshot.isCutout
+        let origin = model.visibleRect.origin
+        change()
+
+        // A cutout starts at (0, 0) even when the original was cropped.
+        // Keep an unfinished stroke under the pointer across that change.
+        guard model.screenshot.isCutout != wasCutout else { return }
+        let dx = model.visibleRect.minX - origin.x
+        let dy = model.visibleRect.minY - origin.y
+        dragStart?.x += dx
+        dragStart?.y += dy
+        draft = draft?.translated(by: CGSize(width: dx, height: dy))
+        cropDraft = cropDraft?.offsetBy(dx: dx, dy: dy)
     }
 
     override func flagsChanged(with event: NSEvent) {

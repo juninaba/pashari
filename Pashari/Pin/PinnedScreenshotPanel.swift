@@ -131,6 +131,7 @@ private final class PinnedScreenshotCard: NSView {
     private let picture = CALayer()
     private let controls = CALayer()
     private let isCutout: Bool
+    private var cutoutImage: CGImage?
     private let fileDrag = ThumbnailPreviewView(frame: .zero)
     private let fileIcon = NSImageView(frame: .zero)
     private lazy var zoomButton = ThumbnailButton(
@@ -226,12 +227,25 @@ private final class PinnedScreenshotCard: NSView {
     }
 
     func show(_ image: CGImage) {
-        let isFirstPicture = picture.contents == nil
         fileDrag.show(image)
+        if isCutout {
+            cutoutImage = image
+            needsDisplay = true
+            return
+        }
+        let isFirstPicture = picture.contents == nil
         CALayer.withoutAnimation { picture.contents = image }
         if isFirstPicture && !ThumbnailMotion.isReduced {
             picture.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.2), forKey: "develop")
         }
+    }
+
+    // WindowServer uses the view's drawn alpha for mouse hits. An image set
+    // as a layer's contents would intercept clicks across its whole rectangle.
+    override func draw(_ dirtyRect: NSRect) {
+        guard let cutoutImage, let context = NSGraphicsContext.current?.cgContext else { return }
+        context.clear(dirtyRect)
+        context.draw(cutoutImage, in: picture.frame)
     }
 
     override func layout() {
@@ -271,9 +285,7 @@ private final class PinnedScreenshotCard: NSView {
     private func updateColors() {
         let colors = ThumbnailStyle.colors(for: effectiveAppearance)
         CALayer.withoutAnimation {
-            // A completely clear pixel passes the mouse through to the next
-            // window. On hover, keep the path from the subject to the buttons active.
-            layer?.backgroundColor = isCutout ? colors.paper.copy(alpha: isHovered ? 0.04 : 0) : colors.paper
+            layer?.backgroundColor = isCutout ? nil : colors.paper
             layer?.borderColor = colors.edge
             picture.backgroundColor = isCutout ? nil : colors.pictureBackground
             picture.borderColor = colors.pictureEdge
@@ -314,7 +326,6 @@ private final class PinnedScreenshotCard: NSView {
     }
 
     private func updateControls() {
-        if isCutout { updateColors() }
         let opacity: Float = isHovered ? 1 : 0
         let current = controls.presentation()?.opacity ?? controls.opacity
         CALayer.withoutAnimation { controls.opacity = opacity }
