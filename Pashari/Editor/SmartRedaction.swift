@@ -37,7 +37,14 @@ nonisolated enum SmartRedaction {
         case .sameText:
             let terms = Set(lines.compactMap(\.sourceText))
             guard !terms.isEmpty else { throw SearchError.noSourceText }
-            ranges = lines.map { line in terms.flatMap { line.text.ranges(of: $0) } }
+            ranges = lines.map { line in
+                let matches = terms.flatMap { line.text.ranges(of: $0) }
+                // A single source can cover both "Smith" and "Alice Smith".
+                // Keep one selectable match at the full name.
+                return matches.filter { range in
+                    !matches.contains { $0 != range && $0.contains(range) }
+                }
+            }
         }
 
         var results: [CGRect] = []
@@ -227,8 +234,8 @@ private nonisolated struct SearchText {
             let text = fragment.text
             let start = index == first.fragment ? first.index : text.startIndex
             let end = index == last.fragment ? text.index(after: last.index) : text.endIndex
-            let partialStart = text[..<start].last?.isWhitespace == false
-            let partialEnd = text[end...].first?.isWhitespace == false
+            let partialStart = text[..<start].last.map { $0.isLetter || $0.isNumber } ?? false
+            let partialEnd = text[end...].first.map { $0.isLetter || $0.isNumber } ?? false
             if case .sameText = search, partialStart || partialEnd {
                 if partialStart { match.startsInsideWord = true }
                 if partialEnd { match.endsInsideWord = true }

@@ -7,11 +7,24 @@ import Testing
 struct SmartRedactionTests {
     private let crop = CGRect(x: 40, y: 100, width: 400, height: 200)
 
-    @Test(arguments: ["／", "、", "｜"])
+    @Test(arguments: ["／", "、", "｜", "・", "•"])
     func findsAPhoneBeforeAnEmail(separator: String) throws {
         let detector = try PersonalInfoDetector()
         let text = "電話：090-1234-5678" + separator + "メール：info@example.com"
         #expect(detector.ranges(in: text).map { String(text[$0]) } == ["090-1234-5678", "info@example.com"])
+    }
+
+    @Test(arguments: [",", "/"])
+    func findsBothPhoneNumbersWithoutSpaces(separator: String) throws {
+        let detector = try PersonalInfoDetector()
+        let text = "090-1234-5678" + separator + "080-5678-5678"
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == ["090-1234-5678", "080-5678-5678"])
+    }
+
+    @Test func includesTelephoneLinksButSkipsWebLinks() throws {
+        let detector = try PersonalInfoDetector()
+        let text = "tel:090-1234-5678 https://example.com/090-1234-5678"
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == ["090-1234-5678"])
     }
 
     @Test(arguments: ["／", "、", "｜", "1"]) // Vision can read ｜ as 1.
@@ -62,6 +75,21 @@ struct SmartRedactionTests {
     }
 
     @Test(arguments: [
+        ["〒150-0041", "東京都渋谷区神南"],
+        ["東京都渋谷区神南1-2-3", "パシャリビル205号室"],
+        ["〒150-0041 東京都渋谷区", "神南1-2-3", "パシャリビル205号室"],
+    ])
+    func completesJapaneseAddressesAcrossLines(lines: [String]) throws {
+        let detector = try PersonalInfoDetector()
+        let ranges = try detector.ranges(in: lines.enumerated().map { i, text in
+            (text, CGRect(x: 30, y: i * 58, width: 400, height: 40))
+        })
+        for (text, matches) in zip(lines, ranges) {
+            #expect(matches.map { String(text[$0]) } == [text])
+        }
+    }
+
+    @Test(arguments: [
         ("〒100-0001 東京都 千代田区 千代田1-1", " TEL ", "090-1234-5678"),
         ("〒105-0011 東京都港区芝公園 4-2-8", "電話", "090-1234-5678"),
         ("〒100-0001 東京都千代田区千代田1-1 グラン・メール205号室", "・", "090-1234-5678"),
@@ -72,6 +100,14 @@ struct SmartRedactionTests {
         let detector = try PersonalInfoDetector()
         let text = "住所" + address + label + contact
         #expect(detector.ranges(in: text).map { String(text[$0]) } == [address, contact])
+    }
+
+    @Test(arguments: ["（101号室）", "(101号室)", "・205号室"])
+    func keepsTheRoomNumberButNotTheFollowingPhone(room: String) throws {
+        let detector = try PersonalInfoDetector()
+        let address = "東京都渋谷区神南1-2-3" + room
+        let text = address + "（090-1234-5678）"
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == [address, "090-1234-5678"])
     }
 
     @Test func includesTheRoomWhenVisionSplitsItFromTheBuildingName() throws {
@@ -87,7 +123,10 @@ struct SmartRedactionTests {
         #expect(match.contains(CGPoint(x: 380, y: 190)))
     }
 
-    @Test(arguments: ["hana . tanaka @ example.com", "team+qa　＠example . co . jp", "james.o'brien＠example.com"])
+    @Test(arguments: [
+        "hana . tanaka @ example.com", "team+qa　＠example . co . jp", "james.o'brien＠example.com",
+        "alice. smith@example.com", "first.last@verified.co. uk",
+    ])
     func findsTheWholeEmailWithoutShiftingLaterMatches(email: String) throws {
         let detector = try PersonalInfoDetector()
         let text = "✉️ 連絡先：" + email + "、電話：090-1234-5678"
@@ -226,6 +265,24 @@ struct SmartRedactionTests {
         let match = try #require(boxes.first)
         #expect(match.contains(CGPoint(x: 95, y: splitSource ? 130 : 190)))
         #expect(match.contains(CGPoint(x: 260, y: splitSource ? 130 : 190)))
+    }
+
+    @Test func aNameAndItsSurnameMakeOneSelectableMatch() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("Smith", CGRect(x: 0.1, y: 0.8, width: 0.2, height: 0.1)),
+            .init("Alice Smith", CGRect(x: 0.1, y: 0.6, width: 0.5, height: 0.1)),
+            .init("Alice", CGRect(x: 0.1, y: 0.3, width: 0.2, height: 0.1)),
+            .init("Smith", CGRect(x: 0.4, y: 0.3, width: 0.2, height: 0.1)),
+        ]
+        let source = CGRect(x: 75, y: 115, width: 210, height: 70)
+        let boxes = try SmartRedaction.sameText(under: source).boxes(
+            in: fragments, visibleRect: crop, excluding: [source]
+        )
+        #expect(boxes.count == 1)
+        #expect(boxes.first?.contains(CGPoint(x: 95, y: 230)) == true)
+        var review = RedactionReview(boxes: boxes)
+        review.toggle(at: CGPoint(x: 240, y: 230))
+        #expect(review.selected.isEmpty)
     }
 
     @Test func findsContactDetailsInReadingOrderAndSkipsLinksAndExistingBoxes() throws {
@@ -383,6 +440,7 @@ struct RedactionReviewTests {
         editor.onPin = { _ in Issue.record("Unconfirmed suggestions must not be exported") }
         let search = try #require(editor.model.startSmartRedaction(.personalInfo))
         #expect(editor.pinToScreen() == nil)
+        #expect(editor.removeBackground() == nil)
         editor.window.close()
         await search.value
 

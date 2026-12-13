@@ -188,6 +188,22 @@ struct TextRecognizerTests {
         #expect(boxes.last?.contains(CGPoint(x: 320, y: 115)) == true)
     }
 
+    @Test func coversTheLastLetterBeforeAComma() async throws {
+        let font = NSFont.systemFont(ofSize: 42)
+        let image = makeImage(rows: [["Naomi"], ["Contact: Naomi, VIP"]], height: 200, font: font)
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        let source = CGRect(x: 20, y: 18, width: 137, height: 60)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let end = 30 + ("Contact: Naomi" as NSString).size(withAttributes: [.font: font]).width
+        model.applySmartRedaction()
+        let result = try model.flattened().image
+        // Check the background just beyond the i as well as the name itself.
+        #expect(TestImages.pixel(of: result, x: Int(end) - 1, y: 114) == .init(red: 0, green: 0, blue: 0, alpha: 255))
+        #expect(TestImages.pixel(of: result, x: Int(end) + 25, y: 114) == TestImages.pixel(of: image, x: Int(end) + 25, y: 114))
+    }
+
     @Test func findsAndRedactsOnlyTheAnnPrefixOfAnnabelle() async throws {
         let font = NSFont.monospacedSystemFont(ofSize: 42, weight: .regular)
         let image = makeImage(rows: [["Annabelle"], ["Ann"], ["Belle"], ["Annabelle"]], height: 300, font: font)

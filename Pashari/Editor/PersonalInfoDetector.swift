@@ -53,7 +53,7 @@ nonisolated struct PersonalInfoDetector {
         for block in blocks where block.count > 1 {
             try Task.checkCancellation()
             let text = block.map { lines[$0].text }.joined(separator: "\n")
-            let streets = streetRanges(in: text)
+            let streets = postalAddresses(in: text).map { NSRange($0, in: text) }
             var offset = 0
             for i in block {
                 let line = lines[i].text
@@ -61,9 +61,14 @@ nonisolated struct PersonalInfoDetector {
                 for street in streets {
                     let part = NSIntersectionRange(street, span)
                     guard part.length > 0, part != street,
-                          let range = Range(NSRange(location: part.location - offset, length: part.length), in: line),
-                          !results[i].contains(where: { $0.overlaps(range) }) else { continue }
-                    results[i].append(range)
+                          let range = Range(NSRange(location: part.location - offset, length: part.length), in: line)
+                    else { continue }
+                    // An isolated line can stop at the municipality and miss the town.
+                    if let index = results[i].firstIndex(where: { $0.overlaps(range) }) {
+                        if range.contains(results[i][index]) { results[i][index] = range }
+                    } else {
+                        results[i].append(range)
+                    }
                 }
                 offset = NSMaxRange(span) + 1
             }
@@ -77,8 +82,9 @@ nonisolated struct PersonalInfoDetector {
         // Leave intact addresses and URLs to the detector. OCR sometimes
         // splits an email at @ or a dot, losing the start of the address.
         let spacedEmail = #/
-            [a-zA-Z0-9.!\#$%&'*+=?^_`{|}~’-]+ (?:\s+\.\s*[a-zA-Z0-9._+'’-]+)*
-            \s*[@＠]\s* [a-zA-Z0-9-]+ \s*\.\s* [a-zA-Z0-9-]+ (?: (?:\.|\s+\.\s*) [a-zA-Z0-9-]+ )*
+            [a-zA-Z0-9!\#$%&'*+=?^_`{|}~’-]+ (?:\s*\.\s*[a-zA-Z0-9!\#$%&'*+=?^_`{|}~’-]+)*
+            \s*[@＠]\s* [a-zA-Z0-9-]+ \s*\.\s* [a-zA-Z0-9-]+
+            (?: (?:\.|\s+\.\s*) [a-zA-Z0-9-]+ | \.\s+[a-zA-Z]{2}\b )*
             /#
         let emails = input.contains("@") ? text.ranges(of: spacedEmail).filter {
             text[$0].contains(where: \.isWhitespace)
@@ -91,14 +97,23 @@ nonisolated struct PersonalInfoDetector {
         func detect(_ range: Range<String.Index>) -> [Range<String.Index>] {
             // A space can join the next field's digits to a phone number.
             // Keep the original offsets but detect each field separately.
-            let fields: [Substring] = text[range].split { "／、｜".contains($0) }
+            let fields: [Substring] = text[range].split { "／、｜・•,;|".contains($0) }
             let matches = fields.flatMap { field in
+                // A slash separates phone numbers but can also be part of a URL.
+                field.contains("://") ? [field] : field.split(separator: "/")
+            }.flatMap { field in
                 let span = NSRange(field.startIndex..<field.endIndex, in: text)
                 return contacts.matches(in: input, range: span)
             }
             return matches.compactMap { match in
-                if match.resultType == .link, match.url?.scheme != "mailto" { return nil }
                 guard let range = Range(match.range, in: text) else { return nil }
+                if match.resultType == .link {
+                    switch match.url?.scheme {
+                    case "mailto": return range
+                    case "tel": return text[range].dropFirst(4).startIndex..<range.upperBound
+                    default: return nil
+                    }
+                }
                 // Vision can read a vertical separator as 1 and attach
                 // the following digits to a Japanese mobile number.
                 if match.resultType == .phoneNumber,
@@ -122,17 +137,17 @@ nonisolated struct PersonalInfoDetector {
 
     private func postalAddresses(in text: String) -> [Range<String.Index>] {
         var streets = streetRanges(in: text).compactMap { Range($0, in: text) }
-        // Without a postcode, require a municipality and block number.
-        // Script properties keep punctuation like 、 out of the town name.
+        // Allow a town on the next line if a street number follows.
+        // Otherwise stop at the line break after a postcode and town.
         let address = #/
             (?:
-                〒\s*\d{3}[-−ー－]?\d{4}\s*\p{Han}{2,3}[都道府県]
-                (?:\s*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}々ー])*
-              | \p{Han}{2,3}[都道府県]\s*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}々ー]+[市区町村]
-                (?:\s*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}々ー])*(?=\s*\d)
+                (?:〒\s*\d{3}[-−ー－]?\d{4}\s*)?
+                \p{Han}{2,3}[都道府県]\s*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}々ー]+[市区町村]
+                (?:\s*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}々ー])*\s*\d[^\s、。,／/｜|：:（(・]*
+              | 〒\s*\d{3}[-−ー－]?\d{4}\s*\p{Han}{2,3}[都道府県]
+                (?:\h*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}々ー])*
             )
-            (?:\s*\d[^\s、。,／/｜|：:（(・]*)?
-            (?:[\s、（(・]+[^\s、。,／/｜|：:]*(?:\s+\d+)?\s*号室)?
+            (?:[\s、（(・]+[^\s、。,／/｜|：:]*(?:\s+\d+)?\s*号室[）)]?)?
             | 〒\s*\d{3}[-−ー－]?\d{4}
             /#
         for range in text.ranges(of: address) {
@@ -151,7 +166,7 @@ nonisolated struct PersonalInfoDetector {
                 |\s+(?=\d{1,2}時|0\d{1,3}-\d{1,4}-\d{3,4})
                 |メール(?:アドレス)?(?=\s*(?:[：:]|[a-zA-Z0-9.!\#$%&'*+/=?^_`’{|}~-]+\s*[@＠]))
                 |(?i:TEL|FAX)(?=[\s:：]|\d{2,4}-)
-                |[（(・](?=\s*\d))
+                |[（(・](?!\s*\d+\s*号室)(?=\s*\d))
             /#)
         return streets.map { range in
             let label = labels.first { $0.lowerBound > range.lowerBound && $0.lowerBound < range.upperBound }
