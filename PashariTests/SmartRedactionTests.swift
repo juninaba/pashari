@@ -14,17 +14,29 @@ struct SmartRedactionTests {
         #expect(detector.ranges(in: text).map { String(text[$0]) } == ["090-1234-5678", "info@example.com"])
     }
 
-    @Test(arguments: [",", "/"])
-    func findsBothPhoneNumbersWithoutSpaces(separator: String) throws {
+    @Test(arguments: ["090-1234-5678,080-5678-5678", "090-1234-5678/080-5678-5678 https://example.com"])
+    func findsBothPhoneNumbersWithoutSpaces(text: String) throws {
         let detector = try PersonalInfoDetector()
-        let text = "090-1234-5678" + separator + "080-5678-5678"
         #expect(detector.ranges(in: text).map { String(text[$0]) } == ["090-1234-5678", "080-5678-5678"])
     }
 
-    @Test func includesTelephoneLinksButSkipsWebLinks() throws {
+    @Test(arguments: [
+        "tel:090-1234-5678 https://example.com/080-5678-5678",
+        "tel:090-1234-5678 www.example.com/080-5678-5678",
+        "https://example.com/path,090-1234-5678",
+        "https://example.com/search?ids=123,080-5678-5678 090-1234-5678",
+        "https://example.com/path,https://example.net/080-5678-5678,090-1234-5678",
+    ])
+    func includesPhoneNumbersButSkipsWebLinks(text: String) throws {
         let detector = try PersonalInfoDetector()
-        let text = "tel:090-1234-5678 https://example.com/090-1234-5678"
         #expect(detector.ranges(in: text).map { String(text[$0]) } == ["090-1234-5678"])
+    }
+
+    @Test(arguments: ["alice@example.com", "alice@example.co"], ["Or", "or"])
+    func stopsTheEmailAtASentenceBoundary(email: String, word: String) throws {
+        let detector = try PersonalInfoDetector()
+        let text = "Email: " + email + ". " + word + " call 090-1234-5678"
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == [email, "090-1234-5678"])
     }
 
     @Test(arguments: ["／", "、", "｜", "1"]) // Vision can read ｜ as 1.
@@ -74,12 +86,23 @@ struct SmartRedactionTests {
         #expect(boxes.allSatisfy { $0.maxX < 280 })
     }
 
+    @Test func excludesOpeningHoursBelowAStreetAddress() throws {
+        let ranges = try PersonalInfoDetector().ranges(in: [
+            ("123 Main St", CGRect(x: 10, y: 0, width: 150, height: 20)),
+            ("24 hours", CGRect(x: 10, y: 30, width: 100, height: 20)),
+        ])
+        #expect(ranges[0].count == 1)
+        #expect(ranges[1].isEmpty)
+    }
+
     @Test(arguments: [
         ["〒150-0041", "東京都渋谷区神南"],
         ["東京都渋谷区神南1-2-3", "パシャリビル205号室"],
+        ["東京都渋谷区神南1-2-3", "神南ビル 205"],
         ["〒150-0041 東京都渋谷区", "神南1-2-3", "パシャリビル205号室"],
+        ["123 Martin Luther King Jr.", "Boulevard", "Springfield, IL 62704"],
     ])
-    func completesJapaneseAddressesAcrossLines(lines: [String]) throws {
+    func completesAddressesAcrossLines(lines: [String]) throws {
         let detector = try PersonalInfoDetector()
         let ranges = try detector.ranges(in: lines.enumerated().map { i, text in
             (text, CGRect(x: 30, y: i * 58, width: 400, height: 40))
@@ -125,7 +148,7 @@ struct SmartRedactionTests {
 
     @Test(arguments: [
         "hana . tanaka @ example.com", "team+qa　＠example . co . jp", "james.o'brien＠example.com",
-        "alice. smith@example.com", "first.last@verified.co. uk",
+        "alice. smith@example.com", "first.last@verified.co. uk", "alice@example.com. au",
     ])
     func findsTheWholeEmailWithoutShiftingLaterMatches(email: String) throws {
         let detector = try PersonalInfoDetector()

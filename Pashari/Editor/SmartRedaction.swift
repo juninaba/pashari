@@ -170,27 +170,25 @@ private nonisolated struct SearchText {
         var startsInsideWord = false
         var endsInsideWord = false
 
-        /// Vision sometimes places the end of a field inside the next
-        /// character. Use the gap between fields when it is visible.
-        mutating func alignRightEdge(after lastCharacter: CGRect, in image: CGImage) {
-            let width = CGFloat(image.width)
+        /// Find vertical strips of background between adjacent characters.
+        private func gaps(
+            in image: CGImage, from left: CGFloat, to right: CGFloat, aboveComma: Bool = false
+        ) -> [Range<Int>] {
             let height = CGFloat(image.height)
-            let lineHeight = bounds.height * height
-            let right = bounds.maxX * width
-            let left = max(lastCharacter.midX * width, right - lineHeight * 0.4)
             let area = CGRect(
                 x: left, y: (1 - bounds.maxY) * height,
-                width: right - left + lineHeight * 0.3, height: lineHeight
+                width: right - left, height: bounds.height * height * (aboveComma ? 0.5 : 1)
             ).integral
             guard let strip = image.cropping(to: area),
                   let context = CGContext(
                     data: nil, width: strip.width, height: strip.height, bitsPerComponent: 8, bytesPerRow: 0,
                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
                   ), let pixels = context.data?.assumingMemoryBound(to: UInt8.self)
-            else { return }
+            else { return [] }
             context.draw(strip, in: CGRect(x: 0, y: 0, width: strip.width, height: strip.height))
             let stride = context.bytesPerRow
-            let gaps = withExtendedLifetime(context) {
+            let origin = max(0, Int(area.minX))
+            return withExtendedLifetime(context) {
                 (0..<strip.width).split { x in
                     // Compare adjacent rows so a gentle background gradient
                     // doesn't look like a stroke of text.
@@ -198,11 +196,37 @@ private nonisolated struct SearchText {
                         let offset = y * stride + x * 4
                         return (offset..<offset + 4).contains { abs(Int(pixels[$0]) - Int(pixels[$0 - stride])) > 4 }
                     }
-                }
+                }.map { (origin + $0.startIndex)..<(origin + $0.endIndex) }
             }
+        }
+
+        /// After a comma the normal padding can obscure the previous
+        /// field. Stop at the gap before the first digit.
+        mutating func alignLeftEdge(before firstCharacter: CGRect, in image: CGImage) {
+            let width = CGFloat(image.width)
+            let lineHeight = bounds.height * CGFloat(image.height)
+            let left = bounds.minX * width
+            let right = min(firstCharacter.midX * width, left + lineHeight * 0.25)
+            let start = left - lineHeight * 0.75
+            // The blank area above the comma is wider than the narrow
+            // gaps between digits, even in small type.
+            let spaces = gaps(in: image, from: start, to: right, aboveComma: true)
+            guard let gap = spaces.max(by: { $0.count < $1.count }) else { return }
+            let edge = CGFloat(gap.lowerBound + gap.upperBound) / 2 / width
+            bounds.size.width = bounds.maxX - edge
+            bounds.origin.x = edge
+            startsInsideWord = true
+        }
+
+        mutating func alignRightEdge(after lastCharacter: CGRect, in image: CGImage) {
+            let width = CGFloat(image.width)
+            let lineHeight = bounds.height * CGFloat(image.height)
+            let right = bounds.maxX * width
+            let left = max(lastCharacter.midX * width, right - lineHeight * 0.4)
+            let gaps = gaps(in: image, from: left, to: right + lineHeight * 0.3)
             guard let gap = gaps.max(by: { $0.count < $1.count }),
                   CGFloat(gap.count) >= max(2, lineHeight * 0.12) else { return }
-            let edge = max(0, area.minX) + CGFloat(gap.startIndex + gap.endIndex) / 2
+            let edge = CGFloat(gap.lowerBound + gap.upperBound) / 2
             bounds.size.width = edge / width - bounds.minX
             endsInsideWord = true
         }
@@ -248,6 +272,10 @@ private nonisolated struct SearchText {
             } else {
                 guard let part = fragment.bounds(for: start..<end) else { return nil }
                 match.bounds = match.bounds.union(part)
+                if case .personalInfo = search, let image, text[..<start].last == ",", text[start].isNumber,
+                   let digit = fragment.bounds(for: start..<text.index(after: start)) {
+                    match.alignLeftEdge(before: digit, in: image)
+                }
                 if case .personalInfo = search, end < text.endIndex, let image,
                    let lastCharacter = fragment.bounds(for: text.index(before: end)..<end) {
                     match.alignRightEdge(after: lastCharacter, in: image)

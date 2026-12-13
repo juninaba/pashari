@@ -14,7 +14,7 @@ nonisolated struct PersonalInfoDetector {
     // Unlike phone numbers, an address can continue across a separator.
     // Use spaces so the offsets still refer to the original text.
     private func streetRanges(in text: String) -> [NSRange] {
-        let input = text.replacing(#/[／、｜]/#, with: " ")
+        let input = text.replacing(#/[／、｜]|\n(?=\p{L})/#, with: " ")
         return addresses.matches(in: input, range: NSRange(text.startIndex..., in: text)).map { match in
             // The detector can take just the digits from the next field,
             // e.g. the 24 in "、24時間受付", as another house number.
@@ -81,10 +81,13 @@ nonisolated struct PersonalInfoDetector {
         let input = text.replacingOccurrences(of: "＠", with: "@").replacingOccurrences(of: "’", with: "'")
         // Leave intact addresses and URLs to the detector. OCR sometimes
         // splits an email at @ or a dot, losing the start of the address.
+        // After a complete domain, ". or" can start a new sentence.
+        // Only repair a trailing space in known compound suffixes.
         let spacedEmail = #/
             [a-zA-Z0-9!\#$%&'*+=?^_`{|}~’-]+ (?:\s*\.\s*[a-zA-Z0-9!\#$%&'*+=?^_`{|}~’-]+)*
-            \s*[@＠]\s* [a-zA-Z0-9-]+ \s*\.\s* [a-zA-Z0-9-]+
-            (?: (?:\.|\s+\.\s*) [a-zA-Z0-9-]+ | \.\s+[a-zA-Z]{2}\b )*
+            \s*[@＠]\s* [a-zA-Z0-9-]+ \s*\.\s*
+            (?:[a-zA-Z0-9-]+(?:\.|\s+\.\s*))*
+            (?:(?i:co\.\s+(?:uk|jp)|com\.\s+au)\b | [a-zA-Z0-9-]+)
             /#
         let emails = input.contains("@") ? text.ranges(of: spacedEmail).filter {
             text[$0].contains(where: \.isWhitespace)
@@ -94,14 +97,34 @@ nonisolated struct PersonalInfoDetector {
         // "TEL 090" can be interpreted as part of the street address.
         let addresses = postalAddresses(in: text)
 
+        // A comma can separate a URL and a phone number or belong to a query.
+        let separators = "／、｜・•;|"
+        let segments: [Substring] = text.split { separators.contains($0) }
+        var links: [Range<String.Index>] = []
+        for segment in segments where segment.contains("/") || segment.contains("?") {
+            var start = segment.startIndex
+            while start < segment.endIndex {
+                let span = NSRange(start..<segment.endIndex, in: text)
+                let link = contacts.matches(in: input, range: span).first {
+                    $0.url?.scheme == "http" || $0.url?.scheme == "https"
+                }
+                guard let link, let range = Range(link.range, in: text) else { break }
+                if let comma = text[range].firstIndex(of: ","), !text[range.lowerBound..<comma].contains("?") {
+                    links.append(range.lowerBound..<comma)
+                    // The next field may itself be a URL.
+                    start = text.index(after: comma)
+                } else {
+                    links.append(range)
+                    start = range.upperBound
+                }
+            }
+        }
+
         func detect(_ range: Range<String.Index>) -> [Range<String.Index>] {
             // A space can join the next field's digits to a phone number.
             // Keep the original offsets but detect each field separately.
-            let fields: [Substring] = text[range].split { "／、｜・•,;|".contains($0) }
+            let fields: [Substring] = text[range].split { $0 == "/" || $0 == "," || separators.contains($0) }
             let matches = fields.flatMap { field in
-                // A slash separates phone numbers but can also be part of a URL.
-                field.contains("://") ? [field] : field.split(separator: "/")
-            }.flatMap { field in
                 let span = NSRange(field.startIndex..<field.endIndex, in: text)
                 return contacts.matches(in: input, range: span)
             }
@@ -126,9 +149,10 @@ nonisolated struct PersonalInfoDetector {
 
         var ranges: [Range<String.Index>] = []
         var start = text.startIndex
-        for field in (addresses + emails).sorted(by: { $0.lowerBound < $1.lowerBound }) where field.lowerBound >= start {
+        let fields = (addresses + emails + links).sorted { $0.lowerBound < $1.lowerBound }
+        for field in fields where field.lowerBound >= start {
             ranges += detect(start..<field.lowerBound)
-            ranges.append(field)
+            if !links.contains(field) { ranges.append(field) }
             start = field.upperBound
         }
         ranges += detect(start..<text.endIndex)
@@ -147,7 +171,9 @@ nonisolated struct PersonalInfoDetector {
               | 〒\s*\d{3}[-−ー－]?\d{4}\s*\p{Han}{2,3}[都道府県]
                 (?:\h*[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}々ー])*
             )
-            (?:[\s、（(・]+[^\s、。,／/｜|：:]*(?:\s+\d+)?\s*号室[）)]?)?
+            (?:[\s、（(・]+[^\s、。,／/｜|：:]*
+                (?:(?:\s+\d+)?\s*号室[）)]? | (?:ビル|マンション)\h*\d+\b)
+            )?
             | 〒\s*\d{3}[-−ー－]?\d{4}
             /#
         for range in text.ranges(of: address) {
