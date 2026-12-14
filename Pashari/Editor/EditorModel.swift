@@ -49,6 +49,18 @@ final class EditorModel {
     var isRemovingBackground = false
     var isBusy: Bool { isExporting || isRemovingBackground }
 
+    var redactionReview: RedactionReview? {
+        didSet {
+            onDocumentChange?()
+            if let box = redactionReview?.currentBox, box != oldValue?.currentBox {
+                onRevealRedaction?(box)
+            }
+        }
+    }
+    @ObservationIgnored private var redactionTask: Task<Void, Never>?
+
+    var canEdit: Bool { !isBusy && redactionReview == nil }
+
     /// The mark picked with the select tool. Not part of the undo history:
     /// selecting something is not a change to the picture.
     private(set) var selectedID: UUID?
@@ -100,6 +112,7 @@ final class EditorModel {
     private var typingUndo: TypingUndoState?
 
     @ObservationIgnored var onDocumentChange: (() -> Void)?
+    @ObservationIgnored var onRevealRedaction: ((CGRect) -> Void)?
     @ObservationIgnored var onToolChange: (() -> Void)?
     @ObservationIgnored var onStyleChange: (() -> Void)?
 
@@ -178,17 +191,73 @@ final class EditorModel {
     }
 
     func undo() {
-        guard !isBusy else { return }
+        guard canEdit else { return }
         history.undo()
         dropStaleSelection()
         onDocumentChange?()
     }
 
     func redo() {
-        guard !isBusy else { return }
+        guard canEdit else { return }
         history.redo()
         dropStaleSelection()
         onDocumentChange?()
+    }
+
+    // MARK: - Smart redaction
+
+    private var redactions: [CGRect] {
+        document.annotations.compactMap { annotation in
+            if case .redaction(let box) = annotation.shape { box } else { nil }
+        }
+    }
+
+    /// Pick an earlier box with Select, or use the last box drawn with Redact.
+    var redactionSource: CGRect? {
+        if case .redaction(let box) = selectedAnnotation?.shape { return box }
+        guard tool == .redact else { return nil }
+        return redactions.last { $0.intersects(visibleRect) }
+    }
+
+    @discardableResult
+    func startSmartRedaction(_ search: SmartRedaction) -> Task<Void, Never>? {
+        guard canEdit else { return nil }
+        let crop = visibleRect
+        guard let image = screenshot.cropped(to: crop)?.image else { return nil }
+        let existing = redactions
+        redactionReview = RedactionReview()
+        redactionTask = Task { [weak self] in
+            let review: RedactionReview
+            do {
+                let boxes = try await search.find(in: image, visibleRect: crop, excluding: existing)
+                review = boxes.isEmpty
+                    ? RedactionReview(message: String(localized: "No new matches found. Check the image before sharing."))
+                    : RedactionReview(boxes: boxes)
+            } catch SmartRedaction.SearchError.noSourceText {
+                review = RedactionReview(message: String(localized: "No text found under the redaction"))
+            } catch {
+                review = RedactionReview(message: String(localized: "Could not recognize text"))
+            }
+            guard !Task.isCancelled else { return }
+            self?.redactionReview = review
+        }
+        return redactionTask
+    }
+
+    func cancelSmartRedaction() {
+        redactionTask?.cancel()
+        redactionTask = nil
+        redactionReview = nil
+    }
+
+    func applySmartRedaction() {
+        guard let review = redactionReview, !review.selected.isEmpty else { return }
+        var document = self.document
+        for index in review.boxes.indices where review.selected.contains(index) {
+            document.annotations.append(Annotation(shape: .redaction(review.boxes[index]), color: color, size: size))
+        }
+        cancelSmartRedaction()
+        apply(document)
     }
 
     // MARK: - Selection
@@ -213,7 +282,7 @@ final class EditorModel {
     /// (when it has a colour) or the text being edited, and becomes the
     /// default for new marks.
     func chooseColor(_ newColor: AnnotationColor) {
-        guard !isBusy else { return }
+        guard canEdit else { return }
         if editingText != nil {
             color = newColor
             return
@@ -229,7 +298,7 @@ final class EditorModel {
     /// (when it has a size) or the text being edited, and becomes the default
     /// for new marks.
     func chooseSize(_ newSize: StrokeSize) {
-        guard !isBusy else { return }
+        guard canEdit else { return }
         if editingText != nil {
             size = newSize
             return
@@ -254,7 +323,7 @@ final class EditorModel {
     }
 
     func deleteSelected() {
-        guard !isBusy, selectedID != nil else { return }
+        guard canEdit, selectedID != nil else { return }
         var document = self.document
         document.annotations.removeAll { $0.id == selectedID }
         selectedID = nil
@@ -262,7 +331,7 @@ final class EditorModel {
     }
 
     func beginEditingText(id: UUID) {
-        guard !isBusy,
+        guard canEdit,
               let annotation = document.annotations.first(where: { $0.id == id }),
               case .text = annotation.shape
         else {
@@ -280,7 +349,7 @@ final class EditorModel {
         editingText = nil
 
         var document = self.document
-        guard !isBusy,
+        guard canEdit,
               let index = document.annotations.firstIndex(where: { $0.id == id })
         else {
             onDocumentChange?()
@@ -332,7 +401,7 @@ final class EditorModel {
     }
 
     private func apply(_ document: AnnotationDocument) {
-        guard !isBusy else { return }
+        guard canEdit else { return }
         history.apply(State(screenshot: screenshot, document: document))
         onDocumentChange?()
     }

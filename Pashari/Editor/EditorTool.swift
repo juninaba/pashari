@@ -34,7 +34,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .text: String(localized: "Text")
         case .counter: String(localized: "Number")
         case .blur: String(localized: "Blur")
-        case .redact: String(localized: "Redact")
+        case .redact: String(localized: "Redact") + " / " + String(localized: "Smart Redaction")
         case .crop: String(localized: "Crop")
         }
     }
