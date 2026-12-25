@@ -1,22 +1,18 @@
 import AVFAudio
 
-/// The two rising bell notes Pashari plays when it has removed a background,
-/// if the user turns them on in Settings. They are worked out here, not
+/// The whoosh and pop Pashari plays when it has removed a background, if the
+/// user turns them on in Settings. They are the sounds of the same moment in
+/// the README's video, closer together, and are worked out here, not
 /// recorded.
 enum CutoutSound {
-    nonisolated private static let sampleRate = 44_100.0
-    nonisolated private static let duration = 0.9
-    /// A5, then the E6 above it before the first has died away.
-    nonisolated private static let notes = [(start: 0.0, frequency: 880.0), (start: 0.08, frequency: 1318.5)]
-    /// What makes it a bell and not a beep: quieter tones above the note,
-    /// which fade sooner than it does.
-    nonisolated private static let partials = [
-        (ratio: 1.0, level: 1.0, decay: 9.0),
-        (ratio: 2.0, level: 0.3, decay: 14.0),
-        (ratio: 3.01, level: 0.12, decay: 22.0),
-    ]
+    nonisolated private static let sampleRate = 48_000.0
+    nonisolated private static let whooshDuration = 0.24
+    /// Before the whoosh has quite gone, and soon enough to belong to the
+    /// change on screen.
+    nonisolated private static let popStart = 0.17
+    nonisolated private static let duration = 0.42
     /// About as loud as the shutter sound.
-    nonisolated private static let volume = 0.06
+    nonisolated private static let volume = 0.198
 
     /// Plays it on the output the Mac is using, without waiting for it to end.
     static func play() {
@@ -66,24 +62,78 @@ enum CutoutSound {
             let samples = buffer.floatChannelData?[0]
         else { return nil }
         buffer.frameLength = AVAudioFrameCount(frameCount)
+
+        var low = Band(from: 250, to: 900, sampleRate: sampleRate)
+        var high = Band(from: 1800, to: 6500, sampleRate: sampleRate)
+        var popPhase = 0.0
         for frame in 0..<frameCount {
-            samples[frame] = Float(level(at: Double(frame) / sampleRate))
+            let time = Double(frame) / sampleRate
+            var level = 0.0
+
+            // The whoosh is noise that swells and fades while it moves from
+            // the low band to the high one. Between the two, their filters
+            // turn the noise opposite ways, so adding them would cancel it.
+            let progress = time / whooshDuration
+            if progress < 1 {
+                let noise = Double.random(in: -1...1) * 3.0.squareRoot()
+                let swell = pow(sin(.pi * pow(progress, 1.6)), 2)
+                level += 0.27 * swell * (low.filter(noise) * (1 - progress) - high.filter(noise) * progress)
+            }
+
+            // The pop is a tone that slides up and is gone at once.
+            let age = time - popStart
+            if age >= 0 {
+                popPhase += 2 * .pi * (260 + 620 * min(age / 0.05, 1)) / sampleRate
+                // A sudden start would click.
+                level += 0.5 * min(age / 0.002, 1) * exp(-age / 0.05) * sin(popPhase)
+            }
+
+            // So would a sudden end.
+            let release = min(Double(frameCount - 1 - frame) / (0.02 * sampleRate), 1)
+            samples[frame] = Float(level * release * volume)
         }
         return buffer
     }
+}
 
-    nonisolated private static func level(at time: Double) -> Double {
-        var level = 0.0
-        for note in notes where time >= note.start {
-            let age = time - note.start
-            // A sudden start or end would click.
-            let attack = min(age / 0.004, 1)
-            for partial in partials {
-                level += attack * partial.level * exp(-age * partial.decay)
-                    * sin(2 * .pi * note.frequency * partial.ratio * age)
-            }
-        }
-        let release = min((duration - time) / 0.05, 1)
-        return level * release * volume
+/// Lets only the frequencies between two limits through: a high-pass filter
+/// and then a low-pass one.
+nonisolated private struct Band {
+    private var highPass: Biquad
+    private var lowPass: Biquad
+
+    init(from lowest: Double, to highest: Double, sampleRate: Double) {
+        highPass = Biquad(cutoff: lowest / sampleRate, isHighPass: true)
+        lowPass = Biquad(cutoff: highest / sampleRate, isHighPass: false)
+    }
+
+    mutating func filter(_ input: Double) -> Double {
+        lowPass.filter(highPass.filter(input))
+    }
+}
+
+/// A second-order Butterworth filter, as in the Audio EQ Cookbook, which Web
+/// Audio's BiquadFilterNode follows too.
+nonisolated private struct Biquad {
+    private let b0, b1, a1, a2: Double
+    private var z1 = 0.0
+    private var z2 = 0.0
+
+    /// The cutoff is a fraction of the sample rate.
+    init(cutoff: Double, isHighPass: Bool) {
+        let cosine = cos(2 * .pi * cutoff)
+        let alpha = sin(2 * .pi * cutoff) / 2.0.squareRoot()
+        let a0 = 1 + alpha
+        b1 = (isHighPass ? -(1 + cosine) : 1 - cosine) / a0
+        b0 = abs(b1) / 2
+        a1 = -2 * cosine / a0
+        a2 = (1 - alpha) / a0
+    }
+
+    mutating func filter(_ input: Double) -> Double {
+        let output = b0 * input + z1
+        z1 = b1 * input - a1 * output + z2
+        z2 = b0 * input - a2 * output
+        return output
     }
 }

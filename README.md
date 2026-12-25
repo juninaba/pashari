@@ -262,7 +262,7 @@ Choose **Settings** from the camera menu. If the icon is hidden, reopen
 Pashari from Spotlight or Finder to bring up Settings.
 
 - **General** lets you launch at login, choose System, Light or Dark
-  appearance, and turn on the **Film camera** shutter sound or a chime for
+  appearance, and turn on the **Film camera** shutter sound or a sound for
   when a background has been removed. Both are off by default.
 - **Save to** sets the destination for screenshots and recordings. Choose
   **Open Save Folder** from the camera menu to see them in Finder. Names
@@ -311,7 +311,7 @@ The **Film camera** sound uses one click from
 a public-domain recording of a Holga 120S by Doitashimashite, adjusted to
 match the volume of the macOS screenshot sound.
 
-Pashari synthesizes the background removal chime itself.
+Pashari synthesizes the background removal sound itself.
 
 ## License
 
