@@ -356,20 +356,47 @@ struct TextLayoutTests {
         let second = CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)
         let third = CGRect(x: 0.1, y: 0.4, width: 0.4, height: 0.1)
         let fourth = CGRect(x: 0.1, y: 0.2, width: 0.4, height: 0.1)
-        let fragments = TextRecognizer.addingMissedJapanese(from: [
+        let fragments = TextRecognizer.comparing([
+            .init("Settings E&r", first),
+            .init("capture(rect)", second),
+            .init("髙橋", third),
+            .init("Dear Alice Smith #", fourth),
+        ], with: [
             .init("Settings 設定", first),
             .init("capture（rect）", second),
             .init("高橋", third),
             // Covers half of the line, so replacing it would lose the rest.
             .init("Smith 様", CGRect(x: 0.3, y: 0.2, width: 0.2, height: 0.1)),
-        ], to: [
-            .init("Settings E&r", first),
-            .init("capture(rect)", second),
-            .init("髙橋", third),
-            .init("Dear Alice Smith #", fourth),
         ])
 
         #expect(TextRecognizer.assemble(fragments) == "Settings 設定\ncapture(rect)\n髙橋\nDear Alice Smith #")
+    }
+
+    /// Only a "〒" is missing from the first line, and the Japanese model
+    /// cannot read the second one.
+    @Test func addsPostalMarksAndKeepsKorean() {
+        let first = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let second = CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)
+        let fragments = TextRecognizer.comparing(
+            [.init("T150-0041", first), .init("전화 010-1234-5678", second)],
+            with: [.init("〒150-0041", first), .init("豆 010-1234-5678", second)]
+        )
+
+        #expect(fragments.map(\.text) == ["전화 010-1234-5678", "〒150-0041"])
+    }
+
+    /// Language detection gives "a@b.co,c@d.co" one box, so a redaction of
+    /// one address would cover both.
+    @Test func takesCharacterPositionsFromTheSameTextInTheOtherReading() throws {
+        let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let text = "a@b.co,c@d.co"
+        let part = CGRect(x: 0.32, y: 0.8, width: 0.18, height: 0.1)
+        let fragments = TextRecognizer.comparing(
+            [.init(text, line) { _ in line }], with: [.init(text, line) { _ in part }]
+        )
+
+        let range = try #require(text.range(of: "c@d.co"))
+        #expect(fragments.first?.bounds(for: range) == part)
     }
 
     @Test func tilesLeaveSmallImagesWholeAndDivideLargeOnesEqually() {

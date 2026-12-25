@@ -259,7 +259,7 @@ private nonisolated struct Seam {
                 return Glyph(
                     fragment: number, index: index,
                     // Each column can use another model, with "(" in one and "（" in the other.
-                    key: String(text[index]).precomposedStringWithCompatibilityMapping.lowercased(),
+                    key: text[index].key,
                     minX: box.minX, maxX: box.maxX,
                     endsBox: offset + 1 == boxes.count || boxes[offset + 1] != boxes[offset]
                 )
@@ -360,6 +360,19 @@ extension TextRecognizer.Fragment {
         }
     }
 
+    /// The same text with the character positions of another reading, if
+    /// that has the same characters.
+    nonisolated func located(by other: Self) -> Self {
+        let characters = text.indices.filter { !text[$0].isWhitespace }
+        let others = other.text.indices.filter { !other.text[$0].isWhitespace }
+        guard characters.map({ text[$0].key }) == others.map({ other.text[$0].key }) else { return self }
+        return Self(text, bounds) { range in
+            guard let first = characters.firstIndex(where: { range.contains($0) }),
+                  let last = characters.lastIndex(where: { range.contains($0) }) else { return nil }
+            return other.bounds(for: others[first]..<other.text.index(after: others[last]))
+        }
+    }
+
     nonisolated func characterBoxes() -> [CGRect] {
         text.indices.map { bounds(for: $0..<text.index(after: $0)) ?? bounds }
     }
@@ -381,4 +394,9 @@ extension TextRecognizer.Fragment {
         }
         return characters
     }
+}
+
+private extension Character {
+    /// Equal for the same character in another width, such as "(" and "（".
+    nonisolated var key: String { String(self).precomposedStringWithCompatibilityMapping.lowercased() }
 }

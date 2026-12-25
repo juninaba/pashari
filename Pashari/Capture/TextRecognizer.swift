@@ -98,7 +98,7 @@ enum TextRecognizer {
         try Task.checkCancellation()
         // The time depends on the amount of text, so hide what is settled.
         let rest = covering(japanese.map(\.bounds), in: image) ?? image
-        return addingMissedJapanese(from: try read(rest, with: .japanese), to: readings)
+        return comparing(readings, with: try read(rest, with: .japanese))
     }
 
     private nonisolated static func covering(_ boxes: [CGRect], in image: CGImage) -> CGImage? {
@@ -119,10 +119,16 @@ enum TextRecognizer {
         return context.makeImage()
     }
 
-    nonisolated static func addingMissedJapanese(from japanese: [Fragment], to readings: [Fragment]) -> [Fragment] {
+    nonisolated static func comparing(_ readings: [Fragment], with japanese: [Fragment]) -> [Fragment] {
         var result = readings
-        for line in japanese where containsJapanese(line.text) {
+        for line in japanese {
             let same = result.indices.filter { overlaps(result[$0].bounds, line.bounds) }
+            if !containsJapanese(line.text) {
+                // The other model gives a whole word one box, such as two
+                // addresses with only a comma between them.
+                for index in same { result[index] = result[index].located(by: line) }
+                continue
+            }
             guard same.allSatisfy({
                 !containsJapanese(result[$0].text)
                     && coveredWidthFraction(of: result[$0].bounds, by: [line.bounds]) >= replacementCoverageThreshold
@@ -134,11 +140,13 @@ enum TextRecognizer {
     }
 
     /// Leaves out "ー" and "・": the Japanese model also reads dashes and
-    /// bullets in English text as those.
+    /// bullets in English text as those. Counts Hangul, because the Japanese
+    /// model would only garble a Korean line.
     private nonisolated static func containsJapanese(_ text: String) -> Bool {
         text.unicodeScalars.contains { scalar in
             switch scalar.value {
-            case 0x3041...0x3096, 0x30A1...0x30FA, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF66...0xFF9D:
+            case 0x3005...0x3007, 0x3012, 0x3041...0x3096, 0x30A1...0x30FA, 0x3400...0x4DBF, 0x4E00...0x9FFF,
+                 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFF66...0xFF9D:
                 true
             default:
                 false
