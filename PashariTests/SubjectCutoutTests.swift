@@ -30,15 +30,14 @@ struct CutoutEdgeTests {
 
     /// The thin part is all edge. Seen from the large orange part, brown on
     /// black looks like orange that is mostly transparent.
-    @Test func aThinPartInAnotherColourStaysSolid() throws {
+    @Test func aThinPartInAnotherColourKeepsItsExactColour() throws {
         let body = CGPath(rect: CGRect(x: 20, y: 20, width: 100, height: 160), transform: nil)
         let strap = CGPath(rect: CGRect(x: 120, y: 98, width: 90, height: 2), transform: nil)
         let image = draw([(body, Self.orange), (strap, Self.brown)], on: Self.black)
         let result = pixels(of: try CutoutEdge.cut(image, along: mask(of: [body, strap])))
 
-        let middle = result[100 * 240 + 160]
-        #expect(middle.w > 220)
-        #expect(abs(Int(middle.x) - 64) < 20)
+        let start = 100 * 240 + 120
+        #expect(result[start..<start + 90] == pixels(of: image)[start..<start + 90])
     }
 
     @Test func aSeeThroughScreenshotKeepsItsTransparency() throws {

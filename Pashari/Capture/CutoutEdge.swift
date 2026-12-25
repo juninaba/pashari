@@ -9,7 +9,7 @@ import CoreVideo
 /// background`. Making it transparent alone keeps that mix, so a green
 /// background leaves a green outline. Here the plain subject and background
 /// colours are taken from both sides of the edge, and the background's part
-/// is subtracted. Pixels away from the edge keep their exact colours.
+/// is subtracted. Pixels that are surely the subject keep their exact colours.
 nonisolated enum CutoutEdge {
     static func cut(_ image: CGImage, along mask: CVPixelBuffer) throws -> CGImage {
         let width = image.width
@@ -79,12 +79,13 @@ nonisolated enum CutoutEdge {
         for y in 0..<height {
             let row = pixels + y * rowLength
             let shares = opacity.row(y)
-            let low = lowest.row(y)
             let high = highest.row(y)
             for x in 0..<width {
-                // What shines through a see-through screenshot is unknown,
-                // so there the mask is applied as it is.
-                guard let subjects, let backgrounds, row[x].w == 255, low[x] <= solid, high[x] >= clear else {
+                // Where the mask is sure, the subject keeps its own colours,
+                // however thin its details are. And what shines through a
+                // see-through screenshot is unknown. In both cases the mask
+                // is applied as it is.
+                guard let subjects, let backgrounds, row[x].w == 255, shares[x] <= solid, high[x] >= clear else {
                     row[x] = premultiplied(SIMD4<Float>(row[x]) / 255, by: shares[x])
                     continue
                 }
