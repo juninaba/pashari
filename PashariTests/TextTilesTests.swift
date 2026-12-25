@@ -1,0 +1,278 @@
+import AppKit
+import CoreText
+import Testing
+
+@testable import Pashari
+
+/// Readings of a 2560 px wide image with 10 px wide characters. The left
+/// column ends at 1400 and the right one starts at 1160.
+struct TextTilesTests {
+    private let size = CGSize(width: 2560, height: 200)
+    private let left = 0..<1400
+    private let right = 1160..<2560
+    private let email = "tanaka.ichiro.sales-team@mail.example.co.jp"
+    private var overlap: ClosedRange<CGFloat> { 1160 / 2560...1400 / 2560 }
+
+    @Test func columnsMatchTheTileLayout() {
+        #expect(TextRecognizer.tiles(forLength: 2560) == [left, right])
+    }
+
+    /// The line is longer than the overlap, so both columns cut it off.
+    @Test func joinsALongLineOnceAndLocatesTextAcrossTheJoin() throws {
+        let line = "Please send the report to \(email) before Friday"
+        let joined = join([read(line, at: 900, in: left)], [read(line, at: 900, in: right)])
+
+        #expect(joined.map(\.text) == [line])
+        let fragment = try #require(joined.first)
+        for part in [email, "Please", "before Friday", "report to \(email)"] {
+            let range = try #require(line.range(of: part))
+            let box = try #require(fragment.bounds(for: range))
+            let start = 900 + 10 * CGFloat(line.distance(from: line.startIndex, to: range.lowerBound))
+            #expect(abs(box.minX * size.width - start) < 0.5)
+            #expect(abs(box.maxX * size.width - start - 10 * CGFloat(part.count)) < 0.5)
+        }
+    }
+
+    /// Vision gives one box to a whole word, so half of a cut word has a box
+    /// that reaches past the join. The estimate must not stretch.
+    @Test func estimatesCharactersOfAWordThatTheJoinDivides() throws {
+        let joined = join(
+            [read(email, at: 1000, in: left, wordBoxes: true)], [read(email, at: 1000, in: right, wordBoxes: true)]
+        )
+
+        #expect(joined.map(\.text) == [email])
+        let boxes = try #require(joined.first).estimatedCharacterBoxes()
+        #expect(boxes.count == email.count)
+        for (offset, box) in boxes.enumerated() {
+            #expect(abs(box.minX * size.width - 1000 - 10 * CGFloat(offset)) < 0.5)
+        }
+        #expect(joined.first?.bounds(for: email.startIndex..<email.endIndex)?.width == CGFloat(email.count) * 10 / size.width)
+    }
+
+    /// Each column can use another model and see cut letters as other ones.
+    @Test func joinsReadingsThatDisagreeAboutCutLettersWidthsAndSpaces() {
+        let joined = join(
+            [reading("合計（税込） 1,000,000円 を請l", at: 1000, in: left)],
+            [reading("|(税込)1,000,000円を請求します", at: 1030, in: right)]
+        )
+
+        #expect(joined.count == 1)
+        #expect(joined.first?.text.filter { $0 != " " } == "合計（税込）1,000,000円を請求します")
+    }
+
+    @Test func keepsTheCountOfRepeatedDigits() {
+        let digits = String(repeating: "1", count: 60)
+        let joined = join([read(digits, at: 1000, in: left)], [read(digits, at: 1000, in: right)])
+
+        #expect(joined.map(\.text) == [digits])
+    }
+
+    @Test func usesTheColumnWithTheWholeLineAndKeepsNeighboursApart() {
+        let joined = join([
+            read("Ends in the left column", at: 1000, in: left),
+            read("starts right", at: 1300, y: 40, in: left),
+            read("only left", at: 1200, y: 80, in: left),
+            read("Whole in both", at: 1200, y: 120, in: left),
+        ], [
+            read("Ends in the left column", at: 1000, in: right),
+            read("starts right", at: 1300, y: 40, in: right),
+            read("next to it", at: 1500, y: 80, in: right),
+            read("Whole in both", at: 1200, y: 120, in: right),
+        ])
+
+        #expect(
+            TextRecognizer.assemble(joined)
+                == "Ends in the left column\nstarts right\nonly left next to it\nWhole in both"
+        )
+        #expect(joined.count == 5)
+    }
+
+    /// Vision boxed the same line at 6 and 14 px height in two columns.
+    @Test func matchesBoxesWithDifferentHeights() {
+        let line = "Settings are saved automatically when you quit the app"
+        let joined = join([read(line, at: 1000, height: 14, in: left)], [read(line, at: 1000, y: 4, height: 6, in: right)])
+
+        #expect(joined.map(\.text) == [line])
+    }
+
+    /// A letter can be wider than the overlap, so neither column shows it.
+    @Test func readsTheAreaAgainWhenTheColumnsDoNotAgree() {
+        let first = reading("The quarterly report ???????????????????", at: 1000, in: left)
+        let second = reading("!!!!!!!!!!!!!!!!!!is ready", at: 1160, in: right)
+        let line = "The quarterly report of this year is ready"
+        var asked: [CGRect] = []
+        let joined = TextRecognizer.joinColumns([first], [second], overlap: overlap, imageSize: size) { bounds in
+            asked.append(bounds)
+            return ([reading(line, at: 1000, in: 0..<2560)], 0...1)
+        }
+
+        #expect(asked == [first.bounds.union(second.bounds)])
+        #expect(joined.map(\.text) == [line])
+    }
+
+    @Test func neverDropsALineThatNothingCanJoin() {
+        let first = String(repeating: "ab", count: 20)
+        let second = String(repeating: "cd", count: 20)
+        // Both cover 1160 to 1400, so the line changes sides at 1280.
+        let joined = join([reading(first, at: 1000, in: left)], [reading(second, at: 1160, in: right)], rereads: 1)
+        #expect(joined.map(\.text) == [String(first.prefix(28)) + String(second.suffix(28))])
+
+        // Only one column noticed the text, and cut it off.
+        let cut = join([reading("Only the left colu", at: 1220, in: left)], [], rereads: 1)
+        #expect(cut.map(\.text) == ["Only the left colu"])
+    }
+
+    @Test func joinsALineAcrossThreeColumns() throws {
+        let size = CGSize(width: 3000, height: 40)
+        let columns = TextRecognizer.tiles(forLength: 3000)
+        let line = (0..<28).map { "item\($0 + 10)" }.joined(separator: " ")
+        let image = try #require(CGContext(
+            data: nil, width: 3000, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )?.makeImage())
+        var remaining = columns
+        let result = try TextRecognizer.recognizeColumns(in: image) { crop in
+            let column = remaining.removeFirst()
+            #expect(crop.width == column.count)
+            // In the coordinates of the column, as Vision returns them.
+            let first = max(0, (column.lowerBound - 500 + 9) / 10)
+            let last = min(line.count, (column.upperBound - 500) / 10)
+            let text = String(line.dropFirst(first).prefix(last - first))
+            let width = CGFloat(column.count)
+            let start = CGFloat(500 + first * 10 - column.lowerBound)
+            return [fragment(text, x: start / width, character: 10 / width, y: 0.25, height: 0.5)]
+        }
+
+        #expect(result.map(\.text) == [line])
+        let range = try #require(line.range(of: "item30"))
+        let box = try #require(result.first?.bounds(for: range))
+        #expect(abs(box.minX * size.width - 500 - 20 * 70) < 0.5)
+        #expect(abs(box.width * size.width - 60) < 0.5)
+    }
+
+    // MARK: - Helpers
+
+    private func join(
+        _ first: [TextRecognizer.Fragment], _ second: [TextRecognizer.Fragment], rereads: Int = 0
+    ) -> [TextRecognizer.Fragment] {
+        var count = 0
+        let result = TextRecognizer.joinColumns(first, second, overlap: overlap, imageSize: size) { _ in
+            count += 1
+            return ([], overlap)
+        }
+        #expect(count == rereads)
+        return result
+    }
+
+    /// What a column shows of a line that starts at `x` in the image.
+    private func read(
+        _ line: String, at x: Int, y: CGFloat = 0, height: CGFloat = 20, in column: Range<Int>, wordBoxes: Bool = false
+    ) -> TextRecognizer.Fragment {
+        let first = max(0, (column.lowerBound - x + 9) / 10)
+        let last = min(line.count, (column.upperBound - x) / 10)
+        let text = String(line.dropFirst(first).prefix(last - first))
+        return reading(text, at: x + first * 10, y: y, height: height, in: column, wordBoxes: wordBoxes)
+    }
+
+    private func reading(
+        _ text: String, at x: Int, y: CGFloat = 0, height: CGFloat = 20, in column: Range<Int>, wordBoxes: Bool = false
+    ) -> TextRecognizer.Fragment {
+        fragment(
+            text, x: CGFloat(x) / size.width, character: 10 / size.width,
+            y: 1 - (y + height) / size.height, height: height / size.height, wordBoxes: wordBoxes
+        )
+    }
+
+    private func fragment(
+        _ text: String, x: CGFloat, character: CGFloat, y: CGFloat, height: CGFloat, wordBoxes: Bool = false
+    ) -> TextRecognizer.Fragment {
+        let bounds = CGRect(x: x, y: y, width: character * CGFloat(text.count), height: height)
+        return .init(text, bounds) { range in
+            if text[range].allSatisfy(\.isWhitespace) { return nil }
+            if wordBoxes { return bounds }
+            let start = text.distance(from: text.startIndex, to: range.lowerBound)
+            return CGRect(
+                x: x + CGFloat(start) * character, y: y,
+                width: CGFloat(text[range].count) * character, height: height
+            )
+        }
+    }
+}
+
+/// The real recognizer on images that need several columns.
+@MainActor
+struct WideImageTests {
+    private static let width = 3000
+    private static let cut = TextRecognizer.tiles(forLength: width)[1].lowerBound
+
+    @Test func readsLinesAcrossAColumnCutOnce() async throws {
+        let lines = [
+            "Contact tanaka.ichiro@mail.example.co.jp for details",
+            "会議は明日の午後2時から第3会議室で行います。",
+            "Call 090-1234-5678 today",
+            "Settings are saved automatically when you quit",
+        ]
+        let (image, _) = makeImage(lines) { index, width in CGFloat(Self.cut + 120) - width * (0.3 + 0.15 * CGFloat(index)) }
+        let text = try await TextRecognizer.recognize(image)
+
+        #expect(text == lines.joined(separator: "\n"))
+    }
+
+    /// Wider than one tile, so no column shows both ends.
+    @Test func readsALineThatIsLongerThanATile() async throws {
+        let line = "Click the thumbnail to open the editor and share what you have captured with your team. "
+            + "Settings are saved automatically when you quit, and the quick brown fox jumps over the lazy dog."
+        let (image, starts) = makeImage([line]) { _, _ in 200 }
+        #expect(CGFloat(TextRecognizer.maximumTileSide) < starts[0].upperBound - starts[0].lowerBound)
+
+        #expect(try await TextRecognizer.recognize(image) == line)
+    }
+
+    /// A match in the wrong place would leave the text readable.
+    @Test func redactsPersonalInfoOnEveryColumnCut() async throws {
+        let values = ["tanaka.ichiro@mail.example.co.jp", "090-1234-5678", "suzuki@example.com"]
+        let (image, spans) = makeImage(values) { index, width in
+            // Across the first cut, across the second one, and in the last column.
+            [CGFloat(Self.cut + 120) - width / 2, CGFloat(Self.width - Self.cut - 120) - width / 2, 2700][index]
+        }
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()))
+        await model.startSmartRedaction(.personalInfo)?.value
+        #expect(model.redactionReview?.boxes.count == 3)
+        model.applySmartRedaction()
+
+        let result = try model.flattened().image
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        for (index, span) in spans.enumerated() {
+            let y = 60 + index * 80 - 9
+            for x in stride(from: Int(span.lowerBound) + 2, to: Int(span.upperBound) - 2, by: 5) {
+                #expect(TestImages.pixel(of: result, x: x, y: y) == black)
+            }
+            for x in [Int(span.lowerBound) - 30, Int(span.upperBound) + 30] {
+                #expect(TestImages.pixel(of: result, x: x, y: y) == TestImages.pixel(of: image, x: x, y: y))
+            }
+        }
+    }
+
+    private func makeImage(
+        _ lines: [String], x: (Int, CGFloat) -> CGFloat
+    ) -> (image: CGImage, spans: [Range<CGFloat>]) {
+        let height = 80 * lines.count + 20
+        let context = CGContext(
+            data: nil, width: Self.width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: Self.width, height: height))
+        let spans = lines.enumerated().map { index, text -> Range<CGFloat> in
+            let line = CTLineCreateWithAttributedString(NSAttributedString(
+                string: text, attributes: [.font: NSFont.systemFont(ofSize: 26), .foregroundColor: NSColor.black]
+            ))
+            let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+            let start = x(index, width)
+            context.textPosition = CGPoint(x: start, y: CGFloat(height - 60 - index * 80))
+            CTLineDraw(line, context)
+            return start..<(start + width)
+        }
+        return (context.makeImage()!, spans)
+    }
+}

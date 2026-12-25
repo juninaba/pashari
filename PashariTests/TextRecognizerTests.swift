@@ -59,11 +59,12 @@ struct TextRecognizerTests {
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        // Top, band-overlap boundary (~2300px from top), and bottom of a tall scroll capture.
+        // Top, the overlap of two tiles, the first tile's cut, and bottom of a tall scroll capture.
+        let cut = TextRecognizer.tiles(forLength: height)[0].upperBound
         let placed: [(yFromTop: Int, text: String)] = [
             (120, "Top section"),
-            (2260, "Middle overlap 1"),
-            (2390, "Boundary line"),
+            (cut - 140, "Middle overlap 1"),
+            (cut - 10, "Boundary line"),
             (4820, "最後の行"),
         ]
         let font = NSFont.systemFont(ofSize: 28)
@@ -94,8 +95,8 @@ struct TextRecognizerTests {
         let line = "Sphinx of black quartz"
         let font = NSFont.systemFont(ofSize: 32)
         let string = NSAttributedString(string: line, attributes: [.font: font, .foregroundColor: NSColor.black])
-        // Sits right on band 0's bottom cut (y = 2400), but well inside band 1 (250..<2650).
-        context.textPosition = CGPoint(x: 40, y: height - 2398)
+        // Sits right on the first tile's bottom cut, but well inside the second one.
+        context.textPosition = CGPoint(x: 40, y: height - TextRecognizer.tiles(forLength: height)[0].upperBound + 2)
         CTLineDraw(CTLineCreateWithAttributedString(string), context)
 
         let text = try await TextRecognizer.recognize(context.makeImage()!)
@@ -113,7 +114,8 @@ struct TextRecognizerTests {
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        // Tall enough (~320px) to touch both band 0's bottom cut (2400) and band 1's top cut (2160).
+        // Tall enough (~320px) to touch both the second tile's bottom cut (2400) and the third one's top cut (2160).
+        #expect(TextRecognizer.tiles(forLength: height)[1...2] == [1080..<2400, 2160..<3480])
         let font = NSFont.systemFont(ofSize: 320)
         let string = NSAttributedString(string: "日本語", attributes: [.font: font, .foregroundColor: NSColor.black])
         context.textPosition = CGPoint(x: 40, y: height - 2395)
@@ -140,8 +142,8 @@ struct TextRecognizerTests {
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let placed: [(yFromTop: Int, text: String)] = [
             (120, "Scroll header"),
-            (2390, "Middle section"),
-            (4820, "スクロール末尾"),
+            (TextRecognizer.tiles(forLength: height)[0].upperBound - 10, "Middle section"),
+            (4820, "スクロールの最後"),
         ]
         let font = NSFont.systemFont(ofSize: 28)
         for item in placed {
@@ -370,14 +372,24 @@ struct TextLayoutTests {
         #expect(TextRecognizer.assemble(fragments) == "Settings 設定\ncapture(rect)\n髙橋\nDear Alice Smith #")
     }
 
-    @Test func bandsLeaveShortImagesWholeAndOverlapTallImages() {
-        #expect(TextRecognizer.bands(forHeight: 0).isEmpty)
-        #expect(TextRecognizer.bands(forHeight: 1000) == [0..<1000])
-        #expect(TextRecognizer.bands(forHeight: 2400) == [0..<2400])
-        #expect(TextRecognizer.bands(forHeight: 2401) == [0..<2400, 1..<2401])
-        #expect(TextRecognizer.bands(forHeight: 2880) == [0..<2400, 480..<2880])
-        #expect(TextRecognizer.bands(forHeight: 4560) == [0..<2400, 2160..<4560])
-        #expect(TextRecognizer.bands(forHeight: 5000) == [0..<2400, 2160..<4560, 2600..<5000])
+    @Test func tilesLeaveSmallImagesWholeAndDivideLargeOnesEqually() {
+        #expect(TextRecognizer.tiles(forLength: 0).isEmpty)
+        #expect(TextRecognizer.tiles(forLength: 1000) == [0..<1000])
+        #expect(TextRecognizer.tiles(forLength: 1400) == [0..<1400])
+        #expect(TextRecognizer.tiles(forLength: 1401) == [0..<821, 580..<1401])
+        #expect(TextRecognizer.tiles(forLength: 2160) == [0..<1200, 960..<2160])
+        #expect(TextRecognizer.tiles(forLength: 3840) == [0..<1140, 900..<2040, 1800..<2940, 2700..<3840])
+    }
+
+    @Test(arguments: [1401, 2560, 2561, 3024, 5120, 7680, 20_001])
+    func tilesCoverTheWholeLengthWithEnoughOverlap(length: Int) {
+        let tiles = TextRecognizer.tiles(forLength: length)
+        #expect(tiles.first?.lowerBound == 0)
+        #expect(tiles.last?.upperBound == length)
+        #expect(tiles.allSatisfy { $0.count <= TextRecognizer.maximumTileSide })
+        for (tile, next) in zip(tiles, tiles.dropFirst()) {
+            #expect(tile.upperBound - next.lowerBound >= TextRecognizer.tileOverlap)
+        }
     }
 
     @Test func mergeBandMapsCoordinatesDropsClippedEdgesAndDeduplicatesOverlaps() {
@@ -525,8 +537,8 @@ struct TextLayoutTests {
     }
 
     @Test func bridgeBandCentersOnSyntheticCutWithinImageBounds() {
-        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, imageHeight: 4560) == 1200..<3600)
-        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, imageHeight: 2880) == 480..<2880)
-        #expect(TextRecognizer.bridgeBand(centeredAt: 600, imageHeight: 4560) == 0..<2400)
+        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, height: 1200, imageHeight: 4560) == 1800..<3000)
+        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, height: 1200, imageHeight: 2880) == 1680..<2880)
+        #expect(TextRecognizer.bridgeBand(centeredAt: 500, height: 1200, imageHeight: 4560) == 0..<1200)
     }
 }

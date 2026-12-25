@@ -5,29 +5,26 @@ enum TextRecognizer {
     nonisolated struct Fragment {
         let text: String
         var bounds: CGRect
-        private let candidate: VNRecognizedText?
+        /// Finds a part of the text. Its horizontal extent must match `bounds`.
+        private let locate: ((Range<String.Index>) -> CGRect?)?
 
-        init(_ text: String, _ bounds: CGRect, candidate: VNRecognizedText? = nil) {
+        init(_ text: String, _ bounds: CGRect, locate: ((Range<String.Index>) -> CGRect?)? = nil) {
             self.text = text
             self.bounds = bounds
-            self.candidate = candidate
+            self.locate = locate
         }
 
         /// Use the full line height, including ascenders and descenders. Only
         /// the horizontal extent is needed from Vision, since it is the same
-        /// in a scroll capture band and in the full image.
+        /// in a scroll capture band and in the full image. Columns of a wide
+        /// image map it when they join.
         func bounds(for range: Range<String.Index>) -> CGRect? {
-            guard let candidate, range != text.startIndex..<text.endIndex else { return bounds }
-            guard let box = try? candidate.boundingBox(for: range)?.boundingBox,
-                  !box.isEmpty else { return nil }
+            guard let locate, range != text.startIndex..<text.endIndex else { return bounds }
+            guard let box = locate(range), !box.isEmpty else { return nil }
             return CGRect(x: box.minX, y: bounds.minY, width: box.width, height: bounds.height)
         }
     }
 
-    /// Tall images (such as scroll captures) are split into overlapping bands
-    /// so Vision does not scale small text below its detection threshold.
-    nonisolated static let maximumBandHeight = 2400
-    nonisolated static let bandOverlap = 240
     private nonisolated static let bandEdgeMargin: CGFloat = 4
     private nonisolated static let replacementCoverageThreshold: CGFloat = 0.75
 
@@ -48,7 +45,7 @@ enum TextRecognizer {
 
     nonisolated static func fragments(in image: CGImage) throws -> [Fragment] {
         try Task.checkCancellation()
-        let bands = bands(forHeight: image.height)
+        let bands = tiles(forLength: image.height)
         guard bands.count > 1 else {
             return try recognizeBand(image)
         }
@@ -75,7 +72,7 @@ enum TextRecognizer {
             guard !fragments.contains(where: { overlaps($0.fragment.bounds, skipped.bounds) }) else {
                 continue
             }
-            let bridge = bridgeBand(centeredAt: skipped.cut, imageHeight: image.height)
+            let bridge = bridgeBand(centeredAt: skipped.cut, height: bands[0].count, imageHeight: image.height)
             guard triedBridges.insert(bridge).inserted else { continue }
             try Task.checkCancellation()
             let rect = CGRect(x: 0, y: bridge.lowerBound, width: image.width, height: bridge.count)
@@ -86,15 +83,40 @@ enum TextRecognizer {
         return fragments.map(\.fragment)
     }
 
+    private nonisolated static func recognizeBand(_ image: CGImage) throws -> [Fragment] {
+        try recognizeColumns(in: image, reading: recognizeTile)
+    }
+
     /// Detecting the language reads English and code correctly, where the
     /// Japanese model turns "(" into "（". But it can take a line that is mostly
     /// English, such as "Settings 設定", as English only and read "Settings E&r".
     /// Compare lines without any Japanese with the Japanese model's reading.
-    private nonisolated static func recognizeBand(_ image: CGImage) throws -> [Fragment] {
+    private nonisolated static func recognizeTile(_ image: CGImage) throws -> [Fragment] {
         let readings = try read(image, with: .detectedLanguage)
-        guard readings.contains(where: { !containsJapanese($0.text) }) else { return readings }
+        let japanese = readings.filter { containsJapanese($0.text) }
+        guard japanese.count < readings.count else { return readings }
         try Task.checkCancellation()
-        return addingMissedJapanese(from: try read(image, with: .japanese), to: readings)
+        // The time depends on the amount of text, so hide what is settled.
+        let rest = covering(japanese.map(\.bounds), in: image) ?? image
+        return addingMissedJapanese(from: try read(rest, with: .japanese), to: readings)
+    }
+
+    private nonisolated static func covering(_ boxes: [CGRect], in image: CGImage) -> CGImage? {
+        guard !boxes.isEmpty, let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        let size = CGSize(width: image.width, height: image.height)
+        context.draw(image, in: CGRect(origin: .zero, size: size))
+        context.setFillColor(gray: 0.5, alpha: 1)
+        // Both Vision and Core Graphics start at the bottom left.
+        context.fill(boxes.map { box in
+            CGRect(
+                x: box.minX * size.width, y: box.minY * size.height,
+                width: box.width * size.width, height: box.height * size.height
+            )
+        })
+        return context.makeImage()
     }
 
     nonisolated static func addingMissedJapanese(from japanese: [Fragment], to readings: [Fragment]) -> [Fragment] {
@@ -145,7 +167,11 @@ enum TextRecognizer {
         try VNImageRequestHandler(cgImage: image).perform([request])
 
         return (request.results ?? []).compactMap { observation -> Fragment? in
-            observation.topCandidates(1).first.map { Fragment($0.string, observation.boundingBox, candidate: $0) }
+            observation.topCandidates(1).first.map { candidate in
+                Fragment(candidate.string, observation.boundingBox) { range in
+                    try? candidate.boundingBox(for: range)?.boundingBox
+                }
+            }
         }
     }
 
@@ -178,27 +204,9 @@ enum TextRecognizer {
         return boxes.count == text.count ? boxes : nil
     }
 
-    nonisolated static func bands(forHeight height: Int) -> [Range<Int>] {
-        guard height > 0 else { return [] }
-        guard height > maximumBandHeight else { return [0..<height] }
-
-        let stride = maximumBandHeight - bandOverlap
-        var result: [Range<Int>] = []
-        var top = 0
-        while true {
-            let bottom = top + maximumBandHeight
-            if bottom >= height {
-                result.append((height - maximumBandHeight)..<height)
-                return result
-            }
-            result.append(top..<bottom)
-            top += stride
-        }
-    }
-
-    nonisolated static func bridgeBand(centeredAt cut: Int, imageHeight: Int) -> Range<Int> {
-        let start = max(0, min(cut - maximumBandHeight / 2, imageHeight - maximumBandHeight))
-        return start..<(start + maximumBandHeight)
+    nonisolated static func bridgeBand(centeredAt cut: Int, height: Int, imageHeight: Int) -> Range<Int> {
+        let start = max(0, min(cut - height / 2, imageHeight - height))
+        return start..<(start + height)
     }
 
     @discardableResult
