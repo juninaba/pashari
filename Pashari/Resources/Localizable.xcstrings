@@ -631,12 +631,12 @@
         }
       }
     },
-    "On, but captures still fail? Reopen Pashari, or remove it with − and capture again." : {
+    "On, but captures still fail? Quit and reopen Pashari, or remove it with − and capture again." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "オンなのに撮れないときは、Pashariを開き直すか、「−」で消してもう一度撮影"
+            "value" : "オンなのに撮れないときは、Pashariを終了して開き直すか、「−」で消してもう一度撮影"
           }
         }
       }

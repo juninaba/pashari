@@ -110,6 +110,9 @@ struct PermissionGuideTests {
     private let settings = CGRect(x: 300, y: 250, width: 720, height: 500)
 
     @Test func theGuideFollowsTheWindowAndHidesBehindOtherApps() throws {
+        let visibleFrame = try #require(NSScreen.screens.first).visibleFrame
+        // Leaves room to move without the edge of the screen in the way.
+        let settings = CGRect(x: visibleFrame.minX + 50, y: visibleFrame.minY + 50, width: visibleFrame.width - 100, height: 300)
         let system = FakeSystem()
         let guide = system.controller
         defer { guide.close() }
@@ -163,15 +166,17 @@ struct PermissionGuideTests {
         #expect(!system.controller.isActive)
     }
 
-    @Test(arguments: [nil, CGRect(x: 300, y: 250, width: 720, height: 500)])
-    func theGuideEndsAfterStayingHiddenForLong(frame: CGRect?) {
+    /// Also when System Settings is back in front by then, as after sleep.
+    @Test(arguments: [false, true])
+    func theGuideEndsAfterStayingHiddenForLong(isBackInFront: Bool) {
         let system = FakeSystem()
-        system.frame = frame
+        system.frame = settings
         system.isFrontmost = false
         system.controller.prepare()
         system.controller.update()
         #expect(system.controller.isActive && !system.controller.isVisible)
 
+        system.isFrontmost = isBackInFront
         system.now += .seconds(121)
         system.controller.update()
         #expect(!system.controller.isActive)

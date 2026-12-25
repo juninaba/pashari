@@ -92,6 +92,12 @@ final class PermissionGuideController {
         guard let card, !card.isDragging else { return }
         let now = environment.now()
 
+        // Before anything can show it again, such as after the Mac slept.
+        if let hiddenSince, now - hiddenSince > Self.hiddenTimeout {
+            Log.guide.info("Hidden for too long")
+            close()
+            return
+        }
         if lastPermissionCheck.map({ now - $0 >= .seconds(1) }) ?? true {
             lastPermissionCheck = now
             if environment.isGranted() {
@@ -113,10 +119,9 @@ final class PermissionGuideController {
         }
         card.orderOut(nil)
         arrow?.orderOut(nil)
-        let hiddenSince = hiddenSince ?? now
-        self.hiddenSince = hiddenSince
-        if now - hiddenSince > Self.hiddenTimeout || (hasBeenShown && !environment.isSettingsRunning()) {
-            Log.guide.info("System Settings is gone, or was left")
+        hiddenSince = hiddenSince ?? now
+        if hasBeenShown, !environment.isSettingsRunning() {
+            Log.guide.info("System Settings is gone")
             close()
         }
     }

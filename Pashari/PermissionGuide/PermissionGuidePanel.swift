@@ -61,7 +61,7 @@ final class PermissionGuideView: NSView {
     /// For a permission that reaches Pashari only once it starts again, and
     /// for an entry left over from an older version, which looks turned on.
     private let recovery = NSTextField(labelWithString: String(
-        localized: "On, but captures still fail? Reopen Pashari, or remove it with − and capture again."
+        localized: "On, but captures still fail? Quit and reopen Pashari, or remove it with − and capture again."
     ))
 
     var texts: [String] { [title, hint, recovery].map(\.stringValue) }
@@ -205,7 +205,7 @@ final class AppIconDragView: NSView, NSDraggingSource {
         let item = NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)
         item.setDraggingFrame(iconFrame, contents: NSApp.applicationIconImage)
         beginDraggingSession(with: [item], event: mouseDownEvent, source: self)
-        Log.guide.info("Dragging \(Bundle.main.bundlePath, privacy: .public)")
+        Log.guide.info("Drag started")
     }
 
     func draggingSession(
