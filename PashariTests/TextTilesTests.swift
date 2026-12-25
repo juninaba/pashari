@@ -253,8 +253,26 @@ struct WideImageTests {
         }
     }
 
+    /// Part of a word needs a box for each character, on the join as well.
+    @Test func redactsOnlyThePrefixOfAWordOnAColumnCut() async throws {
+        let (image, spans) = makeImage(["Ann", "Annabelle"], font: .monospacedSystemFont(ofSize: 42, weight: .regular)) {
+            index, width in index == 0 ? 200 : CGFloat(Self.cut + 120) - width / 2
+        }
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        let source = CGRect(x: spans[0].lowerBound - 5, y: 15, width: spans[0].upperBound - spans[0].lowerBound + 10, height: 60)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        let prefix = try #require(boxes.first)
+        #expect(boxes.count == 1)
+        let character = (spans[1].upperBound - spans[1].lowerBound) / 9
+        #expect(prefix.minX <= spans[1].lowerBound + 2)
+        #expect(abs(prefix.maxX - spans[1].lowerBound - 3 * character) < character / 4)
+    }
+
     private func makeImage(
-        _ lines: [String], x: (Int, CGFloat) -> CGFloat
+        _ lines: [String], font: NSFont = .systemFont(ofSize: 26), x: (Int, CGFloat) -> CGFloat
     ) -> (image: CGImage, spans: [Range<CGFloat>]) {
         let height = 80 * lines.count + 20
         let context = CGContext(
@@ -265,7 +283,7 @@ struct WideImageTests {
         context.fill(CGRect(x: 0, y: 0, width: Self.width, height: height))
         let spans = lines.enumerated().map { index, text -> Range<CGFloat> in
             let line = CTLineCreateWithAttributedString(NSAttributedString(
-                string: text, attributes: [.font: NSFont.systemFont(ofSize: 26), .foregroundColor: NSColor.black]
+                string: text, attributes: [.font: font, .foregroundColor: NSColor.black]
             ))
             let width = CTLineGetTypographicBounds(line, nil, nil, nil)
             let start = x(index, width)
