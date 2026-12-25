@@ -162,10 +162,17 @@ area in solid black. **Blur** softens the pixels underneath.
 
 #### Smart Redaction
 
-Choose **Redact** in the annotation editor. **Find Personal Info** looks for
-email addresses, phone numbers and postal addresses. To hide a repeated
-name, draw a black box over it and click **Find Same Text**. You can also
-use **Select** to pick an earlier box and search from there.
+Choose **Redact** in the annotation editor. **Find Personal Info** looks for:
+
+- email addresses, phone numbers and postal addresses
+- payment cards, bank account, driver's licence and My Number details, and
+  birth dates
+- API keys, passwords, IP addresses and links that contain a token
+- people's names, on macOS 26 or later with Apple Intelligence turned on
+
+To hide a repeated name, draw a black box over it and click **Find Same
+Text**. You can also use **Select** to pick an earlier box and search from
+there.
 
 Pashari searches the current crop on your Mac, even in long scroll captures.
 All matches start selected. Click a highlight to include or exclude it.
@@ -181,7 +188,8 @@ the search. Once applied, ⌘Z removes the whole batch and leaves your
 original box in place.
 
 Check the result before sharing. Text recognition can miss a match or
-misjudge its edges. You can resize a box with **Select** or draw another
+misjudge its edges. Names are the least reliable, and in very long captures
+the search for them can stop before the end. You can resize a box with **Select** or draw another
 one with **Redact**.
 
 ### Removing a background

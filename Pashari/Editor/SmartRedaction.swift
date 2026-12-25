@@ -13,7 +13,12 @@ nonisolated enum SmartRedaction {
 
     @concurrent
     func find(in image: CGImage, visibleRect: CGRect, excluding redactions: [CGRect]) async throws -> [CGRect] {
-        try boxes(in: TextRecognizer.fragments(in: image), visibleRect: visibleRect, excluding: redactions, image: image) {
+        let fragments = try TextRecognizer.fragments(in: image)
+        var names: [String] = []
+        if case .personalInfo = self {
+            names = await PersonNameFinder.names(in: TextRecognizer.assemble(fragments) ?? "")
+        }
+        return try boxes(in: fragments, visibleRect: visibleRect, excluding: redactions, image: image, names: names) {
             TextRecognizer.characterBoxes(for: $0, in: image)
         }
     }
@@ -23,6 +28,7 @@ nonisolated enum SmartRedaction {
         visibleRect: CGRect,
         excluding redactions: [CGRect],
         image: CGImage? = nil,
+        names: [String] = [],
         characterBoxes: (TextRecognizer.Fragment) -> [CGRect]? = { _ in nil }
     ) throws -> [CGRect] {
         let groups = TextRecognizer.rows(in: fragments).flatMap { self.groups(in: $0, crop: visibleRect) }
@@ -33,7 +39,7 @@ nonisolated enum SmartRedaction {
         let ranges: [[Range<String.Index>]]
         switch self {
         case .personalInfo:
-            ranges = try PersonalInfoDetector().ranges(in: lines.map { ($0.text, $0.frame) })
+            ranges = try PersonalInfoDetector().ranges(in: lines.map { ($0.text, $0.frame) }, names: names)
         case .sameText:
             let terms = Set(lines.compactMap(\.sourceText))
             guard !terms.isEmpty else { throw SearchError.noSourceText }

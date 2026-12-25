@@ -447,6 +447,68 @@ struct SmartRedactionTests {
     }
 }
 
+/// The language model itself is not needed for these.
+struct PersonNameFinderTests {
+    @Test(arguments: [
+        ("山田太郎", "担当 山田 太郎 様", ["山田 太郎"]), // The model drops spaces,
+        ("高橋健一", "髙橋 健一 / 田中商事", ["髙橋 健一"]), // replaces old characters,
+        ("渡辺さくら", "渡邊さくら", ["渡邊さくら"]),
+        ("Kenji Tanaka", "Kenj1 Tanaka 10:32", ["Kenj1 Tanaka"]), // corrects OCR mistakes
+        ("中村様", "中村様から返信", ["中村"]), // and keeps titles.
+        ("Alice Smith", "ALICE SMITH", ["ALICE SMITH"]),
+        ("Alice Smith", "Alice Smith wrote: Thanks, Alice", ["Alice Smith", "Alice"]),
+        ("Will Smith", "It will ship when Will is back", ["Will"]),
+        ("Bob", "Bobby and Bob", ["Bob"]),
+        ("林", "小林さん、林さん、林檎、林様", ["林", "林"]),
+        ("山口", "山口県 山口さん", ["山口"]),
+        ("John Doe", "No people here", []),
+        ("、", "a、b", []),
+    ])
+    func findsTheNameAsWrittenInTheImage(name: String, line: String, expected: [String]) {
+        #expect(PersonNameFinder.ranges(of: [name], in: [line])[0].map { String(line[$0]) } == expected)
+    }
+
+    @Test func findsBothPartsOfANameInSeparateFields() {
+        let lines = ["姓", "山田", "名", "太郎"]
+        let ranges = PersonNameFinder.ranges(of: ["山田 太郎"], in: lines)
+        #expect(ranges.map(\.count) == [0, 1, 0, 1])
+    }
+
+    @Test func splitsLongTextBetweenLinesWithoutLosingAny() {
+        let lines = (0..<200).map { "Line \($0) 株式会社サンプル" }
+        let text = (["Header", "1,234"] + lines + ["Header"]).joined(separator: "\n")
+        let parts = PersonNameFinder.parts(of: text)
+        #expect(parts.count > 1)
+        #expect(parts.allSatisfy { $0.count <= PersonNameFinder.maximumPartLength })
+        #expect(parts.joined(separator: "\n") == (["Header"] + lines).joined(separator: "\n"))
+    }
+
+    @Test func suggestsNamesNextToOtherDetailsButNotInsideThem() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("山田", CGRect(x: 0.1, y: 0.8, width: 0.1, height: 0.1)),
+            .init("太郎", CGRect(x: 0.22, y: 0.8, width: 0.1, height: 0.1)),
+            .init("Tanaka", CGRect(x: 0.1, y: 0.5, width: 0.2, height: 0.1)),
+            .init("Tanaka@example.com", CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.1)),
+        ]
+        let boxes = try SmartRedaction.personalInfo.boxes(
+            in: fragments, visibleRect: CGRect(x: 0, y: 0, width: 400, height: 200), excluding: [],
+            names: ["山田太郎", "Tanaka"]
+        )
+        #expect(boxes.count == 3)
+        #expect(boxes[0].contains(CGPoint(x: 45, y: 30)) && boxes[0].contains(CGPoint(x: 125, y: 30)))
+        #expect(boxes[2].width > 200)
+    }
+
+    @Test func aCancelledSearchReturnsAtOnce() async {
+        let text = (0..<500).map { "Kenji Tanaka \($0)" }.joined(separator: "\n")
+        let search = Task { await PersonNameFinder.names(in: text) }
+        search.cancel()
+        let start = ContinuousClock.now
+        _ = await search.value
+        #expect(ContinuousClock.now - start < .seconds(2))
+    }
+}
+
 @MainActor
 struct RedactionReviewTests {
     private let source = CGRect(x: 5, y: 5, width: 30, height: 10)

@@ -29,7 +29,8 @@ nonisolated struct PersonalInfoDetector {
         }
     }
 
-    func ranges(in lines: [(text: String, frame: CGRect)]) throws -> [[Range<String.Index>]] {
+    /// `names` are the people's names that a separate search found in the text.
+    func ranges(in lines: [(text: String, frame: CGRect)], names: [String] = []) throws -> [[Range<String.Index>]] {
         let frames = lines.map(\.frame)
         var headers: [Int: Int] = [:]
         var results: [[Range<String.Index>]] = []
@@ -89,6 +90,10 @@ nonisolated struct PersonalInfoDetector {
                 }
                 offset = NSMaxRange(span) + 1
             }
+        }
+        for (i, matches) in PersonNameFinder.ranges(of: names, in: lines.map(\.text)).enumerated() {
+            // A name can be part of an email or postal address.
+            results[i] += matches.filter { name in !results[i].contains { $0.contains(name) } }
         }
         return results
     }

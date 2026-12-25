@@ -331,6 +331,20 @@ struct TextRecognizerTests {
         }
     }
 
+    /// Needs macOS 26 with Apple Intelligence turned on.
+    @Test(.enabled(if: PersonNameFinder.isAvailable))
+    func findsNamesWithTheLanguageModel() async throws {
+        let image = makeImage(rows: [["氏名 山田 太郎"], ["会社 株式会社サンプル"]])
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        await model.startSmartRedaction(.personalInfo)?.value
+        let boxes = try #require(model.redactionReview?.boxes)
+        let font = NSFont.systemFont(ofSize: 42)
+        let left = 30 + ("氏名 " as NSString).size(withAttributes: [.font: font]).width
+        let right = 30 + ("氏名 山田 太郎" as NSString).size(withAttributes: [.font: font]).width
+        #expect(boxes.count == 1)
+        #expect(boxes.first.map { $0.minX <= left + 2 && $0.maxX >= right - 2 } == true)
+    }
+
     private func makeImage(
         rows: [[String]], width: Int = 1000, height: Int = 220, font: NSFont = .systemFont(ofSize: 42)
     ) -> CGImage {
