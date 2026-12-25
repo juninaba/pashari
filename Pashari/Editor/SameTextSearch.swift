@@ -1,17 +1,39 @@
 import Foundation
 
-/// Vision can read 髙橋 in one place and 高橋 in another. Compare characters
-/// that are written or encoded differently as the same text.
+/// Vision can read the same words differently from one place to the next:
+/// 髙橋 becomes 高橋, "Illinois" becomes "lllinois". Look for those readings
+/// without treating another name or number as the same text.
 nonisolated struct SameTextSearch {
     private let term: [Character]
+    /// "it" and "IT", or "Al" and "AI", are as likely to be different words.
+    private var allowsMisreadings: Bool { term.count { !$0.isWhitespace } >= 3 }
 
     /// `term` and the searched text have already been through `fold`.
     init(for term: [Character]) {
         self.term = term
     }
 
-    func ranges(in text: [Character]) -> [Range<Int>] {
-        text.ranges(of: term)
+    struct Match: Hashable {
+        var range: Range<Int>
+        /// Narrow letters missing from the reading at either end. They are
+        /// still in the image, so the redaction has to reach over them.
+        var lostBefore = 0
+        var lostAfter = 0
+    }
+
+    func matches(in text: [Character]) -> [Match] {
+        var matches = text.ranges(of: term).map { Match(range: $0) }
+        guard allowsMisreadings else { return matches }
+        var start = 0
+        while start < text.count {
+            if isBoundary(start, in: text), let match = misreading(from: start, in: text) {
+                if !matches.contains(match) { matches.append(match) }
+                start = match.range.upperBound
+            } else {
+                start += 1
+            }
+        }
+        return matches
     }
 
     // MARK: - Characters that are always the same
@@ -45,5 +67,90 @@ nonisolated struct SameTextSearch {
         // A free-standing accent decomposes into a space and a combining mark.
         guard !folded.isEmpty, !folded.contains(where: \.isWhitespace) else { return [character] }
         return folded.map { variants[$0] ?? $0 }
+    }
+
+    // MARK: - Misreadings
+
+    /// Shapes that Vision takes for one another. Two digits never share a
+    /// group, so another phone number or ID can't match.
+    private static let lookalikes = ["Oo0", "Il1|", "J]", "カ力", "ロ口", "ニ二", "エ工", "タ夕", "ト卜", "ハ八", "ヘへ", "リり", "ー一-"]
+        .map(Set<Character>.init)
+
+    private static let nearMisses = ["バパ", "ビピ", "ブプ", "ベペ", "ボポ"].map(Set<Character>.init)
+
+    private func looksAlike(_ first: Character, _ second: Character) -> Bool {
+        first == second || first.lowercased() == second.lowercased()
+            || Self.lookalikes.contains { $0.contains(first) && $0.contains(second) }
+    }
+
+    /// Unlike an exact match, a misreading has to be a whole word. Otherwise
+    /// "IAN" would also match inside "Italian".
+    private func isBoundary(_ index: Int, in text: [Character]) -> Bool {
+        guard index > 0, index < text.count else { return true }
+        let (left, right) = (text[index - 1], text[index])
+        return !(isLatin(left) && isLatin(right)) && !(isKatakana(left) && isKatakana(right))
+    }
+
+    private func isLatin(_ character: Character) -> Bool { character.isCased || ("0"..."9").contains(character) }
+
+    private func isKatakana(_ character: Character) -> Bool { character != "・" && ("ァ"..."ー").contains(character) }
+
+    /// Names such as Will, Mark and Page are also everyday words.
+    private func isEverydayWord(_ first: Character) -> Bool {
+        term.count < 6 && term.allSatisfy(\.isCased) && first != term[0] && first.lowercased() == term[0].lowercased()
+    }
+
+    private func misreading(from start: Int, in text: [Character]) -> Match? {
+        guard !isEverydayWord(text[start]) else { return nil }
+        var match = Match(range: start..<start)
+        var index = start
+        var position = 0
+        var nearMissesLeft = term.count >= 4 ? 1 : 0
+        while position < term.count {
+            let strokes = narrowLetters(in: term, from: position)
+            let found = narrowLetters(in: text, from: index)
+            if isMiscount(strokes, found), !isWord(strokes, in: term), !isWord(found, in: text) {
+                let lost = max(0, strokes.count - found.count)
+                if position == 0 { match.lostBefore = lost }
+                position += strokes.count
+                index += found.count
+                if position == term.count { match.lostAfter = lost }
+            } else if index < text.count, looksAlike(term[position], text[index]) {
+                position += 1
+                index += 1
+            } else if term[position] == "'" {
+                position += 1
+            } else if index > start, index < text.count, text[index] == "'" {
+                index += 1
+            } else if nearMissesLeft > 0, index < text.count,
+                      Self.nearMisses.contains(where: { $0.contains(term[position]) && $0.contains(text[index]) }) {
+                nearMissesLeft -= 1
+                position += 1
+                index += 1
+            } else {
+                return nil
+            }
+        }
+        guard index > start, isBoundary(index, in: text) else { return nil }
+        match.range = start..<index
+        return match
+    }
+
+    /// The narrow letters at the start of "Illinois" or in "William".
+    private func narrowLetters(in text: [Character], from start: Int) -> ArraySlice<Character> {
+        text[start...].prefix { "IilL".contains($0) }
+    }
+
+    /// Vision can lose count of narrow letters in a row, reading "Ilinois" or
+    /// "linois". Without an l they may be Roman numerals, such as II and III.
+    private func isMiscount(_ first: ArraySlice<Character>, _ second: ArraySlice<Character>) -> Bool {
+        first.contains("l") && second.contains("l")
+            && min(first.count, second.count) >= 2 && max(first.count, second.count) >= 3
+            && abs(first.count - second.count) <= 2
+    }
+
+    /// A numeral can still be read with an l, such as "IIl".
+    private func isWord(_ slice: ArraySlice<Character>, in text: [Character]) -> Bool {
+        isBoundary(slice.startIndex, in: text) && isBoundary(slice.endIndex, in: text)
     }
 }

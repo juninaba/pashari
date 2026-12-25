@@ -228,10 +228,49 @@ struct SmartRedactionTests {
         ("邉\u{E0100}見", ["邉見", "辺見"]),
         ("ﾃﾞｻﾞｲﾝ商会", ["デザイン商会"]), ("㈱タニグチ", ["(株)タニグチ", "（株）タニグチ"]),
         ("ＡＢＣ－１２３", ["ABC-123", "ABC−123"]), ("(03) 1234-5678", ["（03） 1234－5678"]),
-        ("O'Neill", ["O’Neill"]),
+        ("O'Neill", ["O’Neill", "ONeill", "0'Neill"]),
     ])
     func matchesOtherFormsOfTheSameCharacters(source: String, others: [String]) throws {
         #expect(try readings(of: source, in: others) == others)
+    }
+
+    @Test(arguments: [
+        ("Illinois Co.", ["Ilinois Co.", "linois Co.", "ilinois Co.", "lllinois Co.", "（linois Co.）", "担当はIlLinois Co.です"]),
+        ("linois Co.", ["Illinois Co."]), ("William Hill", ["Wiliam Hil", "william HilL"]),
+        ("PROJ-1042", ["PR0J-1O42", "PRO］-1042", "PROJ-l042"]), ("tanaka01", ["tanakaol", "tanaka0l"]),
+        ("ニコニコ商店", ["二コニコ商店"]), ("カトウ工業", ["力トウエ業"]),
+        ("株式会社サンプル", ["株式会社サンブル"]), ("Alice Smith", ["ALICE SMITH", "alice smith"]),
+        ("Smith", ["SMITH"]),
+    ])
+    func matchesCommonMisreadings(source: String, others: [String]) throws {
+        #expect(try readings(of: source, in: others) == others)
+    }
+
+    @Test(arguments: [
+        ("田中", ["田村", "中田"]), ("山田 太郎", ["山田 次郎", "山中 太郎"]), ("斎藤", ["斉藤"]),
+        ("PROJ-1042", ["PROJ-1043", "PROJ-1024", "PROJ-142"]), ("tanaka01", ["tanaka02", "tanaka10"]),
+        ("090-1234-5678", ["090-1234-5679", "080-1234-5678"]), ("Room 111", ["Room 11", "Room 101"]),
+        ("Phase III", ["Phase II", "Phase IV"]), ("Phase IIl", ["Phase Il"]),
+        ("Neil", ["Nell", "Nail"]), ("mail", ["mall"]), ("Ian", ["Lan", "ITALIAN", "italian"]),
+        ("Will", ["will", "Bill", "Wall"]), ("AI", ["Al", "ai"]), ("10", ["IO", "lo"]),
+        ("バンク", ["パンク"]), ("一人", ["メーカー人気"]), ("サンプル", ["サンブルク"]),
+    ])
+    func keepsLookalikeNamesAndNumbersApart(source: String, others: [String]) throws {
+        #expect(try readings(of: source, in: others).isEmpty)
+    }
+
+    @Test func coversNarrowLettersThatVisionLeftOut() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("Illinois", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
+            .init("linois", CGRect(x: 0.4, y: 0.5, width: 0.3, height: 0.1)),
+            .init("illinois", CGRect(x: 0.4, y: 0.2, width: 0.3, height: 0.1)),
+        ]
+        let source = CGRect(x: 75, y: 115, width: 130, height: 30)
+        let boxes = try SmartRedaction.sameText(under: source).boxes(in: fragments, visibleRect: crop, excluding: [source])
+        try #require(boxes.count == 2)
+        // Two lost letters, each a quarter of the 20 pt line height.
+        #expect(boxes[0].minX == boxes[1].minX - 10)
+        #expect(boxes[0].maxX == boxes[1].maxX)
     }
 
     @Test func keepsPositionsWhenOneCharacterFoldsIntoSeveral() throws {

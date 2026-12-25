@@ -30,7 +30,7 @@ nonisolated enum SmartRedaction {
             try Task.checkCancellation()
             return SearchText(group, for: self, crop: visibleRect, characterBoxes: characterBoxes)
         }
-        let found: [[Range<Int>]]
+        let found: [[SameTextSearch.Match]]
         switch self {
         case .personalInfo:
             let texts = lines.map { (String($0.characters), $0.frame) }
@@ -38,7 +38,7 @@ nonisolated enum SmartRedaction {
                 let text = line.0
                 return matches.map {
                     let start = text.distance(from: text.startIndex, to: $0.lowerBound)
-                    return start..<start + text.distance(from: $0.lowerBound, to: $0.upperBound)
+                    return .init(range: start..<start + text.distance(from: $0.lowerBound, to: $0.upperBound))
                 }
             }
         case .sameText:
@@ -47,11 +47,11 @@ nonisolated enum SmartRedaction {
             let searches = terms.map(SameTextSearch.init)
             found = try lines.map { line in
                 try Task.checkCancellation()
-                let matches = searches.flatMap { $0.ranges(in: line.characters) }
+                let matches = searches.flatMap { $0.matches(in: line.characters) }
                 // A single source can cover both "Smith" and "Alice Smith".
                 // Keep one selectable match at the full name.
-                return matches.filter { range in
-                    !matches.contains { $0 != range && $0.contains(range) }
+                return matches.filter { match in
+                    !matches.contains { $0.range != match.range && $0.range.contains(match.range) }
                 }
             }
         }
@@ -59,10 +59,13 @@ nonisolated enum SmartRedaction {
         var results: [CGRect] = []
         for (var line, matches) in zip(lines, found) {
             try Task.checkCancellation()
-            for range in matches {
-                guard let match = line.match(for: range, search: self, image: image, characterBoxes: characterBoxes)
+            for reading in matches {
+                guard let match = line.match(for: reading.range, search: self, image: image, characterBoxes: characterBoxes)
                 else { continue }
-                let rect = Self.imageRect(match.bounds, in: visibleRect)
+                var rect = Self.imageRect(match.bounds, in: visibleRect)
+                let letterWidth = rect.height * 0.25
+                rect.origin.x -= CGFloat(reading.lostBefore) * letterWidth
+                rect.size.width += CGFloat(reading.lostBefore + reading.lostAfter) * letterWidth
                 guard !rect.isEmpty, !redactions.contains(where: { $0.contains(rect) }) else { continue }
 
                 let box = match.padded(rect).integral.intersection(visibleRect)
