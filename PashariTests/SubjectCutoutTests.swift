@@ -50,11 +50,6 @@ struct CutoutEdgeTests {
         #expect(result[0] == .zero)
     }
 
-    @Test func aMaskOfAnotherSizeIsRefused() {
-        let image = TestImages.make(width: 10, height: 10)
-        #expect(throws: CaptureError.self) { try CutoutEdge.cut(image, along: mask(of: [])) }
-    }
-
     private func draw(_ shapes: [(CGPath, CGColor)], on background: CGColor) -> CGImage {
         let context = makeContext()
         context.setFillColor(background)

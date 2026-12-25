@@ -26,7 +26,9 @@ nonisolated enum CutoutEdge {
         context.setBlendMode(.copy)
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
 
-        CVPixelBufferLockBaseAddress(mask, .readOnly)
+        guard CVPixelBufferLockBaseAddress(mask, .readOnly) == kCVReturnSuccess else {
+            throw CaptureError.cannotApplyEdits
+        }
         defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(mask) else { throw CaptureError.cannotApplyEdits }
         var opacity = vImage_Buffer(
@@ -34,23 +36,26 @@ nonisolated enum CutoutEdge {
             rowBytes: CVPixelBufferGetBytesPerRow(mask)
         )
 
-        // Vision works on a small copy of the image, about 512 pixels wide,
+        // Vision works on a copy of the image squeezed into 512 × 512 pixels,
         // and stretches its mask. The blur and error along the edge grow with
-        // the image, and so do the distances here.
-        let reach = max(1, Int((Double(max(width, height)) / 512).rounded()))
+        // the image, and so do the distances here. In a tall scroll capture
+        // they are longer down than across.
+        let across = max(1, Int((Double(width) / 512).rounded()))
+        let down = max(1, Int((Double(height) / 512).rounded()))
         var lowest = try vImage_Buffer(width: width, height: height, bitsPerPixel: 32)
         defer { lowest.free() }
         var highest = try vImage_Buffer(width: width, height: height, bitsPerPixel: 32)
         defer { highest.free() }
-        let kernel = vImagePixelCount(reach * 2 + 1)
-        guard vImageMin_PlanarF(&opacity, &lowest, nil, 0, 0, kernel, kernel, 0) == kvImageNoError,
-              vImageMax_PlanarF(&opacity, &highest, nil, 0, 0, kernel, kernel, 0) == kvImageNoError
+        let kernelWidth = vImagePixelCount(across * 2 + 1)
+        let kernelHeight = vImagePixelCount(down * 2 + 1)
+        guard vImageMin_PlanarF(&opacity, &lowest, nil, 0, 0, kernelHeight, kernelWidth, 0) == kvImageNoError,
+              vImageMax_PlanarF(&opacity, &highest, nil, 0, 0, kernelHeight, kernelWidth, 0) == kvImageNoError
         else {
             throw CaptureError.cannotApplyEdits
         }
 
         let rowLength = context.bytesPerRow / MemoryLayout<SIMD4<UInt8>>.stride
-        var subject = ColorGrid(width: width, height: height, cell: reach * 2)
+        var subject = ColorGrid(width: width, height: height, cell: min(across, down) * 2)
         var background = subject
         for y in 0..<height {
             let row = pixels + y * rowLength
@@ -106,9 +111,11 @@ nonisolated enum CutoutEdge {
     ) -> SIMD4<UInt8> {
         // Where the pixel lies between the two colours tells the subject's
         // share more sharply than the mask does, but only when both sides are
-        // plain and differ. The more they vary, the more the mask counts.
+        // plain and differ. The more they vary, the more the mask counts. It
+        // also counts where it is almost sure: a thin detail there has a
+        // colour of its own, which is easily taken for the background's.
         let difference = subject.color - background.color
-        let trustInMask = 0.05 + 30 * surroundings.variance + 3 * subject.variance
+        let trustInMask = 0.05 + 30 * surroundings.variance + 3 * subject.variance + 3 * pow(maskShare, 16)
         let estimate = (((pixel - background.color) * difference).sum() + trustInMask * maskShare)
             / ((difference * difference).sum() + trustInMask)
         // Near misses count as all or nothing, or they leave specks.
