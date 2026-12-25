@@ -123,7 +123,7 @@ enum TextRecognizer {
         var result = readings
         for line in japanese {
             let same = result.indices.filter { overlaps(result[$0].bounds, line.bounds) }
-            if !containsJapanese(line.text) {
+            if !containsJapanese(line.text), !same.isEmpty {
                 // The other model gives a whole word one box, such as two
                 // addresses with only a comma between them.
                 for index in same { result[index] = result[index].located(by: line) }

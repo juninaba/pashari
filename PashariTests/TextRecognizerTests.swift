@@ -385,6 +385,11 @@ struct TextLayoutTests {
         #expect(fragments.map(\.text) == ["전화 010-1234-5678", "〒150-0041"])
     }
 
+    @Test func addsAWordThatOnlyTheJapaneseModelFound() {
+        let bounds = CGRect(x: 0.1, y: 0.8, width: 0.02, height: 0.1)
+        #expect(TextRecognizer.comparing([], with: [.init("A", bounds)]).map(\.text) == ["A"])
+    }
+
     /// Language detection gives "a@b.co,c@d.co" one box, so a redaction of
     /// one address would cover both.
     @Test func takesCharacterPositionsFromTheSameTextInTheOtherReading() throws {
