@@ -122,6 +122,17 @@ struct TextTilesTests {
         #expect(joined.map(\.text) == [line])
     }
 
+    /// Both columns show the whole line, but Vision read one upside down.
+    @Test func neverTakesAReadingThatIsUpsideDown() {
+        let line = "090-1234-5678"
+        let upsideDown = TextRecognizer.Fragment("8L9S-t871-060", read(line, at: 1200, in: left).bounds) { range in
+            let start = "8L9S-t871-060".distance(from: "8L9S-t871-060".startIndex, to: range.lowerBound)
+            return CGRect(x: CGFloat(1200 + 10 * (12 - start)) / 2560, y: 0.9, width: 10 / 2560, height: 0.1)
+        }
+
+        #expect(join([upsideDown], [read(line, at: 1200, in: right)]).map(\.text) == [line])
+    }
+
     /// The columns saw only two separate pieces of the line.
     @Test func dropsPiecesOfALineThatReadingAgainCompleted() {
         let line = "Password reset for user tanaka"

@@ -187,10 +187,13 @@ private nonisolated struct Seam {
         let leftCharacters = characters(in: left, height: height)
         let rightCharacters = characters(in: right, height: height)
         let tolerance = height / 2
-        let isWholeOnLeft = !isLeftCut && covers(left, rightCharacters)
+        // Its text is wrong, even if the column shows the whole line.
+        let isLeftReversed = isUpsideDown(leftCharacters)
+        let isRightReversed = isUpsideDown(rightCharacters)
+        let isWholeOnLeft = !isLeftCut && !isLeftReversed && covers(left, rightCharacters)
             && leftSpan.lowerBound <= rightSpan.lowerBound + tolerance
             && leftSpan.upperBound >= rightSpan.upperBound - tolerance
-        let isWholeOnRight = !isRightCut && covers(right, leftCharacters)
+        let isWholeOnRight = !isRightCut && !isRightReversed && covers(right, leftCharacters)
             && rightSpan.lowerBound <= leftSpan.lowerBound + tolerance
             && rightSpan.upperBound >= leftSpan.upperBound - tolerance
         if isWholeOnLeft, isWholeOnRight {
@@ -202,7 +205,7 @@ private nonisolated struct Seam {
         if isWholeOnLeft { return left }
         if isWholeOnRight { return right }
 
-        guard !isUpsideDown(leftCharacters), !isUpsideDown(rightCharacters) else { return nil }
+        guard !isLeftReversed, !isRightReversed else { return nil }
         // Large type leaves room for only a few characters.
         let minimum = overlap.upperBound - overlap.lowerBound > height * 4 ? 3 : 2
         guard let run = commonRun(leftCharacters, rightCharacters, height: height), run.count >= minimum else {
@@ -267,8 +270,7 @@ private nonisolated struct Seam {
         )
     }
 
-    /// Vision reads some rows of zeros from right to left, since they look the
-    /// same upside down.
+    /// Vision reads some rows of digits upside down, from right to left.
     private func isUpsideDown(_ glyphs: [Glyph]) -> Bool {
         zip(glyphs, glyphs.dropFirst()).contains { $0.fragment == $1.fragment && $0.midX > $1.midX + ($0.maxX - $0.minX) / 2 }
     }
