@@ -196,9 +196,9 @@ nonisolated struct PersonalInfoDetector {
 
         // Hide the whole link if it grants access. Other links can only hold
         // an IP address, since their paths are full of card and key shapes.
-        // OCR can read ? as ？, which ends a link before its parameters.
+        // A ; or a ? that OCR reads as ？ ends a link before its parameters.
         var wholeLinks = links
-        if text.contains("？") {
+        if text.contains(where: { $0 == "？" || $0 == ";" }) {
             let input = input.replacingOccurrences(of: "？", with: "?")
             wholeLinks += contacts.matches(in: input, range: NSRange(text.startIndex..., in: text))
                 .filter { $0.url?.scheme == "http" || $0.url?.scheme == "https" }
