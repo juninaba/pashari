@@ -48,7 +48,7 @@ nonisolated enum SmartRedaction {
             found = try lines.map { line in
                 try Task.checkCancellation()
                 var matches: [SameTextSearch.Match] = []
-                for match in searches.flatMap({ $0.matches(in: line.characters) }) where !line.splitsCharacter(match.range) {
+                for match in searches.flatMap({ $0.matches(in: line.characters) }) {
                     // Two readings of the source can find the same words.
                     if let index = matches.firstIndex(where: { $0.range == match.range }) {
                         matches[index].lostBefore = max(matches[index].lostBefore, match.lostBefore)
@@ -131,6 +131,7 @@ private nonisolated struct SearchText {
     ) {
         self.fragments = fragments
         frame = SmartRedaction.imageRect(fragments[0].bounds, in: crop)
+        var previous: Character?
         for (number, fragment) in fragments.enumerated() {
             let part = fragment.text
             let covered: Range<String.Index>?
@@ -148,25 +149,27 @@ private nonisolated struct SearchText {
                     separated = true
                     continue
                 }
-                var folded = [character]
                 // Keep boundaries between English words. Vision may insert
-                // spaces around punctuation, where a Japanese name switches
-                // scripts, or inside an email.
-                if case .sameText = search {
-                    folded = SameTextSearch.fold(character)
-                    if separated, let previous = characters.last, let next = folded.first {
-                        separated = [previous, next].allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
-                    }
+                // spaces where a Japanese name switches scripts, around the
+                // punctuation of a full-width font, or inside an email.
+                if case .sameText = search, separated, let previous {
+                    separated = previous.isASCII && character.isASCII
+                        && !"@.,:;)".contains(previous) && !"@.,:;(".contains(character)
                 }
                 if separated, !characters.isEmpty {
                     characters.append(" ")
                     positions.append((number, index))
                 }
                 if covered?.contains(index) == true {
-                    sourceRange = (sourceRange?.lowerBound ?? positions.count)..<(positions.count + folded.count)
+                    sourceRange = (sourceRange?.lowerBound ?? positions.count)..<(positions.count + 1)
                 }
-                characters.append(contentsOf: folded)
-                positions.append(contentsOf: folded.map { _ in (number, index) })
+                if case .sameText = search {
+                    characters.append(SameTextSearch.fold(character))
+                } else {
+                    characters.append(character)
+                }
+                positions.append((number, index))
+                previous = character
                 separated = false
             }
         }
@@ -174,14 +177,6 @@ private nonisolated struct SearchText {
 
     var sourceText: [Character]? {
         sourceRange.map { Array(characters[$0]) }
-    }
-
-    /// A search for Ⅰ must not stop inside Ⅱ. A space shares
-    /// the position of the character after it.
-    func splitsCharacter(_ range: Range<Int>) -> Bool {
-        let (lower, upper) = (range.lowerBound, range.upperBound)
-        return (lower > 0 && characters[lower - 1] != " " && positions[lower - 1] == positions[lower])
-            || (upper < positions.count && positions[upper] == positions[upper - 1])
     }
 
     // Only run fast OCR once when a fragment contains several partial matches.

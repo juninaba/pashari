@@ -5,6 +5,8 @@ import Foundation
 /// without treating another name or number as the same text.
 nonisolated struct SameTextSearch {
     private let term: [Character]
+    /// The term without the quotes around it, as in 'Will'.
+    private let word: [Character]
     private let length: Int
     /// "it" and "IT", or "Al" and "AI", are as likely to be different words.
     private var allowsMisreadings: Bool { length >= 3 }
@@ -12,6 +14,8 @@ nonisolated struct SameTextSearch {
     /// `term` and the searched text have already been through `fold`.
     init(for term: [Character]) {
         self.term = term
+        let isQuote = { (character: Character) in "'\"".contains(character) }
+        word = Array(term.drop(while: isQuote).reversed().drop(while: isQuote).reversed())
         length = term.count { $0.isLetter || $0.isNumber }
     }
 
@@ -51,7 +55,7 @@ nonisolated struct SameTextSearch {
         労勞劳 励勵 勲勳勋 単單单 厳嚴严 参參 双雙 台臺 囲圍围 圧壓压 塩鹽盐 壌壤 壮壯 専專专 将將 尽盡 岳嶽 峡峽 帯帶带
         庁廳厅 弐貳 弥彌 従從从 恒恆 悦悅 戦戰战 戸戶户 択擇择 担擔 拠據据 挙擧举 挿插 数數 旧舊 昼晝 暁曉晓 曽曾 栃櫔
         楼樓 欧歐 歓歡欢 歩步 歳歲岁 毎每 沖冲 涙淚 浅淺 渓溪 湾灣 満滿满 潜潛 瑶瑤 画畫 畳疊 発發发 盗盜 砕碎 禅禪 称稱
-        窓窗 粋粹 糸絲 絵繪绘 継繼继 続續续 縄繩绳 聡聰聪 脳腦脑 芸藝艺 荘莊庄 蘭兰 処處处 虫蟲 蛍螢 訳譯译 説說说 読讀读
+        窓窗 粋粹 糸絲 絵繪绘 継繼继 続續续 縄繩绳 聡聰聪 脳腦脑 芸藝艺 荘莊 蘭兰 処處处 虫蟲 蛍螢 訳譯译 説說说 読讀读
         諸诸 譲讓 謡謠 賛贊 転轉转 軽輕轻 輔辅 辞辭 逓遞 遅遲迟 酔醉 釈釋 銭錢钱 鋭銳锐 錬鍊 録錄录 陥陷 険險险 陽阳
         雑雜杂 霊靈灵 頬頰 顕顯显 駅驛 駆驅 騒騷 験驗验 髪髮 鶴鹤 鶏鷄鸡 麦麥 黄黃 点點 歯齒 橋桥
         渕淵 峯峰 薮藪 鴎鷗 増增 寛寬 内內 青靑 彦彥
@@ -63,15 +67,17 @@ nonisolated struct SameTextSearch {
         return variants
     }()
 
-    /// One character on screen can fold into several, such as ㈱ into (株).
-    static func fold(_ character: Character) -> [Character] {
-        // ID-① would become ID-1 and match the start of ID-10.
-        if ("①"..."⓿").contains(character) { return [character] }
+    /// Characters fold one to one, so every position stays the same. Vision
+    /// spells out ㈱ and Ⅱ itself, and folding ① would confuse it with ⑩.
+    static func fold(_ character: Character) -> Character {
         let scalars = character.unicodeScalars.filter { !$0.properties.isVariationSelector }
-        let folded = String(String.UnicodeScalarView(scalars)).precomposedStringWithCompatibilityMapping
-        // A free-standing accent decomposes into a space and a combining mark.
-        guard !folded.isEmpty, !folded.contains(where: \.isWhitespace) else { return [character] }
-        return folded.map { variants[$0] ?? $0 }
+        var folded = String(String.UnicodeScalarView(scalars)).first ?? character
+        // Full-width and half-width forms, and compatibility ideographs.
+        if let scalar = scalars.first, (0xFF00...0xFFEF).contains(scalar.value) || (0xF900...0xFAFF).contains(scalar.value) {
+            let compatible = String(folded).precomposedStringWithCompatibilityMapping
+            if compatible.count == 1 { folded = Character(compatible) }
+        }
+        return variants[folded] ?? folded
     }
 
     // MARK: - Misreadings
@@ -106,7 +112,7 @@ nonisolated struct SameTextSearch {
 
     /// Names such as Will, Mark and Page are also everyday words.
     private func isEverydayWord(_ first: Character) -> Bool {
-        term.count < 6 && term.allSatisfy(\.isCased) && first != term[0] && first.lowercased() == term[0].lowercased()
+        word.count < 6 && word.allSatisfy(\.isCased) && first != word[0] && first.lowercased() == word[0].lowercased()
     }
 
     private func misreading(from start: Int, in text: [Character]) -> Match? {
@@ -115,24 +121,24 @@ nonisolated struct SameTextSearch {
         var index = start
         var position = 0
         var nearMissesLeft = length >= 4 ? 1 : 0
-        while position < term.count {
-            let strokes = narrowLetters(in: term, from: position)
+        while position < word.count {
+            let strokes = narrowLetters(in: word, from: position)
             let found = narrowLetters(in: text, from: index)
-            if isMiscount(strokes, found), !isWord(strokes, in: term), !isWord(found, in: text) {
+            if isMiscount(strokes, found), !isWord(strokes, in: word), !isWord(found, in: text) {
                 let lost = max(0, strokes.count - found.count)
                 if position == 0 { match.lostBefore = lost }
                 position += strokes.count
                 index += found.count
-                if position == term.count { match.lostAfter = lost }
-            } else if index < text.count, looksAlike(term[position], text[index]) {
+                if position == word.count { match.lostAfter = lost }
+            } else if index < text.count, looksAlike(word[position], text[index]) {
                 position += 1
                 index += 1
-            } else if term[position] == "'" {
+            } else if isElision(position, in: word) {
                 position += 1
-            } else if index > start, index < text.count, text[index] == "'" {
+            } else if index > start, isElision(index, in: text) {
                 index += 1
             } else if nearMissesLeft > 0, index < text.count,
-                      Self.nearMisses.contains(where: { $0.contains(term[position]) && $0.contains(text[index]) }) {
+                      Self.nearMisses.contains(where: { $0.contains(word[position]) && $0.contains(text[index]) }) {
                 nearMissesLeft -= 1
                 position += 1
                 index += 1
@@ -143,6 +149,11 @@ nonisolated struct SameTextSearch {
         guard index > start, isBoundary(index, in: text) else { return nil }
         match.range = start..<index
         return match
+    }
+
+    /// Vision can drop the apostrophe of O'Neill, but She'll isn't Shell.
+    private func isElision(_ index: Int, in text: [Character]) -> Bool {
+        index > 0 && index < text.count && text[index] == "'" && isBoundary(index - 1, in: text)
     }
 
     /// The narrow letters at the start of "Illinois" or in "William".
