@@ -71,17 +71,21 @@ jobs:
           # compares contents instead and skips the files that did not change.
           #
           # Vision cannot load its Neural Engine models here. TextLayoutTests still runs.
+          #
+          # The settings turned off with NO do nothing for a command line build.
           xcodebuild "$ACTION" \
             -scheme Pashari \
             -destination "platform=macOS,arch=$(uname -m)" \
             -derivedDataPath build/DerivedData-ci \
             -skipPackageUpdates \
             -skip-testing:PashariTests/TextRecognizerTests \
+            -collect-test-diagnostics never \
             CODE_SIGN_IDENTITY=- \
             DEVELOPMENT_TEAM= \
             COMPILER_INDEX_STORE_ENABLE=NO \
             ENABLE_DEBUG_DYLIB=NO \
             ENABLE_PREVIEWS=NO \
+            SDK_STAT_CACHE_ENABLE=NO \
             OTHER_SWIFT_FLAGS='$(inherited) -enable-incremental-file-hashing'
       - name: Cache this build of main
         if: github.event_name == 'push'
