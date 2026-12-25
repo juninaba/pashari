@@ -143,6 +143,21 @@ struct SettingsView: View {
 
             Divider()
 
+            Toggle(isOn: $model.playsCutoutSound) {
+                Text("Background removal sound")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .tint(EditorStyle.accent)
+            .padding(.vertical, SettingsRowStyle.verticalPadding)
+            .onChange(of: model.playsCutoutSound) { _, newValue in
+                Preferences.setPlaysCutoutSound(newValue)
+                if newValue { CutoutSound.play() }
+            }
+
+            Divider()
+
             LabeledContent("Appearance") {
                 Picker("Appearance", selection: $model.appearance) {
                     ForEach(AppAppearance.allCases) { appearance in

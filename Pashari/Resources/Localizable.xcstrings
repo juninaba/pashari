@@ -51,6 +51,16 @@
         }
       }
     },
+    "Background removal sound" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景削除の完了音"
+          }
+        }
+      }
+    },
     "Black" : {
       "localizations" : {
         "ja" : {

@@ -7,6 +7,7 @@ enum Preferences {
     private static let saveDirectoryKey = "saveDirectory"
     private static let appearanceKey = "appearance"
     private static let shutterSoundKey = "shutterSound"
+    private static let playsCutoutSoundKey = "playsCutoutSound"
     private static let recordingAreaKey = "recordingArea"
     private static let recordingFormatKey = "recordingFormat"
     private static let recordSystemAudioKey = "recordSystemAudio"
@@ -101,6 +102,16 @@ enum Preferences {
 
     static func setShutterSound(_ sound: ShutterSound, in defaults: UserDefaults = .standard) {
         defaults.set(sound.rawValue, forKey: shutterSoundKey)
+    }
+
+    /// Whether a sound says that a background has been removed. Silent until
+    /// the user turns it on.
+    static func playsCutoutSound(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: playsCutoutSoundKey)
+    }
+
+    static func setPlaysCutoutSound(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: playsCutoutSoundKey)
     }
 
     /// As in macOS until the user picks Light or Dark.
