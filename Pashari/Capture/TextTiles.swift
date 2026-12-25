@@ -71,9 +71,10 @@ extension TextRecognizer {
     ) rethrows -> [Fragment] {
         let aspect = imageSize.height / imageSize.width
         var result: [Fragment] = []
+        var completed: [CGRect] = []
         for line in lines(left, right, overlap: overlap, aspect: aspect) {
             let seam = Seam(overlap: overlap, aspect: aspect)
-            if let joined = seam.join(line.left, line.right) {
+            if let joined = seam.join(line.left, line.right, checkingConflicts: true) {
                 result += joined
                 continue
             }
@@ -86,11 +87,31 @@ extension TextRecognizer {
                let start = line.left.isEmpty ? middle : leftSeam.join(line.left, middle),
                let joined = line.right.isEmpty ? start : rightSeam.join(start, line.right) {
                 result += joined
+                completed += joined.map(\.bounds)
             } else {
                 result += seam.joinByPosition(line.left, line.right)
             }
         }
-        return result
+        return removingParts(of: completed, from: result, aspect: aspect)
+    }
+
+    /// Reading a line again can complete it with text that the columns had
+    /// only as separate pieces, or complete the same line twice.
+    private nonisolated static func removingParts(
+        of lines: [CGRect], from fragments: [Fragment], aspect: CGFloat
+    ) -> [Fragment] {
+        guard !lines.isEmpty else { return fragments }
+        var kept: [Fragment] = []
+        for fragment in fragments.sorted(by: { $0.bounds.width > $1.bounds.width }) {
+            let bounds = fragment.bounds
+            let isPart = kept.contains { other in
+                let outside = bounds.width - horizontalOverlap(other.bounds, bounds)
+                return lines.contains(other.bounds) && sameLine(other.bounds, bounds)
+                    && outside <= min(bounds.height * aspect, bounds.width / 4)
+            }
+            if !isPart { kept.append(fragment) }
+        }
+        return kept
     }
 
     /// Fragments of one line of text in each column. A fragment that only one
@@ -154,7 +175,7 @@ private nonisolated struct Seam {
 
     /// Returns nil if neither column has the whole line and the readings do
     /// not agree on enough text in the overlap to join them there.
-    func join(_ left: [Fragment], _ right: [Fragment]) -> [Fragment]? {
+    func join(_ left: [Fragment], _ right: [Fragment], checkingConflicts: Bool = false) -> [Fragment]? {
         let height = lineHeight(left + right)
         let margin = height / 4
         let isLeftCut = left.contains { $0.bounds.maxX >= overlap.upperBound - margin }
@@ -163,11 +184,13 @@ private nonisolated struct Seam {
             return isLeftCut || isRightCut ? nil : left + right
         }
 
+        let leftCharacters = characters(in: left, height: height)
+        let rightCharacters = characters(in: right, height: height)
         let tolerance = height / 2
-        let isWholeOnLeft = !isLeftCut
+        let isWholeOnLeft = !isLeftCut && covers(left, rightCharacters)
             && leftSpan.lowerBound <= rightSpan.lowerBound + tolerance
             && leftSpan.upperBound >= rightSpan.upperBound - tolerance
-        let isWholeOnRight = !isRightCut
+        let isWholeOnRight = !isRightCut && covers(right, leftCharacters)
             && rightSpan.lowerBound <= leftSpan.lowerBound + tolerance
             && rightSpan.upperBound >= leftSpan.upperBound - tolerance
         if isWholeOnLeft, isWholeOnRight {
@@ -179,13 +202,13 @@ private nonisolated struct Seam {
         if isWholeOnLeft { return left }
         if isWholeOnRight { return right }
 
-        let leftCharacters = characters(in: left, height: height)
-        let rightCharacters = characters(in: right, height: height)
+        guard !isUpsideDown(leftCharacters), !isUpsideDown(rightCharacters) else { return nil }
         // Large type leaves room for only a few characters.
         let minimum = overlap.upperBound - overlap.lowerBound > height * 4 ? 3 : 2
         guard let run = commonRun(leftCharacters, rightCharacters, height: height), run.count >= minimum else {
             return nil
         }
+        if checkingConflicts, hasConflict(beside: run, leftCharacters, rightCharacters, height: height) { return nil }
         // Vision often gives one box to a whole word. Join between two boxes
         // if possible, so each word keeps the box from a single reading.
         let middle = (run.count - 2) / 2
@@ -199,19 +222,54 @@ private nonisolated struct Seam {
         )
     }
 
+    /// False if the fragments leave out a word in the middle of the line.
+    private func covers(_ fragments: [Fragment], _ glyphs: [Glyph]) -> Bool {
+        glyphs.filter { glyph in
+            !fragments.contains { $0.bounds.minX <= glyph.midX && glyph.midX <= $0.bounds.maxX }
+        }.count <= 2
+    }
+
+    /// The join drops what the left side reads after the common text, and
+    /// what the right side reads before it. Both sides show that part of the
+    /// overlap, so it must be much the same, except for letters at the cuts.
+    private func hasConflict(
+        beside run: (left: Int, right: Int, count: Int), _ left: [Glyph], _ right: [Glyph], height: CGFloat
+    ) -> Bool {
+        let shared = (overlap.lowerBound + height)...max(overlap.lowerBound + height, overlap.upperBound - height)
+        func keys(_ glyphs: ArraySlice<Glyph>) -> [String] {
+            glyphs.filter { shared.contains($0.midX) }.map(\.key)
+        }
+        return [
+            (keys(left[..<run.left]), keys(right[..<run.right])),
+            (keys(left[(run.left + run.count)...]), keys(right[(run.right + run.count)...])),
+        ].contains { first, second in
+            let count = max(first.count, second.count)
+            let common = first.count - second.difference(from: first).removals.count
+            return count >= 4 && common * 2 < count
+        }
+    }
+
     /// The last resort: divide the line at the middle of the shared part.
     func joinByPosition(_ left: [Fragment], _ right: [Fragment]) -> [Fragment] {
         guard let leftSpan = span(left), let rightSpan = span(right) else { return left + right }
         let height = lineHeight(left + right)
         let middle = (max(overlap.lowerBound, rightSpan.lowerBound) + min(overlap.upperBound, leftSpan.upperBound)) / 2
+        let leftCharacters = characters(in: left, height: height)
         let rightCharacters = characters(in: right, height: height)
-        guard let last = characters(in: left, height: height).last(where: { $0.midX <= middle }),
+        guard !isUpsideDown(leftCharacters), !isUpsideDown(rightCharacters),
+              let last = leftCharacters.last(where: { $0.midX <= middle }),
               let next = rightCharacters.firstIndex(where: { $0.midX > middle })
         else { return left + right }
         return splice(
             left, through: last,
             right, after: next > 0 ? rightCharacters[next - 1] : nil, from: rightCharacters[next]
         )
+    }
+
+    /// Vision reads some rows of zeros from right to left, since they look the
+    /// same upside down.
+    private func isUpsideDown(_ glyphs: [Glyph]) -> Bool {
+        zip(glyphs, glyphs.dropFirst()).contains { $0.fragment == $1.fragment && $0.midX > $1.midX + ($0.maxX - $0.minX) / 2 }
     }
 
     private func splice(

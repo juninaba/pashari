@@ -52,12 +52,12 @@ struct TextTilesTests {
     /// Each column can use another model and see cut letters as other ones.
     @Test func joinsReadingsThatDisagreeAboutCutLettersWidthsAndSpaces() {
         let joined = join(
-            [reading("合計（税込） 1,000,000円 を請l", at: 1000, in: left)],
-            [reading("|(税込)1,000,000円を請求します", at: 1030, in: right)]
+            [reading("商品の合計（税込） 1,000,000円 をご本人に請l", at: 1120, in: left)],
+            [reading("|(税込)1,000,000円をご本人に請求します", at: 1160, in: right)]
         )
 
         #expect(joined.count == 1)
-        #expect(joined.first?.text.filter { $0 != " " } == "合計（税込）1,000,000円を請求します")
+        #expect(joined.first?.text.filter { $0 != " " } == "商品の合計（税込）1,000,000円をご本人に請求します")
     }
 
     @Test func keepsTheCountOfRepeatedDigits() {
@@ -110,12 +110,43 @@ struct TextTilesTests {
         #expect(joined.map(\.text) == [line])
     }
 
+    /// The right column misread what follows the common text. Joining there
+    /// would drop the number that the left column has.
+    @Test func readsTheAreaAgainWhenOneColumnHasOtherTextInTheOverlap() {
+        let line = "The payment was in customer 090-3073-2019 by phone"
+        let joined = TextRecognizer.joinColumns(
+            [read(line, at: 1030, in: left)], [reading("as in customer placed was placed paid", at: 1160, in: right)],
+            overlap: overlap, imageSize: size
+        ) { _ in ([reading(line, at: 1030, in: 0..<2560)], 0...1) }
+
+        #expect(joined.map(\.text) == [line])
+    }
+
+    /// The columns saw only two separate pieces of the line.
+    @Test func dropsPiecesOfALineThatReadingAgainCompleted() {
+        let line = "Password reset for user tanaka"
+        let joined = TextRecognizer.joinColumns(
+            [reading("Passw", at: 1350, in: left)], [reading("t for user tanaka", at: 1480, in: right)],
+            overlap: overlap, imageSize: size
+        ) { _ in ([reading(line, at: 1350, in: 0..<2560)], 0...1) }
+
+        #expect(joined.map(\.text) == [line])
+    }
+
     @Test func neverDropsALineThatNothingCanJoin() {
         let first = String(repeating: "ab", count: 20)
         let second = String(repeating: "cd", count: 20)
         // Both cover 1160 to 1400, so the line changes sides at 1280.
         let joined = join([reading(first, at: 1000, in: left)], [reading(second, at: 1160, in: right)], rereads: 1)
         #expect(joined.map(\.text) == [String(first.prefix(28)) + String(second.suffix(28))])
+
+        // Reading again found only the two ends.
+        let ends = [reading("ab", at: 1000, in: left), reading("cd", at: 1540, in: right)]
+        let gap = TextRecognizer.joinColumns(
+            [reading(first, at: 1000, in: left)], [reading(second, at: 1160, in: right)],
+            overlap: overlap, imageSize: size
+        ) { _ in (ends, 0...1) }
+        #expect(gap.map(\.text) == joined.map(\.text))
 
         // Only one column noticed the text, and cut it off.
         let cut = join([reading("Only the left colu", at: 1220, in: left)], [], rereads: 1)
