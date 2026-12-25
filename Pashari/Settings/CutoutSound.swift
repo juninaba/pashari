@@ -75,9 +75,9 @@ enum CutoutSound {
             // turn the noise opposite ways, so adding them would cancel it.
             let progress = time / whooshDuration
             if progress < 1 {
-                let noise = Double.random(in: -1...1) * 3.0.squareRoot()
+                let noise = Double.random(in: -1...1)
                 let swell = pow(sin(.pi * pow(progress, 1.6)), 2)
-                level += 0.27 * swell * (low.filter(noise) * (1 - progress) - high.filter(noise) * progress)
+                level += 0.47 * swell * (low.filter(noise) * (1 - progress) - high.filter(noise) * progress)
             }
 
             // The pop is a tone that slides up and is gone at once.
