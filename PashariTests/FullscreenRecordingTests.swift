@@ -13,6 +13,7 @@ struct FullscreenRecordingAudioTests {
         var changes: [Bool] = []
         let session = FullscreenRecordingSession(
             storage: storage.storage,
+            format: { .mp4 },
             audio: { RecordingAudio(systemAudio: true, microphone: true) },
             resolveMicrophonePermission: {
                 resolved += 1
@@ -45,7 +46,13 @@ struct FullscreenRecordingTests {
         defer {
             while let card = thumbnails.cards.first { card.onClose?() }
         }
-        let coordinator = CaptureCoordinator(thumbnailController: thumbnails, ensurePermission: { true })
+        let coordinator = CaptureCoordinator(
+            thumbnailController: thumbnails,
+            ensurePermission: { true },
+            makeFullscreenRecordingSession: { storage in
+                FullscreenRecordingSession(storage: storage, format: { .mp4 }, audio: { .none })
+            }
+        )
         var changes: [Bool] = []
         coordinator.onRecordingChange = { changes.append($0) }
 
