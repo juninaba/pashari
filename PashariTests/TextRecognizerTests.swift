@@ -295,6 +295,42 @@ struct TextRecognizerTests {
         #expect(model.redactionReview?.boxes.isEmpty == true)
     }
 
+    /// Runs the whole path from pixels to boxes: a range that is right in the
+    /// text can still leave part of the value visible.
+    @Test(arguments: [false, true])
+    func coversEveryPixelOfDetailsWithAFixedShape(monospaced: Bool) async throws {
+        let font = monospaced ? NSFont.monospacedSystemFont(ofSize: 26, weight: .regular) : .systemFont(ofSize: 26)
+        let cases: [(label: String, value: String)] = [
+            ("カード番号 ", "4111-1111-1111-1111"), ("CVC ", "123"),
+            ("", "ghp_16C7e42F292c6912E7710c838347Ae178B4a"), ("password: ", "hunter2!"),
+            ("サーバー ", "192.168.10.254"), ("生年月日 ", "1990年4月12日"),
+            ("口座番号 普通 ", "1234567"), ("免許証番号 ", "123456789012"),
+            ("", "https://example.com/reset?token=abc123XYZ"),
+            // These stay visible.
+            ("注文番号 1234567890", ""), ("在庫 100-2000件", ""),
+        ]
+        let image = makeImage(rows: cases.map { [$0.label + $0.value] }, height: 65 * cases.count + 40, font: font)
+        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
+        await model.startSmartRedaction(.personalInfo)?.value
+        #expect(model.redactionReview?.boxes.count == 9)
+        model.applySmartRedaction()
+        let result = try model.flattened().image
+
+        // Boxes are solid black, so the background must be gone as well.
+        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
+        for (row, (label, value)) in cases.enumerated() where !value.isEmpty {
+            let left = 30 + (label as NSString).size(withAttributes: [.font: font]).width
+            let right = left + (value as NSString).size(withAttributes: [.font: font]).width
+            let baseline = 65 + row * 65
+            for x in stride(from: Int(left) + 2, to: Int(right) - 2, by: 2) {
+                let covered = stride(from: baseline - 18, through: baseline + 4, by: 2).allSatisfy {
+                    TestImages.pixel(of: result, x: x, y: $0) == black
+                }
+                #expect(covered, "\(value) shows at x \(x)")
+            }
+        }
+    }
+
     private func makeImage(
         rows: [[String]], width: Int = 1000, height: Int = 220, font: NSFont = .systemFont(ofSize: 42)
     ) -> CGImage {
