@@ -90,11 +90,11 @@ enum TextRecognizer {
     /// Detecting the language reads English and code correctly, where the
     /// Japanese model turns "(" into "（". But it can take a line that is mostly
     /// English, such as "Settings 設定", as English only and read "Settings E&r".
-    /// Compare lines without any Japanese with the Japanese model's reading.
+    /// Compare lines without any Japanese with the Japanese model's reading,
+    /// which also finds short words that detection misses.
     private nonisolated static func recognizeTile(_ image: CGImage) throws -> [Fragment] {
         let readings = try read(image, with: .detectedLanguage)
         let japanese = readings.filter { containsJapanese($0.text) }
-        guard japanese.count < readings.count else { return readings }
         try Task.checkCancellation()
         // The time depends on the amount of text, so hide what is settled.
         let rest = covering(japanese.map(\.bounds), in: image) ?? image
