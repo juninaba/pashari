@@ -81,7 +81,7 @@ nonisolated enum PersonNameFinder {
             group.addTask {
                 // A new session each time, so earlier parts don't fill the context.
                 let session = LanguageModelSession(instructions: Answer.instructions)
-                let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: 800)
+                let options = GenerationOptions(sampling: .greedy, maximumResponseTokens: 800)
                 var names: [String] = []
                 do {
                     for try await answer in session.streamResponse(to: text, generating: Answer.self, options: options) {

@@ -35,7 +35,8 @@ nonisolated struct PersonalInfoDetector {
         let neighbours = lines.indices.map { self.neighbours(of: $0, in: frames) }
         // The digits in CVV2 or 暗証番号（4桁） are part of the label.
         let hasDigits = lines.map {
-            $0.text.replacing(#/[(（][^)）]*[)）]|(?i:cv[cv]2)/#, with: "").contains(where: \.isNumber)
+            PersonalInfoPatterns.folded($0.text).replacing(#/\p{L} ?\([^)]*\)|(?i:cv[cv]2)/#, with: "")
+                .contains(where: \.isNumber)
         }
         var results: [[Range<String.Index>]] = []
         for (i, line) in lines.enumerated() {
@@ -114,7 +115,6 @@ nonisolated struct PersonalInfoDetector {
     func ranges(in text: String, after labels: [String] = []) -> [Range<String.Index>] {
         // These substitutions preserve the UTF-16 offsets used by NSDataDetector.
         let input = text.replacingOccurrences(of: "＠", with: "@").replacingOccurrences(of: "’", with: "'")
-            .replacingOccurrences(of: "？", with: "?")
         // Leave intact addresses and URLs to the detector. OCR sometimes
         // splits an email at @ or a dot, losing the start of the address.
         // After a complete domain, ". or" can start a new sentence.
@@ -196,7 +196,15 @@ nonisolated struct PersonalInfoDetector {
 
         // Hide the whole link if it grants access. Other links can only hold
         // an IP address, since their paths are full of card and key shapes.
-        var secrets = links.filter { patterns.grantsAccess(text[$0]) }
+        // OCR can read ? as ？, which ends a link before its parameters.
+        var wholeLinks = links
+        if text.contains("？") {
+            let input = input.replacingOccurrences(of: "？", with: "?")
+            wholeLinks += contacts.matches(in: input, range: NSRange(text.startIndex..., in: text))
+                .filter { $0.url?.scheme == "http" || $0.url?.scheme == "https" }
+                .compactMap { Range($0.range, in: text) }
+        }
+        var secrets = wholeLinks.filter { patterns.grantsAccess(text[$0]) }
         secrets += ([""] + labels).flatMap { patterns.ranges(in: text, after: $0) }.filter { secret in
             !links.contains { link in
                 link.contains(secret) && secret.lowerBound != link.lowerBound

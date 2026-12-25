@@ -32,7 +32,7 @@ nonisolated struct PersonalInfoPatterns {
         // The expiry and security code can follow a card. OCR can drop the
         // spaces, so try this before a longer number.
         func card(_ number: String) -> String {
-            "(?<value>" + number + #" ?[01]\d ?/ ?(?:20)?\d{2}(?: ?\d{3,4})?(?!\d)|"# + number + ")"
+            "(?<value>" + number + #" ?[01]\d ?/ ?(?:20)?\d{2}(?: ?\d{3,4})?(?![\d/])|"# + number + ")"
         }
         // A label can end with a note, as in （4桁）.
         let note = #"(?: ?\([^)]{1,12}\))?"#
@@ -72,8 +72,8 @@ nonisolated struct PersonalInfoPatterns {
         patterns = try [
             keys,
             #"(?i:bearer|authorization ?: ?basic) (?<value>(?:"# + mixed + ink + "{8,}" + split + ")" + rest + ")",
-            #"(?i:key|token|secret)["']? ?[=:] ?["']?(?<value>(?:"# + mixed + ink + "{8,}" + split + ")" + rest + ")",
-            #"(?:(?i:(?:api|secret|access)[ _-]?(?:key|token))|APIキー|シークレット(?:キー)?|トークン)[ :=]*(?<value>"#
+            #"(?i:key|token|secret)["']?"# + note + #" ?[=:] ?["']?(?<value>(?:"# + mixed + ink + "{8,}" + split + ")" + rest + ")",
+            #"(?:(?i:(?:api|secret|access)[ _-]?(?:key|token))|APIキー|シークレット(?:キー)?|トークン)"# + note + "[ :=]*(?<value>"
                 + "(?:" + mixed + ink + "{12,}" + split + ")" + rest + ")",
 
             // A password can contain spaces, and OCR can add them. After a
@@ -83,7 +83,7 @@ nonisolated struct PersonalInfoPatterns {
                 + "(?!" + rule + #")(?=[^\s、。]*[A-Za-z0-9])"# + word
                 + #"(?: (?![A-Za-z_ ]{1,20}[=:])(?=[!-~\p{Latin}])"# + word + ")*)",
             // Without a colon, "Password settings" is more likely.
-            "(?:" + password + #") (?<value>(?=[!-~\p{Latin}]*\d)(?=[!-~\p{Latin}]*\p{L})[!-~\p{Latin}]{6}"#
+            "(?:" + password + ")" + note + #" (?<value>(?=[!-~\p{Latin}]*\d)(?=[!-~\p{Latin}]*\p{L})[!-~\p{Latin}]{6}"#
                 + "(?:" + word + ")?)",
             #"://[^/\s@:]*:(?<value>[^/\s]+)@"#,
             #"(?:"# + password + #"|暗証番号|(?<![A-Za-z])PIN(?: ?(?:コード|番号|code))?)"# + note + "[ :]*"
@@ -94,9 +94,9 @@ nonisolated struct PersonalInfoPatterns {
             #"(?<![0-9.-])(?!(?:(?:19|20)\d\d"# + gap + "){3})" + card(#"[\dOo]{4}(?:"# + gap + #"[\dOo]{4}){3,}"#) + "(?![A-Za-z0-9-])",
             "(?<![A-Za-z0-9.-])" + card(#"3\d{3}"# + gap + #"\d{6}"# + gap + #"\d{5}"#) + "(?![A-Za-z0-9-])",
             "(?<![A-Za-z0-9.-])" + card(#"(?:[2-6]\d{15}|3\d{13,14})"#) + "(?![A-Za-z0-9-])",
-            #"(?:カード(?:番号)?|(?i:card(?: ?(?:number|no\.?))?))[ :]*"# + card(#"\d(?:[-ー ]?\d){12,18}"#) + #"(?!\d)"#,
+            #"(?:カード(?:番号)?|(?i:card(?: ?(?:number|no\.?))?))"# + note + "[ :]*" + card(#"\d(?:[-ー ]?\d){12,18}"#) + #"(?!\d)"#,
             #"(?:有効期限|(?i:exp(?:i?r[a-z]{0,6})?\.?(?: date)?|(?:valid|good) thru))"# + note + "[ :]*"
-                + #"(?<value>[018]\d ?/ ?(?:20)?\d{2}|20\d{2} ?/ ?[018]\d)(?![\d/])"#,
+                + #"(?<value>[018]\d ?/ ?(?:20)?\d{2}(?: ?\d{3,4})?|20\d{2} ?/ ?[018]\d)(?![\d/])"#,
             #"(?:(?<![A-Za-z])(?i:cvc|cvv)(?:2(?!\d))?|セキュリティ(?:コード|番号))(?: ?(?i:code))?"# + note
                 + #"[ :]*(?<value>\d{3,4}(?!\d)(?:-\d+)*)"#,
 
@@ -116,9 +116,9 @@ nonisolated struct PersonalInfoPatterns {
 
             #"(?:口座(?:番号)?[ :]*(?:(?:普通|当座|貯蓄)(?:預金)?)?|(?:普通|当座|貯蓄)(?:預金)?|(?i:account ?(?:number|no\.?|#)))"# + note
                 + #"[ :]*(?!\d{1,6} ?[円年月人件回])(?<value>(?=(?:[- ]?\d){4})\d+"# + groups + ")",
-            #"(?:免許証?(?:の)?番号|(?i:driver'?s? licen[sc]e(?: ?(?:number|no\.?|#))?))[ :]*第?"#
+            #"(?:免許証?(?:の)?番号|(?i:driver'?s? licen[sc]e(?: ?(?:number|no\.?|#))?))"# + note + "[ :]*第?"
                 + #"(?<value>\d(?:[- ]?\d){11}(?!\d)|(?=(?:[- ]?[A-Z0-9]){6})[A-Z-]*\d[A-Z0-9-]*(?: \d+)*)"#,
-            #"(?:マイナンバー|個人番号)[ :]*(?<value>\d(?:[- ,]{0,2}\d){11}(?!\d))"#,
+            "(?:マイナンバー|個人番号)" + note + #"[ :]*(?<value>\d(?:[- ,]{0,2}\d){11}(?!\d))"#,
         ].map(regex)
 
         // Ordinary links stay visible unless a parameter grants access.
@@ -134,7 +134,7 @@ nonisolated struct PersonalInfoPatterns {
         )
         // A password or token can look like a phone number or a time.
         numberLabel = try regex(
-            "(?:" + password + #"|暗証番号|トークン|(?<![A-Za-z])(?i:pin|token|secret|(?:api|secret|access)[ _-]?key)|(?:電話|携帯|連絡先|ファックス)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|phone|mobile|cell|call)\.?(?: ?(?:number|no\.?|#))?))[ :=.]*$"#
+            "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|phone|mobile|cell|call)\.?(?: ?(?:number|no\.?|#))?))"# + note + "[ :=.]*$"
         )
         pageLabel = try regex(#"(?:(?<![A-Za-z])(?:pp?\.|[Pp]ages?)|ページ|頁|[¥$€£]) ?$"#)
         quantity = try regex(

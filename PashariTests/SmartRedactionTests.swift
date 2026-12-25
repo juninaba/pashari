@@ -236,6 +236,9 @@ struct SmartRedactionTests {
         ("Date of birth： ", "Apri1 12， 1990"),
         ("生年月日：", "1985/83/87"),
         ("マイナンバー ", "1234 ,5678 9012"),
+        ("個人番号（マイナンバー）: ", "123456789012"),
+        ("有効期限：", "12/29123"),
+        ("https://example.com/？", "email=alice@example.com"),
         ("IP：", "１９２．１６８．１．１"),
     ])
     func findsTheWholeValueDespiteOCRMistakes(label: String, value: String) throws {
@@ -273,7 +276,7 @@ struct SmartRedactionTests {
         ("", "alice+cvc123@example.com"), ("", "alice+192.168.1.1@example.com"),
         ("口座番号 ", "10120-12345671"), ("口座番号 ", "123 04 56"), ("Account number: ", "1234 0123 4567"),
         ("Phone number: ", "1800123456"), ("期限切れ ", "2025 4111 1111 1111 1111"), ("CVV", "2345"),
-        ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("Password ", "1456789230"), ("電話 ", "1234567890"),
+        ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("パスワード（10桁） ", "1456789230"), ("電話 ", "1234567890"),
         ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true-Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
         ("", "https://example.com/?tokenValue=abc123XYZ"),
