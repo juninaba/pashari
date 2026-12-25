@@ -1,11 +1,30 @@
 # Builds Pashari and runs the PashariTests unit test suite on pull requests.
 #
+# A push to main runs no tests. It only builds, and caches the result, so that
+# a pull request compiles just what it changes. That build always starts from
+# nothing, so a pull request is never more than one incremental step away from
+# a clean build. To drop a bad cache: `gh cache delete --all`.
+#
 # Suites that capture or record the real screen skip automatically when the
 # runner does not have the Screen Recording permission.
 name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ci.yml
+      - Config/**
+      - Pashari/**
+      - PashariTests/**
+      - project.yml
+
+# A new push replaces the run before it. macOS runners are scarce, and a run
+# that waits 15 minutes for one fails.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -16,21 +35,57 @@ jobs:
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      XCODEGEN_VERSION: 2.49.1
+      XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          # Several times faster than Homebrew.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          # The runner image is part of the key: the build holds modules
+          # compiled from its SDK.
+          echo "BUILD_CACHE=build-$ImageOS-$ImageVersion" >> "$GITHUB_ENV"
       - name: Generate Xcode project
         run: xcodegen generate
+      - name: Restore the last build of main
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/DerivedData-ci
+          # Never an exact match, so the newest build of main is used. A change
+          # to the build setup starts from nothing.
+          key: ${{ env.BUILD_CACHE }}-${{ hashFiles('project.yml', '.github/workflows/ci.yml') }}-pr
+          restore-keys: ${{ env.BUILD_CACHE }}-${{ hashFiles('project.yml', '.github/workflows/ci.yml') }}-
       - name: Build and test
+        env:
+          ACTION: ${{ github.event_name == 'push' && 'build-for-testing' || 'test' }}
         run: |
+          # A checkout gives every file a new date. With file hashing, Swift
+          # compares contents instead and skips the files that did not change.
+          #
           # Vision cannot load its Neural Engine models here. TextLayoutTests still runs.
-          xcodebuild test \
+          xcodebuild "$ACTION" \
             -scheme Pashari \
             -destination "platform=macOS,arch=$(uname -m)" \
             -derivedDataPath build/DerivedData-ci \
+            -skipPackageUpdates \
             -skip-testing:PashariTests/TextRecognizerTests \
             CODE_SIGN_IDENTITY=- \
-            DEVELOPMENT_TEAM=
+            DEVELOPMENT_TEAM= \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ENABLE_DEBUG_DYLIB=NO \
+            ENABLE_PREVIEWS=NO \
+            OTHER_SWIFT_FLAGS='$(inherited) -enable-incremental-file-hashing'
+      - name: Cache this build of main
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/DerivedData-ci
+          key: ${{ env.BUILD_CACHE }}-${{ hashFiles('project.yml', '.github/workflows/ci.yml') }}-${{ github.sha }}
