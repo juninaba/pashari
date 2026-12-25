@@ -199,11 +199,11 @@ struct TextTilesTests {
     }
 }
 
-/// The real recognizer on images that need several columns.
-@MainActor
-struct WideImageTests {
-    private static let width = 3000
-    private static let cut = TextRecognizer.tiles(forLength: width)[1].lowerBound
+/// The real recognizer on images that need several columns. CI cannot load
+/// Vision's models and skips `TextRecognizerTests`, so these belong there.
+extension TextRecognizerTests {
+    private static let wideWidth = 3000
+    private static let cut = TextRecognizer.tiles(forLength: wideWidth)[1].lowerBound
 
     @Test func readsLinesAcrossAColumnCutOnce() async throws {
         let lines = [
@@ -212,7 +212,7 @@ struct WideImageTests {
             "Call 090-1234-5678 today",
             "Settings are saved automatically when you quit",
         ]
-        let (image, _) = makeImage(lines) { index, width in CGFloat(Self.cut + 120) - width * (0.3 + 0.15 * CGFloat(index)) }
+        let (image, _) = makeWideImage(lines) { index, width in CGFloat(Self.cut + 120) - width * (0.3 + 0.15 * CGFloat(index)) }
         let text = try await TextRecognizer.recognize(image)
 
         #expect(text == lines.joined(separator: "\n"))
@@ -222,7 +222,7 @@ struct WideImageTests {
     @Test func readsALineThatIsLongerThanATile() async throws {
         let line = "Click the thumbnail to open the editor and share what you have captured with your team. "
             + "Settings are saved automatically when you quit, and the quick brown fox jumps over the lazy dog."
-        let (image, starts) = makeImage([line]) { _, _ in 200 }
+        let (image, starts) = makeWideImage([line]) { _, _ in 200 }
         #expect(CGFloat(TextRecognizer.maximumTileSide) < starts[0].upperBound - starts[0].lowerBound)
 
         #expect(try await TextRecognizer.recognize(image) == line)
@@ -231,9 +231,9 @@ struct WideImageTests {
     /// A match in the wrong place would leave the text readable.
     @Test func redactsPersonalInfoOnEveryColumnCut() async throws {
         let values = ["tanaka.ichiro@mail.example.co.jp", "090-1234-5678", "suzuki@example.com"]
-        let (image, spans) = makeImage(values) { index, width in
+        let (image, spans) = makeWideImage(values) { index, width in
             // Across the first cut, across the second one, and in the last column.
-            [CGFloat(Self.cut + 120) - width / 2, CGFloat(Self.width - Self.cut - 120) - width / 2, 2700][index]
+            [CGFloat(Self.cut + 120) - width / 2, CGFloat(Self.wideWidth - Self.cut - 120) - width / 2, 2700][index]
         }
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()))
         await model.startSmartRedaction(.personalInfo)?.value
@@ -255,7 +255,7 @@ struct WideImageTests {
 
     /// Part of a word needs a box for each character, on the join as well.
     @Test func redactsOnlyThePrefixOfAWordOnAColumnCut() async throws {
-        let (image, spans) = makeImage(["Ann", "Annabelle"], font: .monospacedSystemFont(ofSize: 42, weight: .regular)) {
+        let (image, spans) = makeWideImage(["Ann", "Annabelle"], font: .monospacedSystemFont(ofSize: 42, weight: .regular)) {
             index, width in index == 0 ? 200 : CGFloat(Self.cut + 120) - width / 2
         }
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
@@ -271,16 +271,16 @@ struct WideImageTests {
         #expect(abs(prefix.maxX - spans[1].lowerBound - 3 * character) < character / 4)
     }
 
-    private func makeImage(
+    private func makeWideImage(
         _ lines: [String], font: NSFont = .systemFont(ofSize: 26), x: (Int, CGFloat) -> CGFloat
     ) -> (image: CGImage, spans: [Range<CGFloat>]) {
         let height = 80 * lines.count + 20
         let context = CGContext(
-            data: nil, width: Self.width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: Self.wideWidth, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         )!
         context.setFillColor(CGColor(gray: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: Self.width, height: height))
+        context.fill(CGRect(x: 0, y: 0, width: Self.wideWidth, height: height))
         let spans = lines.enumerated().map { index, text -> Range<CGFloat> in
             let line = CTLineCreateWithAttributedString(NSAttributedString(
                 string: text, attributes: [.font: font, .foregroundColor: NSColor.black]
