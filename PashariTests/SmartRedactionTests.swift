@@ -227,6 +227,8 @@ struct SmartRedactionTests {
         ("", "ghp_16C7e 42F292c6912E7710c838347Ae178B4a"),
         ("", "AKIAIOSFODNN7 EXAMPLE"),
         ("password： ", "hunter 2！"),
+        ("Card: ", "411111111111111112/29"),
+        ("", "https://example.com/？code=abc123XYZ"),
         ("Password ", "trØub4dor&3"),
         ("inet6 ", "fe80： ：1c2a:3bff:fe4d : 5e6f"),
         ("inet6 ", "fe80:1c2a:3bff:fe4d:5e6f"),
@@ -271,7 +273,7 @@ struct SmartRedactionTests {
         ("", "alice+cvc123@example.com"), ("", "alice+192.168.1.1@example.com"),
         ("口座番号 ", "10120-12345671"), ("口座番号 ", "123 04 56"), ("Account number: ", "1234 0123 4567"),
         ("Phone number: ", "1800123456"), ("期限切れ ", "2025 4111 1111 1111 1111"), ("CVV", "2345"),
-        ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("電話 ", "1234567890"),
+        ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("Password ", "1456789230"), ("電話 ", "1234567890"),
         ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true-Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
         ("", "https://example.com/?tokenValue=abc123XYZ"),
@@ -293,10 +295,11 @@ struct SmartRedactionTests {
             cell("登録日", 0, 4), cell("2024年4月1日", 1, 4),
             cell("口座番号", 0, 5), cell("1234567", 1, 5),
             cell("更新日", 0, 6), cell("2024年4月2日", 1, 6),
+            cell("暗証番号（4桁）", 2, 8), cell("9876", 2, 9),
         ]
         let ranges = try PersonalInfoDetector().ranges(in: cells)
         let found = zip(cells, ranges).flatMap { cell, ranges in ranges.map { String(cell.text[$0]) } }
-        #expect(found == ["1990年4月12日", "1985年3月7日", "1234567"])
+        #expect(found == ["1990年4月12日", "1985年3月7日", "1234567", "9876"])
 
         // The neighbour is not a label here, and must not hide the next key.
         let keys = (7...9).map { cell("AKIAIOSFODNN\($0)EXAMPLE", 0, $0) }

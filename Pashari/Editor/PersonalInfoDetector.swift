@@ -33,7 +33,10 @@ nonisolated struct PersonalInfoDetector {
     func ranges(in lines: [(text: String, frame: CGRect)], names: [String] = []) throws -> [[Range<String.Index>]] {
         let frames = lines.map(\.frame)
         let neighbours = lines.indices.map { self.neighbours(of: $0, in: frames) }
-        let hasDigits = lines.map { $0.text.contains(where: \.isNumber) }
+        // The digits in CVV2 or 暗証番号（4桁） are part of the label.
+        let hasDigits = lines.map {
+            $0.text.replacing(#/[(（][^)）]*[)）]|(?i:cv[cv]2)/#, with: "").contains(where: \.isNumber)
+        }
         var results: [[Range<String.Index>]] = []
         for (i, line) in lines.enumerated() {
             try Task.checkCancellation()
@@ -111,6 +114,7 @@ nonisolated struct PersonalInfoDetector {
     func ranges(in text: String, after labels: [String] = []) -> [Range<String.Index>] {
         // These substitutions preserve the UTF-16 offsets used by NSDataDetector.
         let input = text.replacingOccurrences(of: "＠", with: "@").replacingOccurrences(of: "’", with: "'")
+            .replacingOccurrences(of: "？", with: "?")
         // Leave intact addresses and URLs to the detector. OCR sometimes
         // splits an email at @ or a dot, losing the start of the address.
         // After a complete domain, ". or" can start a new sentence.
