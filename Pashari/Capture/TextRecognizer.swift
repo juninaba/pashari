@@ -86,14 +86,62 @@ enum TextRecognizer {
         return fragments.map(\.fragment)
     }
 
-    private nonisolated static func recognizeBand(
-        _ image: CGImage, level: VNRequestTextRecognitionLevel = .accurate
-    ) throws -> [Fragment] {
+    /// Detecting the language reads English and code correctly, where the
+    /// Japanese model turns "(" into "（". But it can take a line that is mostly
+    /// English, such as "Settings 設定", as English only and read "Settings E&r".
+    /// Compare lines without any Japanese with the Japanese model's reading.
+    private nonisolated static func recognizeBand(_ image: CGImage) throws -> [Fragment] {
+        let readings = try read(image, with: .detectedLanguage)
+        guard readings.contains(where: { !containsJapanese($0.text) }) else { return readings }
+        try Task.checkCancellation()
+        return addingMissedJapanese(from: try read(image, with: .japanese), to: readings)
+    }
+
+    nonisolated static func addingMissedJapanese(from japanese: [Fragment], to readings: [Fragment]) -> [Fragment] {
+        var result = readings
+        for line in japanese where containsJapanese(line.text) {
+            let same = result.indices.filter { overlaps(result[$0].bounds, line.bounds) }
+            guard same.allSatisfy({
+                !containsJapanese(result[$0].text)
+                    && coveredWidthFraction(of: result[$0].bounds, by: [line.bounds]) >= replacementCoverageThreshold
+            }) else { continue }
+            for index in same.reversed() { result.remove(at: index) }
+            result.append(line)
+        }
+        return result
+    }
+
+    /// Leaves out "ー" and "・": the Japanese model also reads dashes and
+    /// bullets in English text as those.
+    private nonisolated static func containsJapanese(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x3041...0x3096, 0x30A1...0x30FA, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFF66...0xFF9D:
+                true
+            default:
+                false
+            }
+        }
+    }
+
+    private nonisolated enum Model {
+        case detectedLanguage, japanese, fast
+    }
+
+    private nonisolated static func read(_ image: CGImage, with model: Model) throws -> [Fragment] {
         let request = VNRecognizeTextRequest()
         request.revision = VNRecognizeTextRequestRevision3
-        request.recognitionLevel = level
-        // The Japanese model also recognizes Latin characters in mixed-script lines.
-        if level == .accurate { request.recognitionLanguages = ["ja-JP", "en-US"] }
+        switch model {
+        case .fast:
+            request.recognitionLevel = .fast
+        case .detectedLanguage, .japanese:
+            // Japanese must come first, or Vision cannot read it at all.
+            request.recognitionLanguages = ["ja-JP", "en-US"]
+            request.automaticallyDetectsLanguage = model == .detectedLanguage
+            // Correction more than doubles the time without reading the
+            // mixed lines any better.
+            request.usesLanguageCorrection = model == .detectedLanguage
+        }
         try VNImageRequestHandler(cgImage: image).perform([request])
 
         return (request.results ?? []).compactMap { observation -> Fragment? in
@@ -112,7 +160,7 @@ enum TextRecognizer {
         let strip = line.insetBy(dx: 0, dy: -line.height / 2).integral
             .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard let crop = image.cropping(to: strip),
-              let readings = try? autoreleasepool(invoking: { try recognizeBand(crop, level: .fast) })
+              let readings = try? autoreleasepool(invoking: { try read(crop, with: .fast) })
         else { return nil }
         // The strip spans the image width, so normalized x stays unchanged.
         let expected = CGRect(

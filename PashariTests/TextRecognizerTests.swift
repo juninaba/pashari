@@ -18,6 +18,24 @@ struct TextRecognizerTests {
         #expect(text == lines.joined(separator: "\n"))
     }
 
+    /// Vision detects these lines as English and drops the Japanese.
+    @Test(arguments: ["Settings 設定", "Download 完了", "Alice Smith 様", "GitHub Pull Request 確認"])
+    func keepsTheJapaneseInAMostlyEnglishLine(line: String) async throws {
+        let text = try await TextRecognizer.recognize(makeImage(rows: [[line]]))
+
+        #expect(text == line)
+    }
+
+    /// The Japanese model alone reads the brackets as full-width characters.
+    @Test func keepsASCIIPunctuationInCode() async throws {
+        let lines = ["if (count == 0) { return nil }", "save(image, to: folder);"]
+        let font = try #require(NSFont(name: "Menlo", size: 26))
+        let text = try #require(try await TextRecognizer.recognize(makeImage(rows: lines.map { [$0] }, font: font)))
+
+        // Vision can add a space before a bracket.
+        #expect(text.filter { !$0.isWhitespace } == lines.joined().filter { !$0.isWhitespace })
+    }
+
     @Test func joinsSeparatedFragmentsOnTheSameLine() async throws {
         let image = makeImage(rows: [["File name", "Quarterly Report.pdf"], ["Save settings"]])
         let text = try await TextRecognizer.recognize(image)
@@ -329,6 +347,27 @@ struct TextLayoutTests {
 
     @Test func whitespaceIsNotACopyableResult() {
         #expect(TextRecognizer.assemble([.init(" \n ", .zero)]) == nil)
+    }
+
+    @Test func addsJapaneseThatLanguageDetectionMissedWithoutTouchingOtherLines() {
+        let first = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let second = CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)
+        let third = CGRect(x: 0.1, y: 0.4, width: 0.4, height: 0.1)
+        let fourth = CGRect(x: 0.1, y: 0.2, width: 0.4, height: 0.1)
+        let fragments = TextRecognizer.addingMissedJapanese(from: [
+            .init("Settings 設定", first),
+            .init("capture（rect）", second),
+            .init("高橋", third),
+            // Covers half of the line, so replacing it would lose the rest.
+            .init("Smith 様", CGRect(x: 0.3, y: 0.2, width: 0.2, height: 0.1)),
+        ], to: [
+            .init("Settings E&r", first),
+            .init("capture(rect)", second),
+            .init("髙橋", third),
+            .init("Dear Alice Smith #", fourth),
+        ])
+
+        #expect(TextRecognizer.assemble(fragments) == "Settings 設定\ncapture(rect)\n髙橋\nDear Alice Smith #")
     }
 
     @Test func bandsLeaveShortImagesWholeAndOverlapTallImages() {
