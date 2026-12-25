@@ -113,12 +113,16 @@ nonisolated enum CutoutEdge {
         // Where the pixel lies between the two colours tells the subject's
         // share more sharply than the mask does, but only when both sides are
         // plain and differ. The more they vary, the more the mask counts. It
-        // also counts where it is almost sure: a thin detail there has a
-        // colour of its own, which is easily taken for the background's.
+        // also counts where it is almost sure, and for a colour that no mix
+        // of the two gives: both hint at a thin detail of the subject.
         let difference = subject.color - background.color
-        let trustInMask = 0.05 + 30 * surroundings.variance + 3 * subject.variance + 3 * pow(maskShare, 16)
-        let estimate = (((pixel - background.color) * difference).sum() + trustInMask * maskShare)
-            / ((difference * difference).sum() + trustInMask)
+        let offset = pixel - background.color
+        let contrast = (difference * difference).sum()
+        let along = (offset * difference).sum()
+        let stray = offset - difference * min(max(along / max(contrast, 0.0001), 0), 1)
+        let trustInMask = 0.05 + 30 * surroundings.variance + 3 * subject.variance
+            + 3 * pow(maskShare, 16) + 60 * (stray * stray).sum()
+        let estimate = (along + trustInMask * maskShare) / (contrast + trustInMask)
         // Near misses count as all or nothing, or they leave specks.
         let share = min(max((estimate - 0.04) / 0.92, 0), 1)
 
