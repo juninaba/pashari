@@ -206,6 +206,49 @@ struct SmartRedactionTests {
         #expect(boxes.allSatisfy { $0.minX <= 80 && $0.maxX >= 320 })
     }
 
+    /// Cover `source` in the first row and return the readings found below it.
+    private func readings(of source: String, in texts: [String]) throws -> [String] {
+        let height = 1 / CGFloat(texts.count + 1)
+        let fragments = ([source] + texts).enumerated().map { row, text in
+            TextRecognizer.Fragment(
+                text, CGRect(x: 0.1, y: 1 - CGFloat(row + 1) * height, width: 0.8, height: height * 0.5)
+            )
+        }
+        let cover = SmartRedaction.imageRect(fragments[0].bounds, in: crop)
+        let boxes = try SmartRedaction.sameText(under: cover).boxes(in: fragments, visibleRect: crop, excluding: [cover])
+        return zip(texts, fragments.dropFirst()).filter { _, fragment in
+            let rect = SmartRedaction.imageRect(fragment.bounds, in: crop)
+            return boxes.contains { $0.minY < rect.midY && rect.midY < $0.maxY }
+        }.map(\.0)
+    }
+
+    @Test(arguments: [
+        ("髙橋 健一", ["高橋健一", "髙橋健一"]), ("高橋健一", ["髙橋 健一"]),
+        ("山﨑 美穂", ["山崎 美穂", "山﨑 美穗"]), ("渡邊さくら", ["渡邉さくら", "渡辺さくら"]),
+        ("邉\u{E0100}見", ["邉見", "辺見"]),
+        ("ﾃﾞｻﾞｲﾝ商会", ["デザイン商会"]), ("㈱タニグチ", ["(株)タニグチ", "（株）タニグチ"]),
+        ("ＡＢＣ－１２３", ["ABC-123", "ABC−123"]), ("(03) 1234-5678", ["（03） 1234－5678"]),
+        ("O'Neill", ["O’Neill"]),
+    ])
+    func matchesOtherFormsOfTheSameCharacters(source: String, others: [String]) throws {
+        #expect(try readings(of: source, in: others) == others)
+    }
+
+    @Test func keepsPositionsWhenOneCharacterFoldsIntoSeveral() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("タニグチ", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
+            .init("㈱ﾀﾆｸﾞﾁ様", CGRect(x: 0.1, y: 0.5, width: 0.6, height: 0.1)),
+        ]
+        let source = CGRect(x: 75, y: 115, width: 130, height: 30)
+        let boxes = try SmartRedaction.sameText(under: source).boxes(in: fragments, visibleRect: crop, excluding: [source])
+        // Six characters of 40 pt from x = 80. ㈱ is a symbol rather than a
+        // letter, so the usual padding applies on the left but not before 様.
+        let box = try #require(boxes.first)
+        #expect(boxes.count == 1)
+        #expect(box.minX == 115)
+        #expect(box.maxX == 280)
+    }
+
     @Test func aSingleNameDoesNotMatchAcrossWordsOrColumns() throws {
         let fragments: [TextRecognizer.Fragment] = [
             .init("ANN", CGRect(x: 0, y: 0.8, width: 0.1, height: 0.1)),
