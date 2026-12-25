@@ -36,12 +36,53 @@ nonisolated struct SameTextSearch {
     func matches(in text: [Character]) -> [Match] {
         text.indices.flatMap { start in
             var matches: [Match] = []
-            if text[start...].starts(with: term) { matches.append(Match(range: start..<start + term.count)) }
+            if let end = exactEnd(from: start, in: text) { matches.append(Match(range: start..<end)) }
             if allowsMisreadings, isBoundary(start, in: text), let match = misreading(from: start, in: text) {
                 matches.append(match)
             }
             return matches
         }
+    }
+
+    private func exactEnd(from start: Int, in text: [Character]) -> Int? {
+        var index = start
+        var position = 0
+        while position < term.count {
+            if index < text.count, isSame(term[position], text[index]) {
+                position += 1
+                index += 1
+            } else if isOptionalSpace(position, in: term) {
+                position += 1
+            } else if index > start, isOptionalSpace(index, in: text) {
+                index += 1
+            } else {
+                return nil
+            }
+        }
+        return index
+    }
+
+    // MARK: - Spaces
+
+    /// Stands for the space between two columns.
+    static let columnGap: Character = "\t"
+
+    private func isSpace(_ character: Character) -> Bool { character == " " || character == Self.columnGap }
+
+    private func isSame(_ first: Character, _ second: Character) -> Bool {
+        first == second || (isSpace(first) && isSpace(second))
+    }
+
+    /// Full-width punctuation contains a space that Vision may read or not.
+    /// Columns such as "10:" and "00:01" still aren't 10:00.
+    private func isOptionalSpace(_ index: Int, in text: [Character]) -> Bool {
+        guard index > 0, index + 1 < text.count, isSpace(text[index]) else { return false }
+        let (left, right) = (text[index - 1], text[index + 1])
+        guard ",:;()".contains(left) || ",:;()".contains(right) else { return false }
+        guard text[index] == Self.columnGap else { return true }
+        let before = text[..<index].last { !",:;".contains($0) }
+        let after = text[(index + 1)...].first { !",:;".contains($0) }
+        return !(before.map(isDigit) == true && after.map(isDigit) == true)
     }
 
     /// Keep one selectable match per place: at the full name when the source
@@ -115,11 +156,19 @@ nonisolated struct SameTextSearch {
 
     private static let nearMisses = ["バパ", "ビピ", "ブプ", "ベペ", "ボポ"].map(Set<Character>.init)
 
-    private func looksAlike(_ first: Character, _ second: Character) -> Bool {
-        if first == second || first.lowercased() == second.lowercased() { return true }
+    private func looksAlike(_ position: Int, _ second: Character) -> Bool {
+        let first = word[position]
+        if isSame(first, second) || first.lowercased() == second.lowercased() { return true }
         // Short codes such as A11 and C10 would match All and CIO.
-        if length < 5, isDigit(first) != isDigit(second) { return false }
         return Self.lookalikes.contains { $0.contains(first) && $0.contains(second) }
+            && (isDigit(first) == isDigit(second) || codeLength(at: position) >= 5)
+    }
+
+    /// Count only the code itself, such as A11 in "ID: A11".
+    private func codeLength(at position: Int) -> Int {
+        let isPart = { (character: Character) in isLatin(character) || "-'".contains(character) }
+        let code = word[..<position].reversed().prefix(while: isPart) + word[position...].prefix(while: isPart)
+        return code.count(where: isLatin)
     }
 
     /// Unlike an exact match, a misreading has to be a whole word. Otherwise
@@ -159,7 +208,7 @@ nonisolated struct SameTextSearch {
                 position += strokes.count
                 index += found.count
                 if position == word.count { match.lostAfter = lost }
-            } else if index < text.count, looksAlike(word[position], text[index]) {
+            } else if index < text.count, looksAlike(position, text[index]) {
                 let (first, second) = (word[position], text[index])
                 if first != second, first.isCased, second.isCased {
                     if first.lowercased() == second.lowercased() { changesCase = true } else { swapsLetters = true }
@@ -168,9 +217,9 @@ nonisolated struct SameTextSearch {
                 if changesCase, swapsLetters { return nil }
                 position += 1
                 index += 1
-            } else if isElision(position, in: word) {
+            } else if isElision(position, in: word) || isOptionalSpace(position, in: word) {
                 position += 1
-            } else if index > start, isElision(index, in: text) {
+            } else if index > start, isElision(index, in: text) || isOptionalSpace(index, in: text) {
                 index += 1
             } else if nearMissesLeft > 0, index < text.count,
                       Self.nearMisses.contains(where: { $0.contains(word[position]) && $0.contains(text[index]) }) {

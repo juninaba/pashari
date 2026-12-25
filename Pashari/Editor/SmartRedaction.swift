@@ -134,8 +134,10 @@ private nonisolated struct SearchText {
                 covered = nil
             }
             // Vision splits a phrase at gaps of up to about one line height.
-            let isColumn = number > 0
-                && SmartRedaction.gap(from: fragments[number - 1], to: fragment, in: crop) > 1.5
+            var isColumn = false
+            if case .sameText = search, number > 0 {
+                isColumn = SmartRedaction.gap(from: fragments[number - 1], to: fragment, in: crop) > 1.5
+            }
             var separated = true
             for index in part.indices {
                 let character = part[index]
@@ -144,18 +146,15 @@ private nonisolated struct SearchText {
                     continue
                 }
                 // Keep boundaries between English words. Vision may insert
-                // spaces where a Japanese name switches scripts, around the
-                // punctuation of a full-width font, or inside an email.
+                // spaces where a Japanese name switches scripts, or split an email.
+                let startsColumn = isColumn && positions.last?.fragment != number
                 if case .sameText = search, separated, let previous {
-                    let startsColumn = isColumn && positions.last?.fragment != number
                     let left = startsColumn ? SameTextSearch.fold(previous) : previous
                     let right = startsColumn ? SameTextSearch.fold(character) : character
-                    separated = left.isASCII && right.isASCII
-                        && !(startsColumn ? "@." : "@.,:;)").contains(left)
-                        && !(startsColumn ? "@." : "@.,:;(").contains(right)
+                    separated = left.isASCII && right.isASCII && !"@.".contains(left) && !"@.".contains(right)
                 }
                 if separated, !characters.isEmpty {
-                    characters.append(" ")
+                    characters.append(startsColumn ? SameTextSearch.columnGap : " ")
                     positions.append((number, index))
                 }
                 if covered?.contains(index) == true {
