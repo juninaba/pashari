@@ -121,7 +121,7 @@ nonisolated enum CutoutEdge {
         let along = (offset * difference).sum()
         let stray = offset - difference * min(max(along / max(contrast, 0.0001), 0), 1)
         let trustInMask = 0.05 + 30 * surroundings.variance + 3 * subject.variance
-            + 3 * pow(maskShare, 16) + 60 * (stray * stray).sum()
+            + 3 * pow(maskShare, 16) + 600 * pow(maskShare, 6) * (stray * stray).sum()
         let estimate = (along + trustInMask * maskShare) / (contrast + trustInMask)
         // Near misses count as all or nothing, or they leave specks.
         let share = min(max((estimate - 0.04) / 0.92, 0), 1)
