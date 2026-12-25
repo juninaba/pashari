@@ -226,9 +226,9 @@ struct SmartRedactionTests {
         ("髙橋 健一", ["高橋健一", "髙橋健一"]), ("高橋健一", ["髙橋 健一"]),
         ("山﨑 美穂", ["山崎 美穂", "山﨑 美穗"]), ("渡邊さくら", ["渡邉さくら", "渡辺さくら"]),
         ("邉\u{E0100}見", ["邉見", "辺見"]),
-        ("ﾃﾞｻﾞｲﾝ商会", ["デザイン商会"]), ("㈱タニグチ", ["(株)タニグチ", "（株）タニグチ"]),
+        ("ﾃﾞｻﾞｲﾝ商会", ["デザイン商会"]), ("㈱ABC", ["㈱ ABC", "(株) ABC", "（株）ABC"]),
         ("ＡＢＣ－１２３", ["ABC-123", "ABC−123"]), ("(03) 1234-5678", ["（03） 1234－5678"]),
-        ("O'Neill", ["O’Neill", "ONeill", "0'Neill"]),
+        ("O'Neill", ["O’Neill", "O’ Neill", "ONeill", "0'Neill"]), ("ABC （東京）", ["ABC（東京）"]),
     ])
     func matchesOtherFormsOfTheSameCharacters(source: String, others: [String]) throws {
         #expect(try readings(of: source, in: others) == others)
@@ -252,7 +252,8 @@ struct SmartRedactionTests {
         ("090-1234-5678", ["090-1234-5679", "080-1234-5678"]), ("Room 111", ["Room 11", "Room 101"]),
         ("Phase III", ["Phase II", "Phase IV"]), ("Phase IIl", ["Phase Il"]),
         ("Neil", ["Nell", "Nail"]), ("mail", ["mall"]), ("Ian", ["Lan", "ITALIAN", "italian"]),
-        ("Will", ["will", "Bill", "Wall"]), ("AI", ["Al", "ai"]), ("10", ["IO", "lo"]),
+        ("Will", ["will", "Bill", "Wall"]), ("AI", ["Al", "ai"]), ("‘AI’", ["Al"]), ("10", ["IO", "lo"]),
+        ("A11", ["All"]), ("C10", ["CIO"]), ("ID-①", ["ID-⑩", "ID-10"]), ("タイプⅠ", ["タイプⅡ"]), ("藤田", ["滕田"]), ("PROJ-1041", ["PROJ-104|100"]),
         ("バンク", ["パンク"]), ("一人", ["メーカー人気"]), ("サンプル", ["サンブルク"]),
     ])
     func keepsLookalikeNamesAndNumbersApart(source: String, others: [String]) throws {
@@ -271,6 +272,11 @@ struct SmartRedactionTests {
         // Two lost letters, each a quarter of the 20 pt line height.
         #expect(boxes[0].minX == boxes[1].minX - 10)
         #expect(boxes[0].maxX == boxes[1].maxX)
+
+        // Both readings under one box still make one suggestion per place.
+        let both = CGRect(x: 75, y: 115, width: 290, height: 90)
+        let last = try SmartRedaction.sameText(under: both).boxes(in: fragments, visibleRect: crop, excluding: [both])
+        #expect(last == [boxes[1]])
     }
 
     @Test func keepsPositionsWhenOneCharacterFoldsIntoSeveral() throws {

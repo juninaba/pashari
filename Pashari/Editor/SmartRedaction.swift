@@ -47,7 +47,16 @@ nonisolated enum SmartRedaction {
             let searches = terms.map(SameTextSearch.init)
             found = try lines.map { line in
                 try Task.checkCancellation()
-                let matches = searches.flatMap { $0.matches(in: line.characters) }
+                var matches: [SameTextSearch.Match] = []
+                for match in searches.flatMap({ $0.matches(in: line.characters) }) where !line.splitsCharacter(match.range) {
+                    // Two readings of the source can find the same words.
+                    if let index = matches.firstIndex(where: { $0.range == match.range }) {
+                        matches[index].lostBefore = max(matches[index].lostBefore, match.lostBefore)
+                        matches[index].lostAfter = max(matches[index].lostAfter, match.lostAfter)
+                    } else {
+                        matches.append(match)
+                    }
+                }
                 // A single source can cover both "Smith" and "Alice Smith".
                 // Keep one selectable match at the full name.
                 return matches.filter { match in
@@ -66,6 +75,7 @@ nonisolated enum SmartRedaction {
                 let letterWidth = rect.height * 0.25
                 rect.origin.x -= CGFloat(reading.lostBefore) * letterWidth
                 rect.size.width += CGFloat(reading.lostBefore + reading.lostAfter) * letterWidth
+                rect = rect.intersection(visibleRect)
                 guard !rect.isEmpty, !redactions.contains(where: { $0.contains(rect) }) else { continue }
 
                 let box = match.padded(rect).integral.intersection(visibleRect)
@@ -140,12 +150,12 @@ private nonisolated struct SearchText {
                 }
                 var folded = [character]
                 // Keep boundaries between English words. Vision may insert
-                // spaces where a Japanese name switches scripts, or split an email.
+                // spaces around punctuation, where a Japanese name switches
+                // scripts, or inside an email.
                 if case .sameText = search {
                     folded = SameTextSearch.fold(character)
                     if separated, let previous = characters.last, let next = folded.first {
-                        separated = previous.isASCII && next.isASCII
-                            && !"@.".contains(previous) && !"@.".contains(next)
+                        separated = [previous, next].allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
                     }
                 }
                 if separated, !characters.isEmpty {
@@ -164,6 +174,14 @@ private nonisolated struct SearchText {
 
     var sourceText: [Character]? {
         sourceRange.map { Array(characters[$0]) }
+    }
+
+    /// A search for Ⅰ must not stop inside Ⅱ. A space shares
+    /// the position of the character after it.
+    func splitsCharacter(_ range: Range<Int>) -> Bool {
+        let (lower, upper) = (range.lowerBound, range.upperBound)
+        return (lower > 0 && characters[lower - 1] != " " && positions[lower - 1] == positions[lower])
+            || (upper < positions.count && positions[upper] == positions[upper - 1])
     }
 
     // Only run fast OCR once when a fragment contains several partial matches.

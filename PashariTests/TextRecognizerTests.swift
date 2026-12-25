@@ -177,7 +177,7 @@ struct TextRecognizerTests {
 
     /// Vision reads 髙 as 高 inside a sentence, and drops letters of Illinois.
     @Test(arguments: ["髙橋 健一", "Illinois Co."])
-    func coversANameThatVisionReadsDifferentlyInEachLine(name: String) async throws {
+    func findsANameThatVisionReadsDifferentlyInEachLine(name: String) async throws {
         let scale: CGFloat = 2
         let lines: [(prefix: String, suffix: String, size: CGFloat)] = [
             ("", "", 13), ("担当は", "です", 11), ("Name: ", "", 16), ("(", ")", 20), ("", " 様", 13), ("To ", ", hello", 12),
