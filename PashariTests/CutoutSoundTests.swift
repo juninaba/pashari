@@ -14,6 +14,6 @@ struct CutoutSoundTests {
         #expect(Double(samples.count) / buffer.format.sampleRate < 1)
         let peak = try #require(samples.map(abs).max())
         #expect(peak > 0.05 && peak < 0.5)
-        #expect(try abs(#require(samples.last)) < 0.0001)
+        #expect(try abs(#require(samples.last)) < 0.000001)
     }
 }

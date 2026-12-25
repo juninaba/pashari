@@ -24,9 +24,10 @@ enum CutoutSound {
     }
 
     /// Off the main thread, because starting the output can take a moment,
-    /// say while Bluetooth headphones wake up. The engine lives only as long
-    /// as the sound, so that it does not keep the output awake, and the next
-    /// one goes to whatever output is in use by then.
+    /// say while Bluetooth headphones wake up. Each sound gets an engine
+    /// of its own, stopped soon after it, so that it does not keep the
+    /// output awake, and the next one goes to whatever output is in use by
+    /// then.
     @concurrent private static func playToEnd() async {
         guard let engine = startPlaying() else { return }
         // Waiting for the player to report the end could take forever: it
