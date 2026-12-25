@@ -1,0 +1,203 @@
+import Foundation
+
+/// Finds details with a fixed shape that NSDataDetector does not know:
+/// payment cards, keys, passwords, IP addresses and numbered documents.
+///
+/// NSRegularExpression is used because its lookbehind works on macOS 14. Its
+/// UTF-16 offsets also match those of `folded`.
+nonisolated struct PersonalInfoPatterns {
+    /// Each pattern marks the part to hide as `value`. Labels stay visible.
+    private let patterns: [NSRegularExpression]
+    private let knownKeys: NSRegularExpression
+    private let secretLink: NSRegularExpression
+    private let orderNumber: NSRegularExpression
+    private let phoneLabel: NSRegularExpression
+    private let pageLabel: NSRegularExpression
+    private let quantity: NSRegularExpression
+
+    init() throws {
+        func regex(_ pattern: String) throws -> NSRegularExpression {
+            try NSRegularExpression(pattern: pattern)
+        }
+        // OCR can put a space inside a key. A following word only belongs to
+        // the key if it mixes letters and digits, unlike a date or a status.
+        // OCR can also read a j as a bracket.
+        let ink = "[!-~】」]"
+        let mixed = "(?=" + ink + #"*\d)(?="# + ink + "*[A-Za-z])"
+        let rest = #"(?: "# + mixed + #"[\w./+=-]{3,})*"#
+        // After a label, the space can come early and leave a short first part.
+        let split = "|" + ink + "{3,} " + mixed + #"[\w./+=-]{12,}"#
+        // A keyboard hyphen or the long vowel mark that OCR confuses with it.
+        let gap = #"[-ー ]{1,2}"#
+
+        // Case and I/l/1 are unreliable in OCR, so the prefixes allow both.
+        let keys = #"(?<![A-Za-z0-9])(?<value>(?:"# + [
+            "(?i:sk|rk)[-_]" + mixed + ink + "{18,}",
+            #"gh[pousr][-_ ](?:"# + mixed + #"[A-Za-z0-9]{16,}|[A-Za-z0-9]{3,} "# + mixed + "[A-Za-z0-9]{12,})",
+            #"github[-_ ]pat[-_ ]"# + mixed + #"\w{16,}"#,
+            #"A[KS][Il1]A(?:[A-Za-z0-9]{16}|(?=[A-Z]*\d)[A-Z0-9]{4,15} [A-Z0-9]{1,12})(?![A-Za-z0-9])"#,
+            #"A[Il1]za"# + mixed + #"[\w-]{20,}"#,
+            #"(?:xox[a-z]|xapp|glpat)-"# + mixed + #"[\w.-]{10,}"#,
+            #"(?:hf|npm)_"# + mixed + #"[A-Za-z0-9]{20,}"#,
+            #"SG\.[\w-]{16,}\.[\w-]{16,}"#,
+            #"eyJ[\w-]{10,}[\w.-]*"#,
+        ].joined(separator: "|") + ")" + rest + ")"
+        knownKeys = try regex(keys)
+
+        let password = #"(?i:pass[ _-]?(?:word|code|phrase)|passwd|(?<![A-Za-z])(?:pwd|pw))|パスワード|パスコード"#
+        let date = [
+            #"(?:(?:明治|大正|昭和|平成|令和|西暦|[MTSHR]) ?)?(?:\d{1,4}|元) ?[年/.-] ?\d{1,2} ?[月/.-] ?\d{1,4}(?: ?日)?"#,
+            #"\d{1,2} ?月 ?\d{1,2} ?日"#,
+            #"(?:19|20)\d{6}(?!\d)"#,
+            // The month can contain a misread digit, as in Apri1.
+            #"[A-Za-z][A-Za-z0-9]{2,8}\.? ?\d{1,2}(?:st|nd|rd|th)?[,. ] ?\d{4}"#,
+            #"\d{1,2}(?:st|nd|rd|th)? ?[A-Za-z][A-Za-z0-9]{2,8}\.?,? ?\d{4}"#,
+        ].joined(separator: "|")
+
+        patterns = try [
+            keys,
+            #"(?i:bearer|authorization ?: ?basic) (?<value>(?:"# + mixed + ink + "{8,}" + split + ")" + rest + ")",
+            #"(?i:key|token|secret)["']? ?[:=] ?["']?(?<value>(?:"# + mixed + ink + "{8,}" + split + ")" + rest + ")",
+            #"(?:(?i:(?:api|secret|access)[ _-]?(?:key|token))|APIキー|シークレット(?:キー)?|トークン)[ :=]*(?<value>"#
+                + "(?:" + mixed + ink + "{12,}" + split + ")" + rest + ")",
+
+            // A password can contain spaces, and OCR can add them. After a
+            // colon, take everything up to other text or the next label.
+            "(?:" + password + #")["']? ?[:=] ?(?<value>"#
+                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional)(?![A-Za-z0-9]))"#
+                + #"(?!\d+\p{Han})(?=[!-~]*[A-Za-z0-9])[!-~]+(?: (?![A-Za-z_ ]{1,20}[:=])[!-~]+)*)"#,
+            // Without a colon, "Password settings" is more likely.
+            "(?:" + password + ") (?<value>" + mixed + "[!-~]{6,})",
+            #"(?:"# + password + #"|暗証番号|(?<![A-Za-z])PIN(?: ?(?:コード|番号|code))?)[ :]*(?<value>\d{4,8})(?![\d\p{Han}])"#,
+
+            // Don't check the checksum: one misread digit would hide a card.
+            #"(?<![A-Za-z0-9.-])(?<value>[\dOo]{4}(?:"# + gap + #"[\dOo]{4}){3})(?![A-Za-z0-9-])"#,
+            #"(?<![A-Za-z0-9.-])(?<value>3\d{3}"# + gap + #"\d{6}"# + gap + #"\d{5})(?![A-Za-z0-9-])"#,
+            #"(?<![A-Za-z0-9.-])(?<value>[2-6]\d{15}|3\d{13,14})(?![A-Za-z0-9-])"#,
+            #"(?:カード(?:番号)?|(?i:card(?: ?(?:number|no\.?))?))[ :]*(?<value>\d(?:[-ー ]?\d){12,18})(?!\d)"#,
+            #"(?:有効期限|(?i:exp(?:i?r[a-z]{0,6})?\.?(?: date)?|(?:valid|good) thru))(?: ?\([^)]{1,8}\))?[ :]*"#
+                + #"(?<value>[018]\d ?/ ?(?:20)?\d{2})(?![\d/])"#,
+            #"(?:(?<![A-Za-z])(?i:cvc|cvv)2?|セキュリティ(?:コード|番号))[ :]*(?<value>\d{3,4})(?!\d)"#,
+
+            // Up to 299, since OCR can read 200 as 288.
+            #"(?<![A-Za-z0-9.])(?<!(?i:version|section|ver\.?|build|第|§) ?)"#
+                + #"(?<value>[0-2]?\d{1,2}(?:\.[0-2]?\d{1,2}){3})(?![A-Za-z0-9]|\.\d)"#,
+            // OCR can shorten :: to one colon or put spaces around it. Four
+            // groups with a letter and a longer group rule out times and MACs.
+            #"(?<![A-Za-z0-9:])(?=[0-9: .]*[A-Fa-f])(?=(?:[0-9A-Fa-f]{1,2}[: .]+)*[0-9A-Fa-f]{3,4}(?![A-Za-z0-9]))"#
+                + #"(?<value>[0-9A-Fa-f]{1,4}(?: ?: ?[:.]? ?[0-9A-Fa-f]{1,4}){3,7}(?:::)?)(?![A-Za-z0-9])"#,
+            #"(?<![A-Za-z0-9:])(?=[A-Fa-f:]*\d)"#
+                + #"(?<value>[0-9A-Fa-f]{3,4}(?::[0-9A-Fa-f]{1,4})*::[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)(?![A-Za-z0-9:])"#,
+
+            #"(?:生年月日|誕生日|(?i:date of birth|birth ?da(?:te|y)|(?<![a-z])(?:d\.?o\.?b\.?|born(?: on)?)))"#
+                + #"(?: ?\([^)]{1,8}\))?[ :]*(?<value>"# + date + #"|\d{1,2}/\d{1,2}(?![\d/]))"#,
+            "(?<value>" + date + ") ?(?:生まれ|生(?!\\p{Han}))",
+
+            #"(?:口座(?:番号)?[ :]*(?:(?:普通|当座|貯蓄)(?:預金)?)?|(?:普通|当座|貯蓄)(?:預金)?|(?i:account ?(?:number|no\.?|#)))"#
+                + #"[ :]*(?<value>\d(?: ?\d){6}(?![\d-])|(?:\d )?\d{4,12}(?!\d))"#,
+            #"(?:免許証?(?:の)?番号|(?i:driver'?s? licen[sc]e(?: ?(?:number|no\.?|#))?))[ :]*第?"#
+                + #"(?<value>\d(?:[- ]?\d){11}(?!\d)|(?=[A-Z-]*\d)[A-Z0-9-]{6,})"#,
+            #"(?:マイナンバー|個人番号)[ :]*(?<value>\d(?:[- ,]{0,2}\d){11}(?!\d))"#,
+        ].map(regex)
+
+        // Ordinary links stay visible unless a parameter grants access.
+        secretLink = try regex(
+            #"[?&#;](?:[\w.-]*(?i:token|secret|signature|passw(?:or)?d|credential|api[_-]?key|jwt|session(?:_?id)?)"#
+                + #"|(?i:key|sig|auth|code|sid|otp|ticket))=[^&#\s]{4,}|://[^/\s@]+:[^/\s@]+@"#
+        )
+        orderNumber = try regex(
+            #"(?:[注受]文(?:番号|ID|No\.?)|受注番号|商品(?:番号|コード)|品番|型番"#
+                + #"|(?i:order ?(?:number|no\.?|id|#)|(?<![a-z])(?:sku|isbn)))[ :#]*$"#
+        )
+        phoneLabel = try regex(
+            #"(?:電話(?:番号)?|携帯|連絡先|ファックス|(?i:(?<![a-z])(?:tel|fax|phone|mobile|cell|call)))[ :.]*$"#
+        )
+        pageLabel = try regex(#"(?:(?<![A-Za-z])(?i:pp?\.|pages?)|ページ|頁|[¥$€£]) ?$"#)
+        quantity = try regex(
+            #"^ ?(?:(?:件|個|人|名|円|回|本|枚|冊|台|点|歳|品|文字|字|語|頁|ページ|時間|分|秒|年)"#
+                // A town can begin with the same character, as in 本町.
+                + #"(?=以上|以下|未満|程度|前後|規模|\P{Han}|$)"#
+                + #"|%|(?i:items?|pages?|people|users?|words?|px|ms|[kmg]b|[km]g|[km]m)(?![A-Za-z]))"#
+        )
+    }
+
+    // MARK: - Matching
+
+    /// `context` is the text of a neighbouring cell. It can hold the label
+    /// for this text, but nothing inside the context itself is returned.
+    func ranges(in text: String, after context: String = "") -> [Range<String.Index>] {
+        let prefix = context.isEmpty ? "" : context + " "
+        let input = Self.folded(prefix + text)
+        let whole = NSRange(location: 0, length: input.utf16.count)
+        let offset = prefix.utf16.count
+        return patterns.flatMap { $0.matches(in: input, range: whole) }.compactMap { match in
+            let value = match.range(withName: "value")
+            guard value.location >= offset else { return nil }
+            return Range(NSRange(location: value.location - offset, length: value.length), in: text)
+        }
+    }
+
+    func grantsAccess(_ link: Substring) -> Bool {
+        let link = Self.folded(String(link))
+        return secretLink.matches(link) || knownKeys.matches(link)
+    }
+
+    /// NSDataDetector also accepts order numbers, times and quantities. Only
+    /// reject what cannot be a phone number or postcode, or is labelled as
+    /// something else: a wrong suggestion is safer than a missed number.
+    func isPhoneNumber(_ range: Range<String.Index>, in text: String, after context: String = "") -> Bool {
+        let number = Self.folded(String(text[range]))
+        let before = Self.folded(String(text[..<range.lowerBound]))
+        let label = before.allSatisfy(\.isWhitespace) ? Self.folded(context) : before
+        if phoneLabel.matches(label) { return true }
+
+        let digits = number.filter(\.isNumber)
+        if number.first == "+" || number.first == "(" || digits.first == "0" { return true }
+        if orderNumber.matches(label) { return false }
+
+        let parts = number.split { !$0.isNumber }.map(String.init)
+        if parts.count == 1 {
+            // Neither an area code nor a trunk prefix starts with 1, but the
+            // current Unix time does.
+            return !(digits.first == "1" && [10, 13].contains(digits.count))
+        }
+        // A date, even if OCR misread the year.
+        if parts.map(\.count) == [4, 2, 2] { return false }
+        // The end of a quantity or page range never starts with 0, unlike
+        // that of many postcodes.
+        if parts.count == 2, parts[0].count <= 4, parts[1].first != "0" {
+            let after = Self.folded(String(text[range.upperBound...]))
+            return !(quantity.matches(after) || pageLabel.matches(label))
+        }
+        return true
+    }
+
+    // MARK: - OCR variants
+
+    /// Vision can return full-width forms, long dashes or Cyrillic and Greek
+    /// letters that look like the original. Each replacement is one UTF-16
+    /// unit long, so offsets still refer to the original text.
+    static func folded(_ text: String) -> String {
+        String(decoding: text.utf16.map { unit in
+            switch unit {
+            case 0xFF01...0xFF5E: unit - 0xFEE0
+            case 0x3000, 0x00A0: 0x20
+            default: lookalikes[unit] ?? unit
+            }
+        }, as: UTF16.self)
+    }
+
+    private static let lookalikes: [UInt16: UInt16] = {
+        let pairs = zip(
+            "‐‑‒–—―−×Øø’‘“”АВЕЅІЈКМНОРСТУХЗаеѕіјорсухΑΒΕΖΗΙΚΜΝΟΡΤΥΧο".utf16,
+            "-------x00''\"\"ABESIJKMHOPCTYX3aesijopcyxABEZHIKMNOPTYXo".utf16
+        )
+        return Dictionary(uniqueKeysWithValues: pairs)
+    }()
+}
+
+private nonisolated extension NSRegularExpression {
+    func matches(_ text: String) -> Bool {
+        firstMatch(in: text, range: NSRange(location: 0, length: text.utf16.count)) != nil
+    }
+}
