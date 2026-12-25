@@ -190,6 +190,7 @@ struct SmartRedactionTests {
         ("カード番号 4111-1111-1111-1111", ["4111-1111-1111-1111"]),
         ("4242 4242 4242 4242", ["4242 4242 4242 4242"]),
         ("Card 3782-822463-10005", ["3782-822463-10005"]),
+        ("Card: 4111 - 1111 - 1111 - 1111 12/29 123", ["4111 - 1111 - 1111 - 1111 12/29 123"]),
         ("有効期限 12/29 CVC 123", ["12/29", "123"]),
         ("OPENAI_API_KEY=sk-proj-9aB3xQ7LmN0pR2sT5vW8yZ1c", ["sk-proj-9aB3xQ7LmN0pR2sT5vW8yZ1c"]),
         ("ghp_16C7e42F292c6912E7710c838347Ae178B4a", ["ghp_16C7e42F292c6912E7710c838347Ae178B4a"]),
@@ -203,7 +204,9 @@ struct SmartRedactionTests {
         ("生年月日 1990年4月12日", ["1990年4月12日"]),
         ("1990年4月12日生まれ", ["1990年4月12日"]),
         ("Date of birth: April 12, 1990", ["April 12, 1990"]),
+        ("DOB: 1985 03 07", ["1985 03 07"]),
         ("口座番号 普通 1234567", ["1234567"]),
+        ("普通 1234567 円谷 太郎", ["1234567"]),
         ("免許証番号 123456789012", ["123456789012"]),
         ("マイナンバー 1234 5678 9012", ["1234 5678 9012"]),
         ("https://example.com/reset?token=abc123XYZ", ["https://example.com/reset?token=abc123XYZ"]),
@@ -244,9 +247,10 @@ struct SmartRedactionTests {
         "注文番号 1234567890", "Order #2025551234", "1700000000", "100-2000件", "100-2000円程度", "p. 100-1234",
         "2826-12-24 18:38:45", "更新日 2024年4月12日", "有効期限 2026年12月31日まで", "Version 1.2.3.4",
         "12:34:56:78", "a1:b2:c3:d4:e5:f6", "550e8400-e29b-41d4-a716-446655440000", "sk-learn", "password: string",
-        "パスワード 8文字以上", "Reset your password", "Forgot password? Click here",
+        "パスワード 8文字以上", "パスワード: 英数字8文字以上", "Password: Forgot password?", "Reset your password", "Forgot password? Click here",
         "普通 1000円", "パスワード 2023/01/05 に変更",
         "https://example.com/docs?page=2&key=updated_at&max_tokens=4096", "https://example.com/4111111111111111",
+        "https://example.com/stock?code=7203",
     ])
     func leavesOrdinaryNumbersAndTextVisible(text: String) throws {
         #expect(try PersonalInfoDetector().ranges(in: text).isEmpty)
@@ -268,8 +272,9 @@ struct SmartRedactionTests {
         ("口座番号 ", "10120-12345671"), ("口座番号 ", "123 04 56"), ("Account number: ", "1234 0123 4567"),
         ("Phone number: ", "1800123456"), ("期限切れ ", "2025 4111 1111 1111 1111"), ("CVV", "2345"),
         ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("電話 ", "1234567890"),
-        ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("password: ", "true-Love9"),
+        ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true-Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
+        ("", "https://example.com/?tokenValue=abc123XYZ"),
     ])
     func coversTheWholeValue(label: String, value: String) throws {
         let detector = try PersonalInfoDetector()

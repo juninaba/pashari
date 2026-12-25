@@ -28,7 +28,8 @@ nonisolated struct PersonalInfoPatterns {
         // After a label, the space can come early and leave a short first part.
         let split = "|" + ink + "{3,} " + mixed + #"[\w./+=-]{12,}"#
         // A keyboard hyphen or the long vowel mark that OCR confuses with it.
-        let gap = #"[-ー ]{1,2}"#
+        let gap = #"[-ー ]{1,3}"#
+        let expiry = #"(?: [01]\d ?/ ?(?:20)?\d{2}(?: \d{3,4})?(?!\d))?"#
         // A labelled number can have several groups. Stop at the next phone.
         let groups = #"(?:-\d+| (?!0(?:\d{1,3}[- ]\d{1,4}[- ]\d{3,4}|\d{9,10})(?!\d))\d+)*"#
 
@@ -49,12 +50,14 @@ nonisolated struct PersonalInfoPatterns {
         let japanese = #"[\p{Han}\p{Hiragana}\p{Katakana}ー]"#
         // Any character can be part of a password. Stop at the next label.
         let word = #"(?:(?![/|・]?"# + japanese + #"{1,10} ?[=:])[^\s、。])+"#
+        // "8 characters or more" and "every 90 days" describe a password.
+        let rule = japanese + #"*\d+ ?(?:[文字桁回年月時分秒週種段要以]|日(?!本)|[ヶか]月)"#
         let password = #"(?i:pass[ _-]?(?:word|code|phrase)|passwd|(?<![A-Za-z])(?:pwd|pw))|パスワード|パスコード"#
         let ipv6 = "(?:(?i:ipv6|inet6|ip)[=:]|(?<![A-Za-z0-9:]))"
         let date = [
             #"(?:(?:明治|大正|昭和|平成|令和|西暦|[MTSHR]) ?)?(?:\d{1,4}|元) ?[年/.-] ?\d{1,2} ?[月/.-] ?\d{1,4}(?: ?日)?"#,
             #"\d{1,2} ?月 ?\d{1,2} ?日"#,
-            #"(?:19|20)\d{6}(?!\d)"#,
+            #"(?:19|20)(?:\d{6}|\d\d \d{1,2} \d{1,2})(?!\d)"#,
             // The month can contain a misread digit, as in Apri1.
             #"[A-Za-z][A-Za-z0-9]{2,8}\.? ?\d{1,2}(?:st|nd|rd|th)?[,. ] ?\d{4}"#,
             #"\d{1,2}(?:st|nd|rd|th)? ?[A-Za-z][A-Za-z0-9]{2,8}\.?,? ?\d{4}"#,
@@ -70,21 +73,22 @@ nonisolated struct PersonalInfoPatterns {
             // A password can contain spaces, and OCR can add them. After a
             // colon, take everything up to other text or the next label.
             "(?:" + password + #")["'」]?(?: ?\([^)]{1,12}\))? ?[=:「] ?(?<value>"#
-                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional)(?:[\s;,)?|]|$))"#
-                + #"(?!\d+\p{Han})(?=[^\s、。]*[A-Za-z0-9])"# + word
+                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional|forgot|reset|change)(?:[\s;,)?|]|$))"#
+                + "(?!" + rule + #")(?=[^\s、。]*[A-Za-z0-9])"# + word
                 + #"(?: (?![A-Za-z_ ]{1,20}[=:])(?=[!-~\p{Latin}])"# + word + ")*)",
             // Without a colon, "Password settings" is more likely.
             "(?:" + password + #") (?<value>(?=[!-~\p{Latin}]*\d)(?=[!-~\p{Latin}]*\p{L})[!-~\p{Latin}]{6}"#
                 + "(?:" + word + ")?)",
-            #"://[^/\s@:]*:(?<value>[^/\s@]+)@"#,
+            #"://[^/\s@:]*:(?<value>[^/\s]+)@"#,
             #"(?:"# + password + #"|暗証番号|(?<![A-Za-z])PIN(?: ?(?:コード|番号|code))?)[ :]*"#
                 + #"(?<value>\d{4,8}(?!\d)"# + groups + #"(?![\p{Han}/]))"#,
 
             // Don't check the checksum: one misread digit would hide a card.
-            #"(?<![0-9.-])(?<value>[\dOo]{4}(?:"# + gap + #"[\dOo]{4}){3,})(?![A-Za-z0-9-])"#,
+            // A row of years is not a card.
+            #"(?<![0-9.-])(?!(?:(?:19|20)\d\d"# + gap + #"){3})(?<value>[\dOo]{4}(?:"# + gap + "[\\dOo]{4}){3,}" + expiry + ")(?![A-Za-z0-9-])",
             #"(?<![A-Za-z0-9.-])(?<value>3\d{3}"# + gap + #"\d{6}"# + gap + #"\d{5})(?![A-Za-z0-9-])"#,
             #"(?<![A-Za-z0-9.-])(?<value>[2-6]\d{15}|3\d{13,14})(?![A-Za-z0-9-])"#,
-            #"(?:カード(?:番号)?|(?i:card(?: ?(?:number|no\.?))?))[ :]*(?<value>\d(?:[-ー ]?\d){12,18})(?!\d)"#,
+            #"(?:カード(?:番号)?|(?i:card(?: ?(?:number|no\.?))?))[ :]*(?<value>\d(?:[-ー ]?\d){12,18}"# + expiry + #")(?![\d/])"#,
             #"(?:有効期限|(?i:exp(?:i?r[a-z]{0,6})?\.?(?: date)?|(?:valid|good) thru))(?: ?\([^)]{1,8}\))?[ :]*"#
                 + #"(?<value>[018]\d ?/ ?(?:20)?\d{2}|20\d{2} ?/ ?[018]\d)(?![\d/])"#,
             #"(?:(?<![A-Za-z])(?i:cvc|cvv)(?:2(?!\d))?|セキュリティ(?:コード|番号))(?: ?(?i:code)| ?\([^)]{1,8}\))?"#
@@ -105,7 +109,7 @@ nonisolated struct PersonalInfoPatterns {
             "(?<value>" + date + ") ?(?:生まれ|生(?!\\p{Han}))",
 
             #"(?:口座(?:番号)?[ :]*(?:(?:普通|当座|貯蓄)(?:預金)?)?|(?:普通|当座|貯蓄)(?:預金)?|(?i:account ?(?:number|no\.?|#)))"#
-                + #"[ :]*(?!\d+ ?[円年月人件回])(?<value>(?=(?:[- ]?\d){4})\d+"# + groups + ")",
+                + #"[ :]*(?!\d+ ?(?:年度|[円年月人件回](?:以|程度|\P{Han}|$)))(?<value>(?=(?:[- ]?\d){4})\d+"# + groups + ")",
             #"(?:免許証?(?:の)?番号|(?i:driver'?s? licen[sc]e(?: ?(?:number|no\.?|#))?))[ :]*第?"#
                 + #"(?<value>\d(?:[- ]?\d){11}(?!\d)|(?=(?:[- ]?[A-Z0-9]){6})[A-Z-]*\d[A-Z0-9-]*(?: \d+)*)"#,
             #"(?:マイナンバー|個人番号)[ :]*(?<value>\d(?:[- ,]{0,2}\d){11}(?!\d))"#,
@@ -113,10 +117,10 @@ nonisolated struct PersonalInfoPatterns {
 
         // Ordinary links stay visible unless a parameter grants access.
         secretLink = try regex(
-            #"[?&#;](?:[\w.-]*(?i:(?:token|secret|signature|passw(?:or)?d|pwd|credential|(?:api|access)[_-]?key|jwt|oobcode)(?:[_-]?(?:hash|key|id))?)"#
+            #"[?&#;](?:[\w.-]*(?i:(?:token|secret|signature|passw(?:or)?d|pwd|credential|(?:api|access)[_-]?key|jwt|oobcode)(?:[_-]?(?:hash|key|id|value|v?\d))?)"#
                 + #"|[\w.-]*(?i:session(?:_?id)?)|(?i:pass|sig|auth|sid|otp|ticket))=[^&#\s]{4,}"#
-                // key=updated_at is only a sort order.
-                + #"|[?&#;](?i:key|code)=(?=[^&#\s]*\d)[^&#\s]{4,}|://[^/\s@]+:[^/\s@]+@"#
+                // key=updated_at is a sort order, and code=7203 a stock.
+                + #"|[?&#;](?i:key|code)=(?=[^&#\s]*\d)[^&#\s]{6,}|://[^/\s@]+:[^/\s@]+@"#
         )
         orderNumber = try regex(
             #"(?:[注受]文(?:番号|ID|No\.?)|受注番号|商品(?:番号|コード)|品番|型番"#
