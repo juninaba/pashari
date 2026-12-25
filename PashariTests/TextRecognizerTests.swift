@@ -390,18 +390,26 @@ struct TextLayoutTests {
         #expect(TextRecognizer.comparing([], with: [.init("A", bounds)]).map(\.text) == ["A"])
     }
 
-    /// Language detection gives "a@b.co,c@d.co" one box, so a redaction of
-    /// one address would cover both.
-    @Test func takesCharacterPositionsFromTheSameTextInTheOtherReading() throws {
+    /// Language detection can give two addresses one box, so a redaction of
+    /// one would cover both. Here it also missed the first letter, which a
+    /// column cut divided, and took the comma for a period.
+    @Test func takesCharacterPositionsAndCommasFromTheOtherReading() throws {
         let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
-        let text = "a@b.co,c@d.co"
-        let part = CGRect(x: 0.32, y: 0.8, width: 0.18, height: 0.1)
+        let other = "xa@b.co,c@d.co"
         let fragments = TextRecognizer.comparing(
-            [.init(text, line) { _ in line }], with: [.init(text, line) { _ in part }]
+            [.init("a@b.co.c@d.co", line) { _ in line }],
+            with: [.init(other, line) { range in
+                let start = other.distance(from: other.startIndex, to: range.lowerBound)
+                return CGRect(x: 0.1 + 0.02 * Double(start), y: 0.8, width: 0.02 * Double(other[range].count), height: 0.1)
+            }]
         )
 
-        let range = try #require(text.range(of: "c@d.co"))
-        #expect(fragments.first?.bounds(for: range) == part)
+        let fragment = try #require(fragments.first)
+        #expect(fragment.text == "a@b.co,c@d.co")
+        let range = try #require(fragment.text.range(of: "c@d.co"))
+        let box = try #require(fragment.bounds(for: range))
+        #expect(abs(box.minX - 0.26) < 0.001)
+        #expect(abs(box.maxX - 0.38) < 0.001)
     }
 
     @Test func tilesLeaveSmallImagesWholeAndDivideLargeOnesEqually() {

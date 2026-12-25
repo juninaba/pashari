@@ -245,7 +245,8 @@ private nonisolated struct Seam {
         ].contains { first, second in
             let count = max(first.count, second.count)
             let common = first.count - second.difference(from: first).removals.count
-            return count >= 4 && common * 2 < count
+            // Vision can take a comma for a period, which joins two addresses.
+            return count >= 4 && common * 2 < count || first.count { $0 == "," } != second.count { $0 == "," }
         }
     }
 
@@ -418,16 +419,44 @@ extension TextRecognizer.Fragment {
         }
     }
 
-    /// The same text with the character positions of another reading, if
-    /// that has the same characters.
+    /// The same text with the character positions of another reading. A
+    /// character that the other has read differently lies between its neighbours.
     nonisolated func located(by other: Self) -> Self {
         let characters = text.indices.filter { !text[$0].isWhitespace }
         let others = other.text.indices.filter { !other.text[$0].isWhitespace }
-        guard characters.map({ text[$0].key }) == others.map({ other.text[$0].key }) else { return self }
-        return Self(text, bounds) { range in
+        let changes = others.map { other.text[$0].key }.difference(from: characters.map { text[$0].key })
+        var removed = Set<Int>(), inserted = Set<Int>()
+        for change in changes {
+            switch change {
+            case .remove(let offset, _, _): removed.insert(offset)
+            case .insert(let offset, _, _): inserted.insert(offset)
+            }
+        }
+        guard (removed.count + inserted.count) * 4 <= characters.count else { return self }
+        let positions = Dictionary(uniqueKeysWithValues: zip(
+            characters.indices.filter { !removed.contains($0) }, others.indices.filter { !inserted.contains($0) }
+        ))
+        func box(_ offset: Int) -> CGRect? {
+            positions[offset].flatMap { other.bounds(for: others[$0]..<other.text.index(after: others[$0])) }
+        }
+        // Vision can take a comma for a period, which joins two addresses, but
+        // not the other way round. Both stand after the same common characters.
+        let commas = Set(inserted.filter { other.text[others[$0]] == "," }.map { offset in
+            offset - inserted.count { $0 < offset }
+        })
+        var result = text
+        for offset in removed where text[characters[offset]] == "." {
+            guard commas.contains(offset - removed.count { $0 < offset }) else { continue }
+            result.replaceSubrange(characters[offset]...characters[offset], with: ",")
+        }
+        return Self(result, bounds) { range in
             guard let first = characters.firstIndex(where: { range.contains($0) }),
                   let last = characters.lastIndex(where: { range.contains($0) }) else { return nil }
-            return other.bounds(for: others[first]..<other.text.index(after: others[last]))
+            let start = box(first)?.minX
+                ?? characters[..<first].indices.reversed().lazy.compactMap { box($0)?.midX }.first ?? bounds.minX
+            let end = box(last)?.maxX
+                ?? characters[(last + 1)...].indices.lazy.compactMap { box($0)?.midX }.first ?? bounds.maxX
+            return CGRect(x: start, y: bounds.minY, width: max(0, end - start), height: bounds.height)
         }
     }
 
