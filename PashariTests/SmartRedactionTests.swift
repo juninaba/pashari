@@ -230,7 +230,7 @@ struct SmartRedactionTests {
         "2826-12-24 18:38:45", "更新日 2024年4月12日", "有効期限 2026年12月31日まで", "Version 1.2.3.4",
         "12:34:56:78", "a1:b2:c3:d4:e5:f6", "550e8400-e29b-41d4-a716-446655440000", "sk-learn", "password: string",
         "パスワード 8文字以上", "Reset your password", "Forgot password? Click here",
-        "https://example.com/docs?page=2&sort=asc", "https://example.com/4111111111111111",
+        "https://example.com/docs?page=2&key=updated_at", "https://example.com/4111111111111111",
     ])
     func leavesOrdinaryNumbersAndTextVisible(text: String) throws {
         #expect(try PersonalInfoDetector().ranges(in: text).isEmpty)
@@ -244,8 +244,20 @@ struct SmartRedactionTests {
         let detector = try PersonalInfoDetector()
         let text = number + town
         #expect(detector.ranges(in: text).map { String(text[$0]) } == [number])
-        let labelled = "電話 1234567890"
-        #expect(detector.ranges(in: labelled).map { String(labelled[$0]) } == ["1234567890"])
+    }
+
+    /// A pattern that knows only a part must not uncover the rest.
+    @Test(arguments: [
+        ("", "alice+cvc123@example.com"), ("", "alice+192.168.1.1@example.com"),
+        ("口座番号 ", "10120-12345671"), ("口座番号 ", "1234 5678 901"), ("Account number: ", "1234 5678 9012"),
+        ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("電話 ", "1234567890"),
+        ("password: ", "pässwörd123!"), ("パスワード: ", "abc秘密1234"), ("password: ", "true-Love9"),
+        ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
+    ])
+    func coversTheWholeValue(label: String, value: String) throws {
+        let detector = try PersonalInfoDetector()
+        let text = label + value
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == [value])
     }
 
     @Test func usesLabelsFromTheCellToTheLeftOrAbove() throws {
@@ -263,6 +275,10 @@ struct SmartRedactionTests {
         let ranges = try PersonalInfoDetector().ranges(in: cells)
         let found = zip(cells, ranges).flatMap { cell, ranges in ranges.map { String(cell.text[$0]) } }
         #expect(found == ["1990年4月12日", "1985年3月7日", "1234567"])
+
+        // The neighbour is not a label here, and must not hide the next key.
+        let keys = (7...9).map { cell("AKIAIOSFODNN\($0)EXAMPLE", 0, $0) }
+        #expect(try PersonalInfoDetector().ranges(in: keys).map(\.count) == [1, 1, 1])
     }
 
     @Test(arguments: [true, false], ["@", "＠"])
@@ -461,6 +477,8 @@ struct PersonNameFinderTests {
         ("Bob", "Bobby and Bob", ["Bob"]),
         ("林", "小林さん、林さん、林檎、林様", ["林", "林"]),
         ("山口", "山口県 山口さん", ["山口"]),
+        ("リー ウェイ", "シリーズ リー ウェイ", ["リー ウェイ"]),
+        ("田中 さん", "お客さん 田中さん", ["田中"]),
         ("John Doe", "No people here", []),
         ("、", "a、b", []),
         ("三浦くん", "三浦くんも来る", ["三浦"]),
@@ -469,13 +487,13 @@ struct PersonNameFinderTests {
         ("698603d", "PR #67 698603d", []),
         ("東京都知事選挙", "東京都知事選挙", []),
     ])
-    func findsTheNameAsWrittenInTheImage(name: String, line: String, expected: [String]) {
-        #expect(PersonNameFinder.ranges(of: [name], in: [line])[0].map { String(line[$0]) } == expected)
+    func findsTheNameAsWrittenInTheImage(name: String, line: String, expected: [String]) throws {
+        #expect(try PersonNameFinder.ranges(of: [name], in: [line])[0].map { String(line[$0]) } == expected)
     }
 
-    @Test func findsBothPartsOfANameInSeparateFields() {
+    @Test func findsBothPartsOfANameInSeparateFields() throws {
         let lines = ["姓", "山田", "名", "太郎"]
-        let ranges = PersonNameFinder.ranges(of: ["山田 太郎"], in: lines)
+        let ranges = try PersonNameFinder.ranges(of: ["山田 太郎"], in: lines)
         #expect(ranges.map(\.count) == [0, 1, 0, 1])
     }
 
@@ -504,9 +522,18 @@ struct PersonNameFinderTests {
         #expect(boxes[2].width > 200)
     }
 
-    @Test func aCancelledSearchReturnsAtOnce() async {
+    @Test func continuesAfterTheLastNewNameOfAnUnfinishedAnswer() {
+        let chat = "Kenji\nBob\nKenji\nSarah"
+        #expect(PersonNameFinder.rest(of: chat, after: ["Kenji", "Bob", "Kenji"]) == "Kenji\nSarah")
+        #expect(PersonNameFinder.rest(of: chat, after: ["Sarah"]) == nil)
+        #expect(PersonNameFinder.rest(of: chat, after: ["Mr."]) == nil)
+    }
+
+    @Test(.enabled(if: PersonNameFinder.isAvailable))
+    func aCancelledSearchReturnsAtOnce() async throws {
         let text = (0..<500).map { "Kenji Tanaka \($0)" }.joined(separator: "\n")
         let search = Task { await PersonNameFinder.names(in: text) }
+        try await Task.sleep(for: .milliseconds(500))
         search.cancel()
         let start = ContinuousClock.now
         _ = await search.value

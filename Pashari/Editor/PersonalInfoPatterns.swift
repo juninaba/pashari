@@ -29,6 +29,8 @@ nonisolated struct PersonalInfoPatterns {
         let split = "|" + ink + "{3,} " + mixed + #"[\w./+=-]{12,}"#
         // A keyboard hyphen or the long vowel mark that OCR confuses with it.
         let gap = #"[-ー ]{1,2}"#
+        // A labelled number can have several groups. Stop at the next phone.
+        let groups = #"(?:-\d+| (?!0\d{1,3}[- ])\d+)*"#
 
         // Case and I/l/1 are unreliable in OCR, so the prefixes allow both.
         let keys = #"(?<![A-Za-z0-9])(?<value>(?:"# + [
@@ -44,7 +46,11 @@ nonisolated struct PersonalInfoPatterns {
         ].joined(separator: "|") + ")" + rest + ")"
         knownKeys = try regex(keys)
 
+        let japanese = #"[\p{Han}\p{Hiragana}\p{Katakana}ー]"#
+        // Any character can be part of a password. Stop at the next label.
+        let word = #"[!-~\p{Latin}](?:(?![/|・]?"# + japanese + #"{1,10} ?[=:])[^\s、。])*"#
         let password = #"(?i:pass[ _-]?(?:word|code|phrase)|passwd|(?<![A-Za-z])(?:pwd|pw))|パスワード|パスコード"#
+        let ipv6 = "(?:(?i:ipv6|inet6|ip)[=:]|(?<![A-Za-z0-9:]))"
         let date = [
             #"(?:(?:明治|大正|昭和|平成|令和|西暦|[MTSHR]) ?)?(?:\d{1,4}|元) ?[年/.-] ?\d{1,2} ?[月/.-] ?\d{1,4}(?: ?日)?"#,
             #"\d{1,2} ?月 ?\d{1,2} ?日"#,
@@ -57,36 +63,39 @@ nonisolated struct PersonalInfoPatterns {
         patterns = try [
             keys,
             #"(?i:bearer|authorization ?: ?basic) (?<value>(?:"# + mixed + ink + "{8,}" + split + ")" + rest + ")",
-            #"(?i:key|token|secret)["']? ?[:=] ?["']?(?<value>(?:"# + mixed + ink + "{8,}" + split + ")" + rest + ")",
+            #"(?i:key|token|secret)["']? ?[=:] ?["']?(?<value>(?:"# + mixed + ink + "{8,}" + split + ")" + rest + ")",
             #"(?:(?i:(?:api|secret|access)[ _-]?(?:key|token))|APIキー|シークレット(?:キー)?|トークン)[ :=]*(?<value>"#
                 + "(?:" + mixed + ink + "{12,}" + split + ")" + rest + ")",
 
             // A password can contain spaces, and OCR can add them. After a
             // colon, take everything up to other text or the next label.
-            "(?:" + password + #")["']? ?[:=] ?(?<value>"#
-                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional)(?![A-Za-z0-9]))"#
-                + #"(?!\d+\p{Han})(?=[!-~]*[A-Za-z0-9])[!-~]+(?: (?![A-Za-z_ ]{1,20}[:=])[!-~]+)*)"#,
+            "(?:" + password + #")["']? ?[=:] ?(?<value>"#
+                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional)(?:[\s;,)?|]|$))"#
+                + #"(?!\d+\p{Han})(?=[!-~\p{Latin}]*[A-Za-z0-9])"# + word
+                + #"(?: (?![A-Za-z_ ]{1,20}[=:])"# + word + ")*)",
             // Without a colon, "Password settings" is more likely.
-            "(?:" + password + ") (?<value>" + mixed + "[!-~]{6,})",
-            #"(?:"# + password + #"|暗証番号|(?<![A-Za-z])PIN(?: ?(?:コード|番号|code))?)[ :]*(?<value>\d{4,8})(?![\d\p{Han}])"#,
+            "(?:" + password + #") (?<value>(?=[!-~\p{Latin}]*\d)(?=[!-~\p{Latin}]*\p{L})[!-~\p{Latin}]{6,})"#,
+            #"(?:"# + password + #"|暗証番号|(?<![A-Za-z])PIN(?: ?(?:コード|番号|code))?)[ :]*"#
+                + #"(?<value>\d{4,8}(?!\d)"# + groups + #"(?!\p{Han}))"#,
 
             // Don't check the checksum: one misread digit would hide a card.
-            #"(?<![A-Za-z0-9.-])(?<value>[\dOo]{4}(?:"# + gap + #"[\dOo]{4}){3})(?![A-Za-z0-9-])"#,
+            #"(?<![0-9.-])(?<value>[\dOo]{4}(?:"# + gap + #"[\dOo]{4}){3})(?![A-Za-z0-9-])"#,
             #"(?<![A-Za-z0-9.-])(?<value>3\d{3}"# + gap + #"\d{6}"# + gap + #"\d{5})(?![A-Za-z0-9-])"#,
             #"(?<![A-Za-z0-9.-])(?<value>[2-6]\d{15}|3\d{13,14})(?![A-Za-z0-9-])"#,
             #"(?:カード(?:番号)?|(?i:card(?: ?(?:number|no\.?))?))[ :]*(?<value>\d(?:[-ー ]?\d){12,18})(?!\d)"#,
             #"(?:有効期限|(?i:exp(?:i?r[a-z]{0,6})?\.?(?: date)?|(?:valid|good) thru))(?: ?\([^)]{1,8}\))?[ :]*"#
-                + #"(?<value>[018]\d ?/ ?(?:20)?\d{2})(?![\d/])"#,
-            #"(?:(?<![A-Za-z])(?i:cvc|cvv)2?|セキュリティ(?:コード|番号))[ :]*(?<value>\d{3,4})(?!\d)"#,
+                + #"(?<value>[018]\d ?/ ?(?:20)?\d{2}|20\d{2} ?/ ?[018]\d)(?![\d/])"#,
+            #"(?:(?<![A-Za-z])(?i:cvc|cvv)2?|セキュリティ(?:コード|番号))(?: ?code| ?\([^)]{1,8}\))?"#
+                + #"[ :]*(?<value>\d{3,4}(?!\d)(?:-\d+)*)"#,
 
             // Up to 299, since OCR can read 200 as 288.
             #"(?<![A-Za-z0-9.])(?<!(?i:version|section|ver\.?|build|第|§) ?)"#
                 + #"(?<value>[0-2]?\d{1,2}(?:\.[0-2]?\d{1,2}){3})(?![A-Za-z0-9]|\.\d)"#,
             // OCR can shorten :: to one colon or put spaces around it. Four
             // groups with a letter and a longer group rule out times and MACs.
-            #"(?<![A-Za-z0-9:])(?=[0-9: .]*[A-Fa-f])(?=(?:[0-9A-Fa-f]{1,2}[: .]+)*[0-9A-Fa-f]{3,4}(?![A-Za-z0-9]))"#
+            ipv6 + #"(?=[0-9: .]*[A-Fa-f]|\w+(?::\w+){7})(?=(?:[0-9A-Fa-f]{1,2}[: .]+)*[0-9A-Fa-f]{3,4}(?![A-Za-z0-9]))"#
                 + #"(?<value>[0-9A-Fa-f]{1,4}(?: ?: ?[:.]? ?[0-9A-Fa-f]{1,4}){3,7}(?:::)?)(?![A-Za-z0-9])"#,
-            #"(?<![A-Za-z0-9:])(?=[A-Fa-f:]*\d)"#
+            ipv6 + #"(?=[A-Fa-f:]*\d)"#
                 + #"(?<value>[0-9A-Fa-f]{3,4}(?::[0-9A-Fa-f]{1,4})*::[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)(?![A-Za-z0-9:])"#,
 
             #"(?:生年月日|誕生日|(?i:date of birth|birth ?da(?:te|y)|(?<![a-z])(?:d\.?o\.?b\.?|born(?: on)?)))"#
@@ -94,16 +103,18 @@ nonisolated struct PersonalInfoPatterns {
             "(?<value>" + date + ") ?(?:生まれ|生(?!\\p{Han}))",
 
             #"(?:口座(?:番号)?[ :]*(?:(?:普通|当座|貯蓄)(?:預金)?)?|(?:普通|当座|貯蓄)(?:預金)?|(?i:account ?(?:number|no\.?|#)))"#
-                + #"[ :]*(?<value>\d(?: ?\d){6}(?![\d-])|(?:\d )?\d{4,12}(?!\d))"#,
+                + #"[ :]*(?<value>(?=(?:[- ]?\d){4})\d+"# + groups + ")",
             #"(?:免許証?(?:の)?番号|(?i:driver'?s? licen[sc]e(?: ?(?:number|no\.?|#))?))[ :]*第?"#
-                + #"(?<value>\d(?:[- ]?\d){11}(?!\d)|(?=[A-Z-]*\d)[A-Z0-9-]{6,})"#,
+                + #"(?<value>\d(?:[- ]?\d){11}(?!\d)|(?=(?:[- ]?[A-Z0-9]){6})[A-Z-]*\d[A-Z0-9-]*(?: \d+)*)"#,
             #"(?:マイナンバー|個人番号)[ :]*(?<value>\d(?:[- ,]{0,2}\d){11}(?!\d))"#,
         ].map(regex)
 
         // Ordinary links stay visible unless a parameter grants access.
         secretLink = try regex(
-            #"[?&#;](?:[\w.-]*(?i:token|secret|signature|passw(?:or)?d|credential|api[_-]?key|jwt|session(?:_?id)?)"#
-                + #"|(?i:key|sig|auth|code|sid|otp|ticket))=[^&#\s]{4,}|://[^/\s@]+:[^/\s@]+@"#
+            #"[?&#;](?:[\w.-]*(?i:token|secret|signature|passw(?:or)?d|pwd|credential|(?:api|access)[_-]?key|jwt|oobcode)[\w-]*"#
+                + #"|[\w.-]*(?i:session(?:_?id)?)|(?i:pass|sig|auth|sid|otp|ticket))=[^&#\s]{4,}"#
+                // key=updated_at is only a sort order.
+                + #"|[?&#;](?i:key|code)=(?=[^&#\s]*\d)[^&#\s]{4,}|://[^/\s@]+:[^/\s@]+@"#
         )
         orderNumber = try regex(
             #"(?:[注受]文(?:番号|ID|No\.?)|受注番号|商品(?:番号|コード)|品番|型番"#
@@ -112,7 +123,7 @@ nonisolated struct PersonalInfoPatterns {
         phoneLabel = try regex(
             #"(?:電話(?:番号)?|携帯|連絡先|ファックス|(?i:(?<![a-z])(?:tel|fax|phone|mobile|cell|call)))[ :.]*$"#
         )
-        pageLabel = try regex(#"(?:(?<![A-Za-z])(?i:pp?\.|pages?)|ページ|頁|[¥$€£]) ?$"#)
+        pageLabel = try regex(#"(?:(?<![A-Za-z])(?:pp?\.|[Pp]ages?)|ページ|頁|[¥$€£]) ?$"#)
         quantity = try regex(
             #"^ ?(?:(?:件|個|人|名|円|回|本|枚|冊|台|点|歳|品|文字|字|語|頁|ページ|時間|分|秒|年)"#
                 // A town can begin with the same character, as in 本町.
@@ -145,17 +156,17 @@ nonisolated struct PersonalInfoPatterns {
     /// NSDataDetector also accepts order numbers, times and quantities. Only
     /// reject what cannot be a phone number or postcode, or is labelled as
     /// something else: a wrong suggestion is safer than a missed number.
-    func isPhoneNumber(_ range: Range<String.Index>, in text: String, after context: String = "") -> Bool {
+    func isPhoneNumber(_ range: Range<String.Index>, in text: String, after contexts: [String] = []) -> Bool {
         let number = Self.folded(String(text[range]))
         let before = Self.folded(String(text[..<range.lowerBound]))
-        let label = before.allSatisfy(\.isWhitespace) ? Self.folded(context) : before
-        if phoneLabel.matches(label) { return true }
+        let labels = before.allSatisfy(\.isWhitespace) ? contexts.map(Self.folded) : [before]
+        if labels.contains(where: phoneLabel.matches) { return true }
 
         let digits = number.filter(\.isNumber)
         if number.first == "+" || number.first == "(" || digits.first == "0" { return true }
-        if orderNumber.matches(label) { return false }
-
         let parts = number.split { !$0.isNumber }.map(String.init)
+        // A phone number can still be in the same column as order numbers.
+        if labels.contains(where: orderNumber.matches), parts.count < 3 || digits.count > 11 { return false }
         if parts.count == 1 {
             // Neither an area code nor a trunk prefix starts with 1, but the
             // current Unix time does.
@@ -167,7 +178,7 @@ nonisolated struct PersonalInfoPatterns {
         // that of many postcodes.
         if parts.count == 2, parts[0].count <= 4, parts[1].first != "0" {
             let after = Self.folded(String(text[range.upperBound...]))
-            return !(quantity.matches(after) || pageLabel.matches(label))
+            return !(quantity.matches(after) || labels.contains(where: pageLabel.matches))
         }
         return true
     }
