@@ -6,6 +6,7 @@ import Vision
 /// some of them out.
 nonisolated struct FoundSubjects: Sendable {
     /// Their shapes in a unit square with the origin at the top-left corner.
+    /// A single subject has the whole square: there is nothing to choose.
     let outlines: [CGPath]
     /// Takes indices into `outlines`. The result is as large as the image, so
     /// that marks and pins stay aligned with the subjects.
@@ -35,7 +36,12 @@ actor SubjectCutout {
             throw CaptureError.noSubject
         }
         observation = found
-        let subjects = try found.allInstances
+        let all = found.allInstances
+        guard all.count > 1 else {
+            let square = CGPath(rect: CGRect(x: 0, y: 0, width: 1, height: 1), transform: nil)
+            return FoundSubjects(outlines: [square]) { _ in try await self.cut(all) }
+        }
+        let subjects = try all
             .map { (instance: $0, outline: try Self.outline(of: $0, in: found)) }
             .sorted { $0.outline.boundingBox.minX < $1.outline.boundingBox.minX }
         let instances = subjects.map(\.instance)

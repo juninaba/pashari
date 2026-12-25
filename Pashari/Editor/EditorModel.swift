@@ -62,7 +62,7 @@ final class EditorModel {
     var subjectReview: SubjectReview? {
         didSet {
             onDocumentChange?()
-            if let box = subjectReview?.currentBox, let oldValue, box != oldValue.currentBox {
+            if let box = subjectReview?.currentBox, box != oldValue?.currentBox {
                 onRevealRedaction?(box)
             }
         }
