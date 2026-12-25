@@ -32,17 +32,15 @@ nonisolated struct PersonalInfoDetector {
     /// `names` are the people's names that a separate search found in the text.
     func ranges(in lines: [(text: String, frame: CGRect)], names: [String] = []) throws -> [[Range<String.Index>]] {
         let frames = lines.map(\.frame)
-        // In a column, the label is the last line above that has no digits.
-        var headers: [Int?] = []
+        let neighbours = lines.indices.map { self.neighbours(of: $0, in: frames) }
+        let hasDigits = lines.map { $0.text.contains(where: \.isNumber) }
         var results: [[Range<String.Index>]] = []
         for (i, line) in lines.enumerated() {
             try Task.checkCancellation()
-            let (left, above) = neighbours(of: i, in: frames)
-            let header = above.flatMap { above in
-                lines[above].text.contains(where: \.isNumber) ? headers[above] : above
-            }
-            headers.append(header)
-            let labels = [left, header].compactMap { $0.map { lines[$0].text } }.filter { $0.utf16.count <= 30 }
+            // In a column, the label is the last line above that has no digits.
+            var header = neighbours[i].above
+            while let line = header, hasDigits[line] { header = neighbours[line].above }
+            let labels = [neighbours[i].left, header].compactMap { $0.map { lines[$0].text } }.filter { $0.utf16.count <= 30 }
             results.append(ranges(in: line.text, after: labels))
         }
         // A city and postcode may only be recognized with the street above

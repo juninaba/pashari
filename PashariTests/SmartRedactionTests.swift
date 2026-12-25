@@ -86,6 +86,20 @@ struct SmartRedactionTests {
         #expect(boxes.allSatisfy { $0.maxX < 280 })
     }
 
+    @Test func readsARowWithATallHeadlineOutOfOrder() throws {
+        // The headline joins all three into one row, so a line can come
+        // before the one above it.
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("PIN", CGRect(x: 0.04, y: 0.74, width: 0.04, height: 0.128)),
+            .init("1234", CGRect(x: 0.144, y: 0.862, width: 0.05, height: 0.02)),
+            .init("Headline", CGRect(x: 0.4, y: 0.79, width: 0.48, height: 0.18)),
+        ]
+        let crop = CGRect(x: 0, y: 0, width: 500, height: 500)
+        #expect(throws: Never.self) {
+            try SmartRedaction.personalInfo.boxes(in: fragments, visibleRect: crop, excluding: [])
+        }
+    }
+
     @Test func excludesOpeningHoursBelowAStreetAddress() throws {
         let ranges = try PersonalInfoDetector().ranges(in: [
             ("123 Main St", CGRect(x: 10, y: 0, width: 150, height: 20)),
@@ -194,6 +208,7 @@ struct SmartRedactionTests {
         ("マイナンバー 1234 5678 9012", ["1234 5678 9012"]),
         ("https://example.com/reset?token=abc123XYZ", ["https://example.com/reset?token=abc123XYZ"]),
         ("http://192.168.0.1:8080/admin", ["192.168.0.1"]),
+        ("postgres://admin:s3cr3t@localhost:5432/app", ["s3cr3t"]),
     ])
     func findsDetailsWithAFixedShape(text: String, expected: [String]) throws {
         let detector = try PersonalInfoDetector()
@@ -230,7 +245,8 @@ struct SmartRedactionTests {
         "2826-12-24 18:38:45", "更新日 2024年4月12日", "有効期限 2026年12月31日まで", "Version 1.2.3.4",
         "12:34:56:78", "a1:b2:c3:d4:e5:f6", "550e8400-e29b-41d4-a716-446655440000", "sk-learn", "password: string",
         "パスワード 8文字以上", "Reset your password", "Forgot password? Click here",
-        "https://example.com/docs?page=2&key=updated_at", "https://example.com/4111111111111111",
+        "普通 1000円", "パスワード 2023/01/05 に変更",
+        "https://example.com/docs?page=2&key=updated_at&max_tokens=4096", "https://example.com/4111111111111111",
     ])
     func leavesOrdinaryNumbersAndTextVisible(text: String) throws {
         #expect(try PersonalInfoDetector().ranges(in: text).isEmpty)
@@ -249,9 +265,10 @@ struct SmartRedactionTests {
     /// A pattern that knows only a part must not uncover the rest.
     @Test(arguments: [
         ("", "alice+cvc123@example.com"), ("", "alice+192.168.1.1@example.com"),
-        ("口座番号 ", "10120-12345671"), ("口座番号 ", "1234 5678 901"), ("Account number: ", "1234 5678 9012"),
+        ("口座番号 ", "10120-12345671"), ("口座番号 ", "123 04 56"), ("Account number: ", "1234 0123 4567"),
+        ("Phone number: ", "1800123456"), ("期限切れ ", "2025 4111 1111 1111 1111"), ("CVV", "2345"),
         ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("電話 ", "1234567890"),
-        ("password: ", "pässwörd123!"), ("パスワード: ", "abc秘密1234"), ("password: ", "true-Love9"),
+        ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("password: ", "true-Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
     ])
     func coversTheWholeValue(label: String, value: String) throws {
@@ -475,8 +492,8 @@ struct PersonNameFinderTests {
         ("Alice Smith", "Alice Smith wrote: Thanks, Alice", ["Alice Smith", "Alice"]),
         ("Will Smith", "It will ship when Will is back", ["Will"]),
         ("Bob", "Bobby and Bob", ["Bob"]),
-        ("林", "小林さん、林さん、林檎、林様", ["林", "林"]),
-        ("山口", "山口県 山口さん", ["山口"]),
+        ("林", "林さん、林檎、林様、小林", ["林", "林"]),
+        ("山口", "山口県 山口市長", ["山口"]),
         ("リー ウェイ", "シリーズ リー ウェイ", ["リー ウェイ"]),
         ("田中 さん", "お客さん 田中さん", ["田中"]),
         ("John Doe", "No people here", []),

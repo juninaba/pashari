@@ -70,11 +70,11 @@ nonisolated enum PersonNameFinder {
         return lines[(last + 1)...].joined(separator: "\n")
     }
 
+    private typealias Reply = (names: [String], isComplete: Bool)
+
     /// Without any names in the text, the model can repeat itself until it
     /// runs out of room. Stream the answer, so that it can stop early and
     /// still return the names it has already found.
-    private typealias Reply = (names: [String], isComplete: Bool)
-
     @available(macOS 26.0, *)
     private static func askModel(about text: String, until deadline: ContinuousClock.Instant) async throws -> Reply {
         try await withThrowingTaskGroup(of: Reply?.self) { group in
@@ -140,9 +140,8 @@ nonisolated enum PersonNameFinder {
     }
 
     private static func withoutTitle(_ name: String) -> String {
-        let bare = name.trimmingCharacters(in: .whitespaces)
+        name.trimmingCharacters(in: .whitespaces)
             .replacing(#/^(?:Mr|Mrs|Ms|Dr|Prof)\b\.?\s*|\s*(?:さん|さま|様|氏|殿|くん|君|ちゃん|先生)$/#, with: "")
-        return bare.isEmpty ? name : bare
     }
 
     /// The model sometimes returns codes, headlines or the label itself.
@@ -191,11 +190,13 @@ nonisolated enum PersonNameFinder {
                 guard let next else { continue }
                 if edge.isASCII && next.isASCII && next.isLetter || edge.isKatakana && next.isKatakana { return false }
             }
-            guard let after, text[last].isHan else { return true }
-            if range.count == 1 {
-                return !(before?.isHan ?? false) && (!after.isHan || "様氏殿君".contains(after))
+            guard text[last].isHan else { return true }
+            if range.count == 1, before?.isHan == true || after.map({ $0.isHan && !"様氏殿君".contains($0) }) == true {
+                return false
             }
-            return !"県市区町村駅屋店".contains(after)
+            // Unlike 山口市, 山口市長 is a person.
+            guard let after, "県市区町村駅屋店".contains(after) else { return true }
+            return text[text.index(after: last)...].dropFirst().first == "長"
         }
 
         private static let variants: [Character: Character] = Dictionary(uniqueKeysWithValues: zip(

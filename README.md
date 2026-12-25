@@ -189,8 +189,8 @@ original box in place.
 
 Check the result before sharing. Text recognition can miss a match or
 misjudge its edges. Names are the least reliable, and in very long captures
-or lists of names the search for them can stop before the end. You can resize a box with
-**Select** or draw another one with **Redact**.
+or lists of names the search for them can stop before the end. You can
+resize a box with **Select** or draw another one with **Redact**.
 
 ### Removing a background
 
