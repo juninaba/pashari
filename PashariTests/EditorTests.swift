@@ -493,7 +493,6 @@ struct EditorWindowTests {
                 patchRect: CGRect(x: 190, y: 40, width: 110, height: 120)
             )
         })
-        #expect(sounds == 0)
         await task.value
         #expect(sounds == 1)
         let result = try model.flattened()

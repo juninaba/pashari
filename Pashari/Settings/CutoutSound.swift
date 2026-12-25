@@ -28,20 +28,33 @@ enum CutoutSound {
     /// as the sound, so that it does not keep the output awake, and the next
     /// one goes to whatever output is in use by then.
     @concurrent private static func playToEnd() async {
-        guard let buffer = makeBuffer() else { return }
+        guard let engine = startPlaying() else { return }
+        // Waiting for the player to report the end could take forever: it
+        // stays silent if the output changes just as the sound starts. The
+        // extra time is for an output that starts late.
+        try? await Task.sleep(for: .seconds(duration + 2))
+        engine.stop()
+    }
+
+    nonisolated private static func startPlaying() -> AVAudioEngine? {
+        guard let buffer = makeBuffer() else { return nil }
         let engine = AVAudioEngine()
+        // Without an output, such as while the last device is unplugged,
+        // using the engine may raise an exception, which Swift cannot catch.
+        let output = engine.outputNode.outputFormat(forBus: 0)
+        guard output.sampleRate > 0, output.channelCount > 0 else { return nil }
         let player = AVAudioPlayerNode()
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: buffer.format)
+        player.scheduleBuffer(buffer)
         do {
             try engine.start()
         } catch {
             Log.capture.error("Could not play the cutout sound: \(error.localizedDescription)")
-            return
+            return nil
         }
         player.play()
-        await player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack)
-        engine.stop()
+        return engine
     }
 
     nonisolated static func makeBuffer() -> AVAudioPCMBuffer? {
