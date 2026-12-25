@@ -74,7 +74,7 @@ extension TextRecognizer {
         var completed: [CGRect] = []
         for line in lines(left, right, overlap: overlap, aspect: aspect) {
             let seam = Seam(overlap: overlap, aspect: aspect)
-            if let joined = seam.join(line.left, line.right, checkingConflicts: true) {
+            if let joined = seam.join(line.left, line.right, isFirstReading: true) {
                 result += joined
                 continue
             }
@@ -106,7 +106,7 @@ extension TextRecognizer {
             let bounds = fragment.bounds
             let isPart = kept.contains { other in
                 let outside = bounds.width - horizontalOverlap(other.bounds, bounds)
-                return lines.contains(other.bounds) && sameLine(other.bounds, bounds)
+                return (lines.contains(other.bounds) || lines.contains(bounds)) && sameLine(other.bounds, bounds)
                     && outside <= min(bounds.height * aspect, bounds.width / 4)
             }
             if !isPart { kept.append(fragment) }
@@ -175,7 +175,7 @@ private nonisolated struct Seam {
 
     /// Returns nil if neither column has the whole line and the readings do
     /// not agree on enough text in the overlap to join them there.
-    func join(_ left: [Fragment], _ right: [Fragment], checkingConflicts: Bool = false) -> [Fragment]? {
+    func join(_ left: [Fragment], _ right: [Fragment], isFirstReading: Bool = false) -> [Fragment]? {
         let height = lineHeight(left + right)
         let margin = height / 4
         let isLeftCut = left.contains { $0.bounds.maxX >= overlap.upperBound - margin }
@@ -190,10 +190,12 @@ private nonisolated struct Seam {
         // Its text is wrong, even if the column shows the whole line.
         let isLeftReversed = isUpsideDown(leftCharacters)
         let isRightReversed = isUpsideDown(rightCharacters)
-        let isWholeOnLeft = !isLeftCut && !isLeftReversed && covers(left, rightCharacters)
+        // Unless both still read that way again: the image itself is upside down.
+        let isImageReversed = !isFirstReading && isLeftReversed && isRightReversed
+        let isWholeOnLeft = !isLeftCut && (!isLeftReversed || isImageReversed) && covers(left, rightCharacters)
             && leftSpan.lowerBound <= rightSpan.lowerBound + tolerance
             && leftSpan.upperBound >= rightSpan.upperBound - tolerance
-        let isWholeOnRight = !isRightCut && !isRightReversed && covers(right, leftCharacters)
+        let isWholeOnRight = !isRightCut && (!isRightReversed || isImageReversed) && covers(right, leftCharacters)
             && rightSpan.lowerBound <= leftSpan.lowerBound + tolerance
             && rightSpan.upperBound >= leftSpan.upperBound - tolerance
         if isWholeOnLeft, isWholeOnRight {
@@ -211,7 +213,7 @@ private nonisolated struct Seam {
         guard let run = commonRun(leftCharacters, rightCharacters, height: height), run.count >= minimum else {
             return nil
         }
-        if checkingConflicts, hasConflict(beside: run, leftCharacters, rightCharacters, height: height) { return nil }
+        if isFirstReading, hasConflict(beside: run, leftCharacters, rightCharacters, height: height) { return nil }
         // Vision often gives one box to a whole word. Join between two boxes
         // if possible, so each word keeps the box from a single reading.
         let middle = (run.count - 2) / 2
@@ -441,24 +443,31 @@ extension TextRecognizer.Fragment {
         func box(_ offset: Int) -> CGRect? {
             positions[offset].flatMap { other.bounds(for: others[$0]..<other.text.index(after: others[$0])) }
         }
-        // Vision can take a comma for a period, which joins two addresses, but
-        // not the other way round. Both stand after the same common characters.
-        let commas = Set(inserted.filter { other.text[others[$0]] == "," }.map { offset in
-            offset - inserted.count { $0 < offset }
-        })
+        // Vision can take a comma for a period, which joins two addresses, and
+        // "tel=" for "tel-", but not the other way round. Both characters
+        // stand after the same common ones.
         var result = text
-        for offset in removed where text[characters[offset]] == "." {
-            guard commas.contains(offset - removed.count { $0 < offset }) else { continue }
-            result.replaceSubrange(characters[offset]...characters[offset], with: ",")
+        for (wrong, right) in [(".", ","), ("-", "=")] as [(Character, Character)] {
+            let places = Set(inserted.filter { other.text[others[$0]] == right }.map { offset in
+                offset - inserted.count { $0 < offset }
+            })
+            for offset in removed where text[characters[offset]] == wrong {
+                guard places.contains(offset - removed.count { $0 < offset }) else { continue }
+                result.replaceSubrange(characters[offset]...characters[offset], with: String(right))
+            }
         }
         return Self(result, bounds) { range in
             guard let first = characters.firstIndex(where: { range.contains($0) }),
                   let last = characters.lastIndex(where: { range.contains($0) }) else { return nil }
-            let start = box(first)?.minX
-                ?? characters[..<first].indices.reversed().lazy.compactMap { box($0)?.midX }.first ?? bounds.minX
-            let end = box(last)?.maxX
-                ?? characters[(last + 1)...].indices.lazy.compactMap { box($0)?.midX }.first ?? bounds.maxX
-            return CGRect(x: start, y: bounds.minY, width: max(0, end - start), height: bounds.height)
+            func edge(_ x: CGFloat) -> CGRect { CGRect(x: x, y: bounds.minY, width: 0, height: bounds.height) }
+            let start = box(first) ?? edge(
+                characters[..<first].indices.reversed().lazy.compactMap { box($0)?.midX }.first ?? bounds.minX
+            )
+            let end = box(last) ?? edge(
+                characters[(last + 1)...].indices.lazy.compactMap { box($0)?.midX }.first ?? bounds.maxX
+            )
+            // An image can be upside down, with the first character on the right.
+            return start.union(end)
         }
     }
 

@@ -385,6 +385,33 @@ struct TextLayoutTests {
         #expect(fragments.map(\.text) == ["전화 010-1234-5678", "〒150-0041"])
     }
 
+    @Test func takesTheReadingThatKeepsAnAddressOrAnEqualsSign() {
+        let first = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let second = CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)
+        let fragments = TextRecognizer.comparing(
+            [.init("連絡先：satoshicexample.jp", first), .init("TEL-080-9934-9590", second)],
+            with: [.init("連絡先：satoshi@example.jp", first), .init("TEL=080-9934-9590", second)]
+        )
+
+        #expect(fragments.map(\.text) == ["連絡先：satoshi@example.jp", "TEL=080-9934-9590"])
+    }
+
+    /// In an image that is upside down, the text runs from right to left.
+    @Test func locatesTextThatRunsFromRightToLeft() throws {
+        let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let text = "Phone 090"
+        let reversed = TextRecognizer.Fragment(text, line) { range in
+            let start = text.distance(from: text.startIndex, to: range.lowerBound)
+            return CGRect(x: 0.48 - 0.02 * Double(start), y: 0.8, width: 0.02, height: 0.1)
+        }
+
+        let range = try #require(text.range(of: "090"))
+        let fragments = TextRecognizer.comparing([.init(text, line)], with: [reversed])
+        let box = try #require(fragments.first?.bounds(for: range))
+        #expect(abs(box.minX - 0.32) < 0.001)
+        #expect(abs(box.maxX - 0.38) < 0.001)
+    }
+
     @Test func addsAWordThatOnlyTheJapaneseModelFound() {
         let bounds = CGRect(x: 0.1, y: 0.8, width: 0.02, height: 0.1)
         #expect(TextRecognizer.comparing([], with: [.init("A", bounds)]).map(\.text) == ["A"])
