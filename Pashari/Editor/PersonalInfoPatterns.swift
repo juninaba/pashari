@@ -136,9 +136,11 @@ nonisolated struct PersonalInfoPatterns {
             #"(?:[注受]文(?:番号|ID|No\.?)|受注番号|商品(?:番号|コード)|品番|型番"#
                 + #"|(?i:order[ _]?(?:number|no\.?|id|#)|(?<![a-z])(?:sku|isbn)))[ :#]*$"#
         )
-        // A password or token can look like a phone number or a time.
+        // Keep a number after these, even in the column of an order number. A
+        // password or token can also look like a phone number or a time.
         numberLabel = try regex(
-            "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス|郵便)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|(?:tele)?phone|mobile|cell|call)\.?(?:[ _]?(?:number|no\.?|#))?))"# + note + #"[ :=."']*$"#
+            "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス|郵便)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|(?:tele)?phone|mobile|cell|call)\.?(?:[ _]?(?:number|no\.?|#))?)"#
+                + #"|〒|住所|(?:届け?|配送|送付|発送|送り)先|(?i:(?<![a-z])(?:address|contact|ship(?:ping)? to|zip(?: code)?|post(?:al)? ?code)))"# + note + #"[ :=."']*$"#
         )
         pageLabel = try regex(#"(?:(?<![A-Za-z])(?:pp?\.|[Pp]ages?)|ページ|頁|[¥$€£]) ?$"#)
         quantity = try regex(

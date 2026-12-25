@@ -146,7 +146,7 @@ nonisolated enum PersonNameFinder {
 
     /// The model sometimes returns codes, headlines or the label itself.
     private static func isPlausible(_ name: String) -> Bool {
-        let labels: Set = ["氏名", "名前", "担当", "電話", "from", "to", "mr.", "password", "dob"]
+        let labels: Set = ["氏名", "名前", "担当", "電話", "name", "from", "to", "mr.", "password", "dob"]
         // OCR can put one digit in a name, as in Kenj1 Tanaka. Don't use
         // isNumber, which is also true for the 一 and 三 in many names.
         let digits = PersonalInfoPatterns.folded(name).count { ("0"..."9").contains($0) }
