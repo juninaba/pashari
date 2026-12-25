@@ -11,7 +11,6 @@ nonisolated struct PersonalInfoPatterns {
     private let knownKeys: NSRegularExpression
     private let secretLink: NSRegularExpression
     private let orderNumber: NSRegularExpression
-    private let followedByPhone: NSRegularExpression
     private let numberLabel: NSRegularExpression
     private let pageLabel: NSRegularExpression
     private let quantity: NSRegularExpression
@@ -137,7 +136,6 @@ nonisolated struct PersonalInfoPatterns {
             #"(?:[注受]文(?:番号|ID|No\.?)|受注番号|商品(?:番号|コード)|品番|型番"#
                 + #"|(?i:order[ _]?(?:number|no\.?|id|#)|(?<![a-z])(?:sku|isbn)))[ :#]*$"#
         )
-        followedByPhone = try regex(#"^[^ ]+ [-+() ]*(?:\d[-() ]*){10,11}(?!\d)"#)
         // A password or token can look like a phone number or a time.
         numberLabel = try regex(
             "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス|郵便)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|(?:tele)?phone|mobile|cell|call)\.?(?:[ _]?(?:number|no\.?|#))?))"# + note + #"[ :=."']*$"#
@@ -184,14 +182,15 @@ nonisolated struct PersonalInfoPatterns {
         let digits = number.filter(\.isNumber)
         if number.first == "+" || number.first == "(" || digits.first == "0" { return true }
         let parts = number.split { !$0.isNumber }.map(String.init)
-        // A phone number can still be in the same column as order numbers, or
-        // follow one on the same line.
-        if labels.contains(where: orderNumber.matches), parts.count < 3 || digits.count > 11 {
-            return followedByPhone.matches(Self.folded(String(text[range.lowerBound...])))
+        // An order number is one word. A phone number can follow it, or be in
+        // the same column.
+        if labels.contains(where: orderNumber.matches), !number.contains(" "), parts.count < 3 || digits.count > 11 {
+            return false
         }
         if parts.count == 1 {
-            // The current Unix time starts with 1, unlike area codes. Only
-            // toll-free numbers can start with 1300 or 1800. OCR can read 0 as 8.
+            // The current Unix time starts with 1. Among phone numbers, only
+            // toll-free ones do: 1300 or 1800, where OCR can read 0 as 8. The
+            // few days in 2011 and 2027 with the same digits are suggested too.
             if digits.count == 10, digits.starts(with: #/1[38][08]{2}/#) { return true }
             return !(digits.first == "1" && [10, 13].contains(digits.count))
         }
@@ -199,7 +198,7 @@ nonisolated struct PersonalInfoPatterns {
         if parts.map(\.count) == [4, 2, 2] { return false }
         // The end of a quantity or page range never starts with 0, unlike
         // that of many postcodes.
-        if parts.count == 2, parts[0].count <= 4, parts[1].first != "0" {
+        if parts.count == 2, parts[0].count <= 4, parts[1].count <= 6, parts[1].first != "0" {
             let after = Self.folded(String(text[range.upperBound...]))
             return !(quantity.matches(after) || labels.contains(where: pageLabel.matches))
         }
