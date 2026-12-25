@@ -8,6 +8,9 @@ nonisolated struct SameTextSearch {
     /// The term without the quotes around it, as in 'Will'.
     private let word: [Character]
     private let length: Int
+    /// Where the only word starts when it is short. Names such as Will, Mark
+    /// and Page are also everyday words.
+    private let everydayWordStart: Int?
     /// "it" and "IT", or "Al" and "AI", are as likely to be different words.
     private var allowsMisreadings: Bool { length >= 3 }
 
@@ -17,6 +20,9 @@ nonisolated struct SameTextSearch {
         let isQuote = { (character: Character) in "'\"".contains(character) }
         word = Array(term.drop(while: isQuote).reversed().drop(while: isQuote).reversed())
         length = term.count { $0.isLetter || $0.isNumber }
+        let isMark = { (character: Character) in !character.isLetter && !character.isNumber }
+        let letters = word.drop(while: isMark).reversed().drop(while: isMark)
+        everydayWordStart = letters.count < 6 && letters.allSatisfy(\.isCased) ? word.firstIndex(where: \.isCased) : nil
     }
 
     struct Match: Hashable {
@@ -28,18 +34,38 @@ nonisolated struct SameTextSearch {
     }
 
     func matches(in text: [Character]) -> [Match] {
-        var matches = text.ranges(of: term).map { Match(range: $0) }
-        guard allowsMisreadings else { return matches }
-        var start = 0
-        while start < text.count {
-            if isBoundary(start, in: text), let match = misreading(from: start, in: text) {
-                if !matches.contains(match) { matches.append(match) }
-                start = match.range.upperBound
-            } else {
-                start += 1
+        text.indices.flatMap { start in
+            var matches: [Match] = []
+            if text[start...].starts(with: term) { matches.append(Match(range: start..<start + term.count)) }
+            if allowsMisreadings, isBoundary(start, in: text), let match = misreading(from: start, in: text) {
+                matches.append(match)
             }
+            return matches
         }
-        return matches
+    }
+
+    /// Keep one selectable match per place: at the full name when the source
+    /// covers "Smith" and "Alice Smith", and over all of 10:10:10 for 10:10.
+    static func merged(_ matches: [Match]) -> [Match] {
+        var merged: [Match] = []
+        for match in matches.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+            guard let last = merged.last, match.range.lowerBound < last.range.upperBound else {
+                merged.append(match)
+                continue
+            }
+            var joined = last
+            if match.range.lowerBound == last.range.lowerBound {
+                joined.lostBefore = max(last.lostBefore, match.lostBefore)
+            }
+            if match.range.upperBound == last.range.upperBound {
+                joined.lostAfter = max(last.lostAfter, match.lostAfter)
+            } else if match.range.upperBound > last.range.upperBound {
+                joined.lostAfter = match.lostAfter
+            }
+            joined.range = last.range.lowerBound..<max(last.range.upperBound, match.range.upperBound)
+            merged[merged.count - 1] = joined
+        }
+        return merged
     }
 
     // MARK: - Characters that are always the same
@@ -110,13 +136,14 @@ nonisolated struct SameTextSearch {
 
     private func isKatakana(_ character: Character) -> Bool { character != "・" && ("ァ"..."ー").contains(character) }
 
-    /// Names such as Will, Mark and Page are also everyday words.
-    private func isEverydayWord(_ first: Character) -> Bool {
-        word.count < 6 && word.allSatisfy(\.isCased) && first != word[0] && first.lowercased() == word[0].lowercased()
+    private func isEverydayWord(at start: Int, in text: [Character]) -> Bool {
+        guard let everydayWordStart, start + everydayWordStart < text.count else { return false }
+        let (first, other) = (word[everydayWordStart], text[start + everydayWordStart])
+        return first != other && first.lowercased() == other.lowercased()
     }
 
     private func misreading(from start: Int, in text: [Character]) -> Match? {
-        guard !isEverydayWord(text[start]) else { return nil }
+        guard !isEverydayWord(at: start, in: text) else { return nil }
         var match = Match(range: start..<start)
         var index = start
         var position = 0
@@ -153,7 +180,8 @@ nonisolated struct SameTextSearch {
 
     /// Vision can drop the apostrophe of O'Neill, but She'll isn't Shell.
     private func isElision(_ index: Int, in text: [Character]) -> Bool {
-        index > 0 && index < text.count && text[index] == "'" && isBoundary(index - 1, in: text)
+        index > 0 && index < text.count && text[index] == "'"
+            && text[index - 1].isCased && isBoundary(index - 1, in: text)
     }
 
     /// The narrow letters at the start of "Illinois" or in "William".

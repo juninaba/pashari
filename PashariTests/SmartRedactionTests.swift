@@ -228,7 +228,8 @@ struct SmartRedactionTests {
         ("邉\u{E0100}見", ["邉見", "辺見"]),
         ("ﾃﾞｻﾞｲﾝ商会", ["デザイン商会"]), ("(株)ABC", ["(株) ABC", "（株）ABC", "（株） ABC"]),
         ("ＡＢＣ－１２３", ["ABC-123", "ABC−123"]), ("(03) 1234-5678", ["（03） 1234－5678"]),
-        ("O'Neill", ["O’Neill", "O’ Neill", "ONeill", "0'Neill"]), ("Isla O'Brien", ["Isla OBrien"]), ("ABC （東京）", ["ABC（東京）"]), ("ID：1042", ["ID : 1042", "ID: 1042"]),
+        ("O'Neill", ["O’Neill", "O’ Neill", "ONeill", "0'Neill"]), ("Isla O'Brien", ["Isla OBrien"]),
+        ("ABC （東京）", ["ABC（東京）"]), ("ID：1042", ["ID : 1042", "ID: 1042"]),
     ])
     func matchesOtherFormsOfTheSameCharacters(source: String, others: [String]) throws {
         #expect(try readings(of: source, in: others) == others)
@@ -253,8 +254,10 @@ struct SmartRedactionTests {
         ("Phase III", ["Phase II", "Phase IV"]), ("Phase IIl", ["Phase Il"]),
         ("Neil", ["Nell", "Nail"]), ("mail", ["mall"]), ("Ian", ["Lan", "ITALIAN", "italian"]),
         ("Will", ["will", "Bill", "Wall"]), ("AI", ["Al", "ai"]), ("‘AI’", ["Al"]), ("10", ["IO", "lo"]),
-        ("A11", ["All"]), ("C10", ["CIO"]), ("ID-①", ["ID-⑩", "ID-10"]), ("'Will'", ["will"]), ("Shell", ["She'll"]), ("荘司", ["庄司"]), ("藤田", ["滕田"]), ("PROJ-1041", ["PROJ-104|100"]),
-        ("バンク", ["パンク"]), ("一人", ["メーカー人気"]), ("サンプル", ["サンブルク"]),
+        ("A11", ["All"]), ("C10", ["CIO"]), ("ID-①", ["ID-⑩", "ID-10"]), ("PROJ-1041", ["PROJ-104|100"]),
+        ("'Will'", ["will"]), ("(Will)", ["(will)"]), ("Shell", ["She'll"]), ("5'11\"", ["511"]),
+        ("荘司", ["庄司"]), ("藤田", ["滕田"]),
+        ("バンク", ["パンク"]), ("一人前", ["メーカー人前"]), ("サンプル", ["サンブルク"]),
     ])
     func keepsLookalikeNamesAndNumbersApart(source: String, others: [String]) throws {
         #expect(try readings(of: source, in: others).isEmpty)
@@ -286,15 +289,36 @@ struct SmartRedactionTests {
         #expect(boxes.first?.minX == 185) // Reaches over both letters lost from Illinois.
     }
 
-    @Test func keepsColumnsApartAroundPunctuation() throws {
+    @Test(arguments: ["-100", "－100"])
+    func keepsColumnsApartAroundPunctuation(right: String) throws {
         let fragments: [TextRecognizer.Fragment] = [
             .init("Q1-100", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
             .init("Q1", CGRect(x: 0.1, y: 0.5, width: 0.1, height: 0.1)),
-            .init("-100", CGRect(x: 0.4, y: 0.5, width: 0.2, height: 0.1)),
+            .init(right, CGRect(x: 0.4, y: 0.5, width: 0.2, height: 0.1)),
         ]
         let source = CGRect(x: 75, y: 115, width: 130, height: 30)
         #expect(try SmartRedaction.sameText(under: source)
             .boxes(in: fragments, visibleRect: crop, excluding: [source]).isEmpty)
+    }
+
+    @Test func coversATimeThatOverlapsAnEarlierMatch() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("10:10", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
+            .init("10：", CGRect(x: 0.1, y: 0.5, width: 0.1, height: 0.1)),
+            .init("10:10", CGRect(x: 0.4, y: 0.5, width: 0.2, height: 0.1)),
+        ]
+        let source = CGRect(x: 75, y: 115, width: 130, height: 30)
+        let boxes = try SmartRedaction.sameText(under: source)
+            .boxes(in: fragments, visibleRect: crop, excluding: [source]) { fragment in
+                let width = fragment.bounds.width / CGFloat(fragment.text.count)
+                return fragment.text.indices.enumerated().map { number, _ in
+                    CGRect(x: fragment.bounds.minX + CGFloat(number) * width, y: fragment.bounds.minY,
+                           width: width, height: fragment.bounds.height)
+                }
+            }
+        let time = SmartRedaction.imageRect(fragments[2].bounds, in: crop)
+        #expect(boxes.count == 1)
+        #expect(boxes.first?.contains(time) == true)
     }
 
     @Test func aSingleNameDoesNotMatchAcrossWordsOrColumns() throws {

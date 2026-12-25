@@ -47,21 +47,7 @@ nonisolated enum SmartRedaction {
             let searches = terms.map(SameTextSearch.init)
             found = try lines.map { line in
                 try Task.checkCancellation()
-                var matches: [SameTextSearch.Match] = []
-                for match in searches.flatMap({ $0.matches(in: line.characters) }) {
-                    // Two readings of the source can find the same words.
-                    if let index = matches.firstIndex(where: { $0.range == match.range }) {
-                        matches[index].lostBefore = max(matches[index].lostBefore, match.lostBefore)
-                        matches[index].lostAfter = max(matches[index].lostAfter, match.lostAfter)
-                    } else {
-                        matches.append(match)
-                    }
-                }
-                // A single source can cover both "Smith" and "Alice Smith".
-                // Keep one selectable match at the full name.
-                return matches.filter { match in
-                    !matches.contains { $0.range != match.range && $0.range.contains(match.range) }
-                }
+                return SameTextSearch.merged(searches.flatMap { $0.matches(in: line.characters) })
             }
         }
 
@@ -153,7 +139,12 @@ private nonisolated struct SearchText {
                 // spaces where a Japanese name switches scripts, around the
                 // punctuation of a full-width font, or inside an email.
                 if case .sameText = search, separated, let previous {
-                    separated = previous.isASCII && character.isASCII
+                    // A full-width dash can also start the next column.
+                    let isNewFragment = positions.last?.fragment != number
+                    let isASCII = { (character: Character) in
+                        character.isASCII || (isNewFragment && SameTextSearch.fold(character) == "-")
+                    }
+                    separated = isASCII(previous) && isASCII(character)
                         && !"@.,:;)".contains(previous) && !"@.,:;(".contains(character)
                 }
                 if separated, !characters.isEmpty {
