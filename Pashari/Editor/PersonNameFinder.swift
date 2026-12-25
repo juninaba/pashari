@@ -95,7 +95,7 @@ nonisolated enum PersonNameFinder {
     static func ranges(of names: [String], in lines: [String]) -> [[Range<String.Index>]] {
         let letters = lines.map(Letters.init)
         var results = lines.map { _ in [Range<String.Index>]() }
-        for name in Set(names) {
+        for name in Set(names) where isPlausible(name) {
             var found = letters.map { $0.ranges(of: name, allowingMistake: false) }
             if found.allSatisfy(\.isEmpty) {
                 found = letters.map { $0.ranges(of: name, allowingMistake: true) }
@@ -115,6 +115,15 @@ nonisolated enum PersonNameFinder {
             Set(ranges).filter { range in !ranges.contains { $0 != range && $0.contains(range) } }
                 .sorted { $0.lowerBound < $1.lowerBound }
         }
+    }
+
+    /// The model sometimes returns codes, headlines or the label itself.
+    private static func isPlausible(_ name: String) -> Bool {
+        let labels: Set = ["氏名", "名前", "担当", "電話", "from", "to", "mr.", "password", "dob"]
+        // isNumber is also true for the 一 and 三 in many names.
+        return !PersonalInfoPatterns.folded(name).contains { ("0"..."9").contains($0) } && !labels.contains(name.lowercased())
+            // Names this long, such as 勅使河原 慎太郎, come with a space.
+            && !(name.count > 6 && name.allSatisfy(\.isHan))
     }
 
     private struct Letters {

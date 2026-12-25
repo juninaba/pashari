@@ -463,6 +463,11 @@ struct PersonNameFinderTests {
         ("山口", "山口県 山口さん", ["山口"]),
         ("John Doe", "No people here", []),
         ("、", "a、b", []),
+        ("三浦くん", "三浦くんも来る", ["三浦"]),
+        ("小川千尋様", "氏名 小川 千尋 様", ["小川 千尋"]),
+        ("Password", "Password hunter2!", []),
+        ("698603d", "PR #67 698603d", []),
+        ("東京都知事選挙", "東京都知事選挙", []),
     ])
     func findsTheNameAsWrittenInTheImage(name: String, line: String, expected: [String]) {
         #expect(PersonNameFinder.ranges(of: [name], in: [line])[0].map { String(line[$0]) } == expected)
