@@ -21,18 +21,19 @@ final class PermissionGuideController {
         var now: () -> ContinuousClock.Instant = { .now }
     }
 
-    /// How long System Settings may take to open its window.
-    private static let launchTimeout: Duration = .seconds(15)
+    /// How long the guide may stay hidden, because System Settings never
+    /// opened or the user went on to something else. Later it would come
+    /// back over a page that has nothing to do with it.
+    private static let hiddenTimeout: Duration = .seconds(120)
 
     private let environment: Environment
     private let style: PermissionGuideStyle
     private var card: PermissionGuidePanel?
     private var arrow: PermissionGuideArrowPanel?
     private var tracking: Task<Void, Never>?
-    private var startedAt: ContinuousClock.Instant?
     private var lastPermissionCheck: ContinuousClock.Instant?
-    private var hasSeenSettings = false
-    private var hasSeenSettingsInFront = false
+    private var hiddenSince: ContinuousClock.Instant?
+    private var hasBeenShown = false
 
     var isActive: Bool { card != nil }
     var isVisible: Bool { card?.isVisible == true }
@@ -44,6 +45,9 @@ final class PermissionGuideController {
     }
 
     func show() {
+        // A capture shortcut pressed during a drag must not close the window
+        // that the drag comes from.
+        guard card?.isDragging != true else { return }
         prepare()
         environment.openSettings()
         tracking = Task { [weak self] in
@@ -51,7 +55,7 @@ final class PermissionGuideController {
             // look often enough for the guide to keep up with a drag.
             while !Task.isCancelled, let self, self.isActive {
                 self.update()
-                try? await Task.sleep(for: .milliseconds(33))
+                try? await Task.sleep(for: .milliseconds(self.isVisible ? 33 : 500))
             }
         }
     }
@@ -67,7 +71,7 @@ final class PermissionGuideController {
         card.onDragStart = { [weak self] in self?.arrow?.orderOut(nil) }
         self.card = card
         arrow = style == .dragIcon ? PermissionGuideArrowPanel() : nil
-        startedAt = environment.now()
+        hiddenSince = environment.now()
     }
 
     func close() {
@@ -77,16 +81,15 @@ final class PermissionGuideController {
         card = nil
         arrow?.close()
         arrow = nil
-        startedAt = nil
         lastPermissionCheck = nil
-        hasSeenSettings = false
-        hasSeenSettingsInFront = false
+        hiddenSince = nil
+        hasBeenShown = false
     }
 
     /// Follows the window once. A drag from the card must not lose its
     /// window, so nothing changes while one runs.
     func update() {
-        guard let card, let startedAt, !card.isDragging else { return }
+        guard let card, !card.isDragging else { return }
         let now = environment.now()
 
         if lastPermissionCheck.map({ now - $0 >= .seconds(1) }) ?? true {
@@ -98,29 +101,24 @@ final class PermissionGuideController {
             }
         }
 
-        guard let settingsFrame = environment.settingsFrame() else {
-            hide()
-            let gaveUp = hasSeenSettings
-                ? !environment.isSettingsRunning()
-                : now - startedAt > Self.launchTimeout
-            if gaveUp {
-                Log.guide.info("System Settings is gone")
-                close()
+        // Stay out of the way while the user works in another app.
+        if environment.isSettingsFrontmost(), let settingsFrame = environment.settingsFrame() {
+            hiddenSince = nil
+            place(card, beside: settingsFrame)
+            if !hasBeenShown {
+                hasBeenShown = true
+                card.announce()
             }
             return
         }
-        hasSeenSettings = true
-
-        // Stay out of the way while the user works in another app. Until
-        // System Settings has come to the front once, it may still be
-        // on its way there.
-        let isInFront = environment.isSettingsFrontmost()
-        hasSeenSettingsInFront = hasSeenSettingsInFront || isInFront
-        guard isInFront || !hasSeenSettingsInFront else {
-            hide()
-            return
+        card.orderOut(nil)
+        arrow?.orderOut(nil)
+        let hiddenSince = hiddenSince ?? now
+        self.hiddenSince = hiddenSince
+        if now - hiddenSince > Self.hiddenTimeout || (hasBeenShown && !environment.isSettingsRunning()) {
+            Log.guide.info("System Settings is gone, or was left")
+            close()
         }
-        place(card, beside: settingsFrame)
     }
 
     private func place(_ card: PermissionGuidePanel, beside settingsFrame: CGRect) {
@@ -142,11 +140,6 @@ final class PermissionGuideController {
         } else {
             arrow?.orderOut(nil)
         }
-    }
-
-    private func hide() {
-        card?.orderOut(nil)
-        arrow?.orderOut(nil)
     }
 
     /// The display that holds most of the window.

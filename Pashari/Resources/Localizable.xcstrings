@@ -631,6 +631,16 @@
         }
       }
     },
+    "On, but captures still fail? Reopen Pashari, or remove it with − and capture again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンなのに撮れないときは、Pashariを開き直すか、「−」で消してもう一度撮影"
+          }
+        }
+      }
+    },
     "Open Save Folder" : {
       "localizations" : {
         "ja" : {
@@ -1421,6 +1431,16 @@
         }
       }
     },
+    "Turn on Pashari for screen recording" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面収録でPashariをオンにしてください"
+          }
+        }
+      }
+    },
     "Turn on Pashari under Privacy & Security > Microphone in System Settings." : {
       "localizations" : {
         "ja" : {
@@ -1437,16 +1457,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "システム設定の「プライバシーとセキュリティ」>「マイク」でPashariをオンにするか、マイクなしで録画を続けてください。"
-          }
-        }
-      }
-    },
-    "Turn on the switch for Pashari" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pashariのスイッチをオンにしてください"
           }
         }
       }

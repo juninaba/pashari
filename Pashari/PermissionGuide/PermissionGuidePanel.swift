@@ -36,6 +36,18 @@ final class PermissionGuidePanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    /// The card never takes the focus, so VoiceOver would not notice it.
+    func announce() {
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: guideView.texts.joined(separator: "\n"),
+                .priority: NSAccessibilityPriorityLevel.high.rawValue,
+            ]
+        )
+    }
 }
 
 final class PermissionGuideView: NSView {
@@ -44,8 +56,15 @@ final class PermissionGuideView: NSView {
 
     private static let margin: CGFloat = 9
     private let paper = NSView()
-    private let title = NSTextField(labelWithString: String(localized: "Turn on the switch for Pashari"))
+    private let title = NSTextField(labelWithString: String(localized: "Turn on Pashari for screen recording"))
     private let hint: NSTextField
+    /// For a permission that reaches Pashari only once it starts again, and
+    /// for an entry left over from an older version, which looks turned on.
+    private let recovery = NSTextField(labelWithString: String(
+        localized: "On, but captures still fail? Reopen Pashari, or remove it with − and capture again."
+    ))
+
+    var texts: [String] { [title, hint, recovery].map(\.stringValue) }
 
     init(style: PermissionGuideStyle) {
         icon = AppIconDragView(isDraggable: style == .dragIcon)
@@ -59,6 +78,8 @@ final class PermissionGuideView: NSView {
         title.font = .systemFont(ofSize: 15, weight: .bold)
         hint.font = .systemFont(ofSize: 12.5)
         hint.textColor = .secondaryLabelColor
+        recovery.font = .systemFont(ofSize: 11)
+        recovery.textColor = .secondaryLabelColor
 
         closeButton.isBordered = false
         closeButton.imagePosition = .imageOnly
@@ -69,7 +90,7 @@ final class PermissionGuideView: NSView {
             .init(pointSize: 18, weight: .regular).applying(.init(paletteColors: [.white, .systemGray]))
         )
 
-        let text = NSStackView(views: [title, hint])
+        let text = NSStackView(views: [title, hint, recovery])
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = 5
@@ -90,7 +111,7 @@ final class PermissionGuideView: NSView {
             paper.bottomAnchor.constraint(equalTo: bottomAnchor),
             content.topAnchor.constraint(equalTo: paper.topAnchor, constant: 9),
             content.bottomAnchor.constraint(equalTo: paper.bottomAnchor, constant: -9),
-            icon.heightAnchor.constraint(equalTo: content.heightAnchor),
+            content.heightAnchor.constraint(equalToConstant: 70),
             content.leadingAnchor.constraint(equalTo: paper.leadingAnchor),
             content.trailingAnchor.constraint(equalTo: paper.trailingAnchor),
             closeButton.centerXAnchor.constraint(equalTo: paper.trailingAnchor, constant: -3),

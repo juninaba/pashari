@@ -9,8 +9,9 @@ struct PermissionGuideLayout: Equatable {
     /// The card with the icon and the text.
     let cardFrame: CGRect
     /// Where the arrow goes that runs down from the card into the list, or
-    /// nil when the card is not above the window. The page has a second list
-    /// below, for audio only, and an arrow from there would point into it.
+    /// nil when it would point elsewhere: from below the window into the
+    /// second list, which is for audio only, or from a card that the edge of
+    /// the screen has pushed aside.
     let arrowFrame: CGRect?
 
     /// Above the window if there is room, next to the list that counts, or
@@ -31,7 +32,7 @@ struct PermissionGuideLayout: Equatable {
             ),
             size: cardSize
         )
-        arrowFrame = fitsAbove
+        arrowFrame = fitsAbove && cardFrame.maxX == settingsFrame.maxX
             ? CGRect(
                 x: cardFrame.minX + 60,
                 y: cardFrame.minY - Self.arrowSize.height,

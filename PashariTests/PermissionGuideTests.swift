@@ -43,6 +43,12 @@ struct PermissionGuideTests {
         #expect(screen.contains(layout(settings: settings).cardFrame))
     }
 
+    @Test(arguments: [CGFloat(1200), -600])
+    func aCardPushedAsideByTheEdgeOfTheScreenHasNoArrow(x: CGFloat) {
+        let layout = layout(settings: CGRect(x: x, y: 100, width: 720, height: 500))
+        #expect(layout.arrowFrame == nil)
+    }
+
     // MARK: - Style
 
     @Test(arguments: [(14, 0), (26, 7), (27, 0), (27, 2)])
@@ -91,11 +97,11 @@ struct PermissionGuideTests {
         lazy var controller = PermissionGuideController(
             environment: .init(
                 openSettings: {},
-                settingsFrame: { self.frame },
-                isSettingsRunning: { self.isRunning },
-                isSettingsFrontmost: { self.isFrontmost },
-                isGranted: { self.isGranted },
-                now: { self.now }
+                settingsFrame: { [unowned self] in frame },
+                isSettingsRunning: { [unowned self] in isRunning },
+                isSettingsFrontmost: { [unowned self] in isFrontmost },
+                isGranted: { [unowned self] in isGranted },
+                now: { [unowned self] in now }
             ),
             style: .dragIcon
         )
@@ -117,9 +123,9 @@ struct PermissionGuideTests {
         #expect(guide.isVisible)
         let first = try #require(guide.cardFrame)
 
-        system.frame = settings.offsetBy(dx: -40, dy: 15)
+        system.frame = settings.offsetBy(dx: -40, dy: 0)
         guide.update()
-        #expect(guide.cardFrame == first.offsetBy(dx: -40, dy: 15))
+        #expect(guide.cardFrame == first.offsetBy(dx: -40, dy: 0))
 
         system.isFrontmost = false
         guide.update()
@@ -128,17 +134,6 @@ struct PermissionGuideTests {
         system.isFrontmost = true
         guide.update()
         #expect(guide.isVisible)
-    }
-
-    @Test func theGuideShowsBeforeSystemSettingsComesToTheFront() {
-        let system = FakeSystem()
-        defer { system.controller.close() }
-        system.frame = settings
-        system.isFrontmost = false
-        system.controller.prepare()
-
-        system.controller.update()
-        #expect(system.controller.isVisible)
     }
 
     @Test func theGuideEndsOnceThePermissionIsThere() {
@@ -168,14 +163,16 @@ struct PermissionGuideTests {
         #expect(!system.controller.isActive)
     }
 
-    @Test func theGuideGivesUpWhenSystemSettingsNeverOpens() {
+    @Test(arguments: [nil, CGRect(x: 300, y: 250, width: 720, height: 500)])
+    func theGuideEndsAfterStayingHiddenForLong(frame: CGRect?) {
         let system = FakeSystem()
-        system.isRunning = false
+        system.frame = frame
+        system.isFrontmost = false
         system.controller.prepare()
         system.controller.update()
-        #expect(system.controller.isActive)
+        #expect(system.controller.isActive && !system.controller.isVisible)
 
-        system.now += .seconds(16)
+        system.now += .seconds(121)
         system.controller.update()
         #expect(!system.controller.isActive)
     }
