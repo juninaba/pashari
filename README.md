@@ -190,7 +190,11 @@ one with **Redact**.
 Right-click a screenshot thumbnail and choose **Remove Background**, or
 click the magic wand next to Crop in the editor. Pashari finds the subjects
 on your Mac and shows a checkerboard where the background is transparent.
-To isolate one subject, crop around it first.
+
+If it finds several subjects, it asks which ones to keep. Click a subject to
+switch it on or off, or use the arrow keys and Space. Then click **Keep** or
+press Return. Escape cancels. Subjects that touch may count as one; crop
+around the one you want first.
 
 The image keeps its dimensions and your marks stay editable. Press ⌘Z to
 bring the background back. Copy or save the transparent PNG, or choose

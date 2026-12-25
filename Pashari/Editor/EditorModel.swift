@@ -59,7 +59,16 @@ final class EditorModel {
     }
     @ObservationIgnored private var redactionTask: Task<Void, Never>?
 
-    var canEdit: Bool { !isBusy && redactionReview == nil }
+    var subjectReview: SubjectReview? {
+        didSet {
+            onDocumentChange?()
+            if let box = subjectReview?.currentBox, let oldValue, box != oldValue.currentBox {
+                onRevealRedaction?(box)
+            }
+        }
+    }
+
+    var canEdit: Bool { !isBusy && redactionReview == nil && subjectReview == nil }
 
     /// The mark picked with the select tool. Not part of the undo history:
     /// selecting something is not a change to the picture.

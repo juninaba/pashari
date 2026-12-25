@@ -1,4 +1,5 @@
-import CoreGraphics
+import AppKit
+import Carbon.HIToolbox
 import CoreVideo
 @testable import Pashari
 import Testing
@@ -104,5 +105,119 @@ struct CutoutEdgeTests {
             data: nil, width: 240, height: 200, bitsPerComponent: 8, bytesPerRow: 240 * 4,
             space: Self.displayP3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
+    }
+}
+
+@MainActor
+struct SubjectReviewTests {
+    /// The left half of the picture, a wide gap, and a small box on the right.
+    private let outlines = [
+        CGPath(rect: CGRect(x: 0, y: 0, width: 0.5, height: 1), transform: nil),
+        CGPath(rect: CGRect(x: 0.75, y: 0.5, width: 0.25, height: 0.5), transform: nil),
+    ]
+
+    /// 200 by 100 points, cropped to 100 by 50 at (40, 20).
+    private func makeEditor() -> AnnotationEditorWindowController {
+        let editor = AnnotationEditorWindowController(screenshot: Screenshot(
+            image: TestImages.make(width: 200, height: 100), scale: 1, capturedAt: Date()
+        ))
+        editor.model.add(.rectangle(CGRect(x: 50, y: 30, width: 20, height: 10)))
+        editor.model.crop(to: CGRect(x: 40, y: 20, width: 100, height: 50))
+        return editor
+    }
+
+    private func find(cut: @escaping @Sendable (Set<Int>) async throws -> CGImage) -> (CGImage) async throws -> FoundSubjects {
+        { [outlines] _ in FoundSubjects(outlines: outlines, cut: cut) }
+    }
+
+    @Test func severalSubjectsWaitForAChoiceAndOnlyThePickedOnesAreKept() async throws {
+        let editor = makeEditor()
+        let model = editor.model
+        let before = model.document
+        let search = try #require(editor.removeBackground(using: find { indices in
+            #expect(indices == [1])
+            return await TestImages.make(width: 100, height: 50, background: .init(red: 0, green: 0, blue: 0, alpha: 0))
+        }))
+        await search.value
+
+        #expect(model.subjectReview?.selected == [0, 1])
+        #expect(!model.isBusy && !model.screenshot.isCutout)
+        #expect(editor.window.firstResponder === editor.canvas)
+        // Nothing else may start or change until the choice is made.
+        #expect(model.startSmartRedaction(.personalInfo) == nil)
+        #expect(editor.removeBackground() == nil)
+        model.undo()
+        #expect(model.document == before)
+
+        click(CGPoint(x: 20, y: 20), in: editor)
+        #expect(model.subjectReview?.selected == [1])
+        let cut = try #require(editor.keepSelectedSubjects())
+        #expect(model.isRemovingBackground && model.subjectReview == nil)
+        await cut.value
+
+        #expect(model.screenshot.isCutout)
+        #expect(model.screenshot.pointSize == CGSize(width: 100, height: 50))
+        #expect(model.document.annotations.map(\.shape) == [.rectangle(CGRect(x: 10, y: 10, width: 20, height: 10))])
+        model.undo()
+        #expect(model.document == before && !model.screenshot.isCutout)
+    }
+
+    @Test func theKeyboardChoosesTooAndNothingIsCutWithoutASubject() async throws {
+        let editor = makeEditor()
+        let model = editor.model
+        await editor.removeBackground(using: find { _ in throw CaptureError.noSubject })?.value
+
+        press(kVK_Space, in: editor)
+        #expect(model.subjectReview?.selected == [1])
+        press(kVK_RightArrow, in: editor)
+        press(kVK_Space, in: editor)
+        #expect(model.subjectReview?.selected.isEmpty == true)
+        press(kVK_Return, in: editor)
+        #expect(model.subjectReview != nil && !model.isBusy)
+        press(kVK_Escape, in: editor)
+        #expect(model.subjectReview == nil && model.canEdit && !model.screenshot.isCutout)
+    }
+
+    @Test func closingWhileChoosingReturnsThePictureWithItsBackground() async throws {
+        let editor = makeEditor()
+        var returned: Screenshot?
+        editor.onClose = { returned = $0 }
+        await editor.removeBackground(using: find { _ in throw CaptureError.noSubject })?.value
+        #expect(editor.model.subjectReview != nil)
+        editor.window.close()
+
+        #expect(returned?.isCutout == false)
+        #expect(returned?.pointSize == CGSize(width: 100, height: 50))
+    }
+
+    @Test func aClickInAGapPicksTheSubjectAroundItButNotOverAnother() {
+        let ring = CGMutablePath()
+        ring.addRect(CGRect(x: 0, y: 0, width: 1, height: 1))
+        ring.move(to: CGPoint(x: 0.1, y: 0.1))
+        ring.addLines(between: [(0.1, 0.1), (0.1, 0.9), (0.9, 0.9), (0.9, 0.1)].map { CGPoint(x: $0.0, y: $0.1) })
+        ring.closeSubpath()
+        let inside = CGPath(rect: CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2), transform: nil)
+        let review = SubjectReview(
+            subjects: FoundSubjects(outlines: [ring, inside]) { _ in throw CaptureError.noSubject },
+            area: CGRect(x: 100, y: 0, width: 100, height: 100)
+        )
+
+        #expect(review.index(at: CGPoint(x: 120, y: 50)) == 0)
+        #expect(review.index(at: CGPoint(x: 150, y: 50)) == 1)
+        #expect(review.index(at: CGPoint(x: 50, y: 50)) == nil)
+    }
+
+    private func click(_ point: CGPoint, in editor: AnnotationEditorWindowController) {
+        editor.canvas.mouseDown(with: NSEvent.mouseEvent(
+            with: .leftMouseDown, location: editor.canvas.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: editor.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )!)
+    }
+
+    private func press(_ keyCode: Int, in editor: AnnotationEditorWindowController) {
+        editor.canvas.keyDown(with: NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: editor.window.windowNumber,
+            context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(keyCode)
+        )!)
     }
 }

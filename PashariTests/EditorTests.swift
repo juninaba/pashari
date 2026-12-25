@@ -485,10 +485,12 @@ struct EditorWindowTests {
         let task = try #require(editor.removeBackground { image in
             #expect(image.width == 320 && image.height == 200)
             #expect(TestImages.pixel(of: image, x: 100, y: 80) == .blue)
-            return TestImages.make(
-                width: 320, height: 200, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
-                patchRect: CGRect(x: 190, y: 40, width: 110, height: 120)
-            )
+            return FoundSubjects(outlines: [CGPath(rect: CGRect(x: 0, y: 0, width: 1, height: 1), transform: nil)]) { _ in
+                await TestImages.make(
+                    width: 320, height: 200, background: .init(red: 0, green: 0, blue: 0, alpha: 0),
+                    patchRect: CGRect(x: 190, y: 40, width: 110, height: 120)
+                )
+            }
         })
         await task.value
         let result = try model.flattened()
