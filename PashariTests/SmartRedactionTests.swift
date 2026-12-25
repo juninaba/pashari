@@ -252,7 +252,7 @@ struct SmartRedactionTests {
         ("PROJ-1042", ["PROJ-1043", "PROJ-1024", "PROJ-142"]), ("tanaka01", ["tanaka02", "tanaka10"]),
         ("090-1234-5678", ["090-1234-5679", "080-1234-5678"]), ("Room 111", ["Room 11", "Room 101"]),
         ("Phase III", ["Phase II", "Phase IV"]), ("Phase IIl", ["Phase Il"]),
-        ("Neil", ["Nell", "Nail"]), ("mail", ["mall"]), ("Ian", ["Lan", "ITALIAN", "italian"]),
+        ("Neil", ["Nell", "Nail"]), ("ALI", ["All items"]), ("NEIL", ["Nell"]), ("mail", ["mall"]), ("Ian", ["Lan", "ITALIAN", "italian"]),
         ("Will", ["will", "Bill", "Wall"]), ("AI", ["Al", "ai"]), ("‘AI’", ["Al"]), ("10", ["IO", "lo"]),
         ("A11", ["All"]), ("C10", ["CIO"]), ("ID-①", ["ID-⑩", "ID-10"]), ("PROJ-1041", ["PROJ-104|100"]),
         ("'Will'", ["will"]), ("(Will)", ["(will)"]), ("Shell", ["She'll"]), ("5'11\"", ["511"]),
@@ -289,11 +289,11 @@ struct SmartRedactionTests {
         #expect(boxes.first?.minX == 185) // Reaches over both letters lost from Illinois.
     }
 
-    @Test(arguments: ["-100", "－100"])
-    func keepsColumnsApartAroundPunctuation(right: String) throws {
+    @Test(arguments: [("Q1-100", "Q1", "-100"), ("Q1-100", "Ｑ１", "－100"), ("10:00", "10：", "00:01"), ("1,234", "1，", "234")])
+    func keepsColumnsApartAroundPunctuation(term: String, left: String, right: String) throws {
         let fragments: [TextRecognizer.Fragment] = [
-            .init("Q1-100", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
-            .init("Q1", CGRect(x: 0.1, y: 0.5, width: 0.1, height: 0.1)),
+            .init(term, CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
+            .init(left, CGRect(x: 0.1, y: 0.5, width: 0.1, height: 0.1)),
             .init(right, CGRect(x: 0.4, y: 0.5, width: 0.2, height: 0.1)),
         ]
         let source = CGRect(x: 75, y: 115, width: 130, height: 30)
@@ -301,24 +301,9 @@ struct SmartRedactionTests {
             .boxes(in: fragments, visibleRect: crop, excluding: [source]).isEmpty)
     }
 
-    @Test func coversATimeThatOverlapsAnEarlierMatch() throws {
-        let fragments: [TextRecognizer.Fragment] = [
-            .init("10:10", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
-            .init("10：", CGRect(x: 0.1, y: 0.5, width: 0.1, height: 0.1)),
-            .init("10:10", CGRect(x: 0.4, y: 0.5, width: 0.2, height: 0.1)),
-        ]
-        let source = CGRect(x: 75, y: 115, width: 130, height: 30)
-        let boxes = try SmartRedaction.sameText(under: source)
-            .boxes(in: fragments, visibleRect: crop, excluding: [source]) { fragment in
-                let width = fragment.bounds.width / CGFloat(fragment.text.count)
-                return fragment.text.indices.enumerated().map { number, _ in
-                    CGRect(x: fragment.bounds.minX + CGFloat(number) * width, y: fragment.bounds.minY,
-                           width: width, height: fragment.bounds.height)
-                }
-            }
-        let time = SmartRedaction.imageRect(fragments[2].bounds, in: crop)
-        #expect(boxes.count == 1)
-        #expect(boxes.first?.contains(time) == true)
+    @Test func joinsMatchesThatOverlap() {
+        let matches = SameTextSearch(for: Array("10:10")).matches(in: Array("10:10:10"))
+        #expect(SameTextSearch.merged(matches) == [.init(range: 0..<8)])
     }
 
     @Test func aSingleNameDoesNotMatchAcrossWordsOrColumns() throws {

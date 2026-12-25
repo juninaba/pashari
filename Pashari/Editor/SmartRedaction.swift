@@ -72,6 +72,13 @@ nonisolated enum SmartRedaction {
     }
 
     /// Compare gaps in line heights, independent of Retina scale or crop size.
+    static func gap(
+        from previous: TextRecognizer.Fragment, to next: TextRecognizer.Fragment, in crop: CGRect
+    ) -> CGFloat {
+        let lineHeight = min(previous.bounds.height, next.bounds.height) * crop.height
+        return (next.bounds.minX - previous.bounds.maxX) * crop.width / lineHeight
+    }
+
     private func groups(in row: [TextRecognizer.Fragment], crop: CGRect) -> [[TextRecognizer.Fragment]] {
         let maxGap: CGFloat = switch self {
         case .personalInfo: 3
@@ -79,9 +86,7 @@ nonisolated enum SmartRedaction {
         }
         var groups: [[TextRecognizer.Fragment]] = []
         for fragment in row {
-            if let previous = groups.last?.last,
-               (fragment.bounds.minX - previous.bounds.maxX) * crop.width
-                <= maxGap * min(fragment.bounds.height, previous.bounds.height) * crop.height {
+            if let previous = groups.last?.last, Self.gap(from: previous, to: fragment, in: crop) <= maxGap {
                 groups[groups.count - 1].append(fragment)
             } else {
                 groups.append([fragment])
@@ -128,6 +133,9 @@ private nonisolated struct SearchText {
             } else {
                 covered = nil
             }
+            // Vision splits a phrase at gaps of up to about one line height.
+            let isColumn = number > 0
+                && SmartRedaction.gap(from: fragments[number - 1], to: fragment, in: crop) > 1.5
             var separated = true
             for index in part.indices {
                 let character = part[index]
@@ -139,13 +147,12 @@ private nonisolated struct SearchText {
                 // spaces where a Japanese name switches scripts, around the
                 // punctuation of a full-width font, or inside an email.
                 if case .sameText = search, separated, let previous {
-                    // A full-width dash can also start the next column.
-                    let isNewFragment = positions.last?.fragment != number
-                    let isASCII = { (character: Character) in
-                        character.isASCII || (isNewFragment && SameTextSearch.fold(character) == "-")
-                    }
-                    separated = isASCII(previous) && isASCII(character)
-                        && !"@.,:;)".contains(previous) && !"@.,:;(".contains(character)
+                    let startsColumn = isColumn && positions.last?.fragment != number
+                    let left = startsColumn ? SameTextSearch.fold(previous) : previous
+                    let right = startsColumn ? SameTextSearch.fold(character) : character
+                    separated = left.isASCII && right.isASCII
+                        && !(startsColumn ? "@." : "@.,:;)").contains(left)
+                        && !(startsColumn ? "@." : "@.,:;(").contains(right)
                 }
                 if separated, !characters.isEmpty {
                     characters.append(" ")

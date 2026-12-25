@@ -148,6 +148,8 @@ nonisolated struct SameTextSearch {
         var index = start
         var position = 0
         var nearMissesLeft = length >= 4 ? 1 : 0
+        var changesCase = false
+        var swapsLetters = false
         while position < word.count {
             let strokes = narrowLetters(in: word, from: position)
             let found = narrowLetters(in: text, from: index)
@@ -158,6 +160,12 @@ nonisolated struct SameTextSearch {
                 index += found.count
                 if position == word.count { match.lostAfter = lost }
             } else if index < text.count, looksAlike(word[position], text[index]) {
+                let (first, second) = (word[position], text[index])
+                if first != second, first.isCased, second.isCased {
+                    if first.lowercased() == second.lowercased() { changesCase = true } else { swapsLetters = true }
+                }
+                // Both at once would turn ALI into All.
+                if changesCase, swapsLetters { return nil }
                 position += 1
                 index += 1
             } else if isElision(position, in: word) {
