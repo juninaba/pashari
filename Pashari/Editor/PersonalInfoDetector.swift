@@ -35,7 +35,7 @@ nonisolated struct PersonalInfoDetector {
         let neighbours = lines.indices.map { self.neighbours(of: $0, in: frames) }
         // The digits in CVV2 or 暗証番号（4桁） are part of the label.
         let hasDigits = lines.map {
-            PersonalInfoPatterns.folded($0.text).replacing(#/\p{L} ?\([^)]*\)|(?i:cv[cv]2)/#, with: "")
+            PersonalInfoPatterns.folded($0.text).replacing(#/(?:(?i:cv[cv]2)|\p{L})(?: ?\([^)]*\))?/#, with: "")
                 .contains(where: \.isNumber)
         }
         var results: [[Range<String.Index>]] = []

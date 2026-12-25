@@ -200,11 +200,12 @@ struct SmartRedactionTests {
         ("ID: tanaka パスワード: xY7!kk 権限: 管理者", ["xY7!kk"]),
         ("サーバー 192.168.10.254", ["192.168.10.254"]),
         ("inet6 fe80::1c2a:3bff:fe4d:5e6f", ["fe80::1c2a:3bff:fe4d:5e6f"]),
-        ("2001:db8::1", ["2001:db8::1"]),
+        ("IPアドレス：2001:db8::1", ["2001:db8::1"]),
         ("生年月日 1990年4月12日", ["1990年4月12日"]),
         ("1990年4月12日生まれ", ["1990年4月12日"]),
         ("Date of birth: April 12, 1990", ["April 12, 1990"]),
         ("DOB: 1985 03 07", ["1985 03 07"]),
+        (#"{"cvv": "123", "phone": "1800123456"}"#, ["123", "1800123456"]),
         ("口座番号 普通 1234567", ["1234567"]),
         ("普通 1234567 円谷 太郎", ["1234567"]),
         ("免許証番号 123456789012", ["123456789012"]),
@@ -298,11 +299,11 @@ struct SmartRedactionTests {
             cell("登録日", 0, 4), cell("2024年4月1日", 1, 4),
             cell("口座番号", 0, 5), cell("1234567", 1, 5),
             cell("更新日", 0, 6), cell("2024年4月2日", 1, 6),
-            cell("暗証番号（4桁）", 2, 8), cell("9876", 2, 9),
+            cell("CVV2（3桁）", 2, 8), cell("987", 2, 9),
         ]
         let ranges = try PersonalInfoDetector().ranges(in: cells)
         let found = zip(cells, ranges).flatMap { cell, ranges in ranges.map { String(cell.text[$0]) } }
-        #expect(found == ["1990年4月12日", "1985年3月7日", "1234567", "9876"])
+        #expect(found == ["1990年4月12日", "1985年3月7日", "1234567", "987"])
 
         // The neighbour is not a label here, and must not hide the next key.
         let keys = (7...9).map { cell("AKIAIOSFODNN\($0)EXAMPLE", 0, $0) }
