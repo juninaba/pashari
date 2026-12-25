@@ -94,7 +94,7 @@ enum TextRecognizer {
     /// which also finds short words that detection misses.
     private nonisolated static func recognizeTile(_ image: CGImage) throws -> [Fragment] {
         let readings = try read(image, with: .detectedLanguage)
-        let japanese = readings.filter { containsJapanese($0.text) }
+        let japanese = readings.filter { containsJapanese($0.text) && !isMissingAtSign($0.text) }
         try Task.checkCancellation()
         // The time depends on the amount of text, so hide what is settled.
         let rest = covering(japanese.map(\.bounds), in: image) ?? image
@@ -123,6 +123,11 @@ enum TextRecognizer {
         var result = readings
         for line in japanese {
             let same = result.indices.filter { overlaps(result[$0].bounds, line.bounds) }
+            if let index = same.first, same.count == 1, isMissingAtSign(result[index].text), line.text.contains("@"),
+               coveredWidthFraction(of: result[index].bounds, by: [line.bounds]) >= replacementCoverageThreshold {
+                result[index] = line
+                continue
+            }
             if !containsJapanese(line.text), !same.isEmpty {
                 // The other model gives a whole word one box, such as two
                 // addresses with only a comma between them.
@@ -137,6 +142,11 @@ enum TextRecognizer {
             result.append(line)
         }
         return result
+    }
+
+    /// Language detection can take the "@" of an address for a letter.
+    private nonisolated static func isMissingAtSign(_ text: String) -> Bool {
+        !text.contains("@") && text.contains(/[A-Za-z0-9]\.\s?[A-Za-z]{2}/)
     }
 
     /// Leaves out "ー" and "・": the Japanese model also reads dashes and
