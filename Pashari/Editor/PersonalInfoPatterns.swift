@@ -11,6 +11,7 @@ nonisolated struct PersonalInfoPatterns {
     private let knownKeys: NSRegularExpression
     private let secretLink: NSRegularExpression
     private let orderNumber: NSRegularExpression
+    private let followedByPhone: NSRegularExpression
     private let numberLabel: NSRegularExpression
     private let pageLabel: NSRegularExpression
     private let quantity: NSRegularExpression
@@ -100,7 +101,7 @@ nonisolated struct PersonalInfoPatterns {
             "(?<![A-Za-z0-9.-])" + card(#"(?:[2-6]\d{15}|3\d{13,14})"#) + "(?![A-Za-z0-9-])",
             #"(?:カード(?:番号)?|(?i:card(?:[ _]?(?:number|no\.?))?))"# + gapToValue + card(#"\d(?:[-ー ]?\d){12,18}"#) + #"(?!\d)"#,
             #"(?:有効期限|(?i:exp(?:i?r[a-z]{0,6})?\.?(?:[ _]date)?|(?:valid|good)[ _]thru))"# + gapToValue
-                + #"(?<value>[018]\d ?/ ?(?:20)?\d{2}(?: ?\d{3,4}| ?/ ?(?!20)\d{3,4}(?!\d))?|20\d{2} ?/ ?[018]\d)(?!\d|/\d{1,4}(?![\d-]))"#,
+                + #"(?<value>[018]\d ?/ ?(?:20)?\d{2}(?: ?\d{3,4}| ?/ ?(?:\d{3}|(?!20)\d{4})(?!\d))?|20\d{2} ?/ ?[018]\d)(?!\d|/\d{1,4}(?![\d-]))"#,
             #"(?:(?<![A-Za-z])(?i:cvc|cvv)(?:2(?!\d))?|セキュリティ(?:コード|番号)|(?i:security(?=[ _]?code)))(?:[ _]?(?i:code))?"# + gapToValue
                 + #"(?<value>\d{3,4}(?!\d)(?:-\d+)*)"#,
 
@@ -136,9 +137,10 @@ nonisolated struct PersonalInfoPatterns {
             #"(?:[注受]文(?:番号|ID|No\.?)|受注番号|商品(?:番号|コード)|品番|型番"#
                 + #"|(?i:order[ _]?(?:number|no\.?|id|#)|(?<![a-z])(?:sku|isbn)))[ :#]*$"#
         )
+        followedByPhone = try regex(#"^[^ ]+ [-+() ]*(?:\d[-() ]*){10,11}(?!\d)"#)
         // A password or token can look like a phone number or a time.
         numberLabel = try regex(
-            "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス|郵便)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|phone|mobile|cell|toll[- ]free|(?:call|contact)(?: us)?)\.?(?:[ _]?(?:number|no\.?|#))?))"# + note + #"[ :=."']*$"#
+            "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス|郵便)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|(?:tele)?phone|mobile|cell|call)\.?(?:[ _]?(?:number|no\.?|#))?))"# + note + #"[ :=."']*$"#
         )
         pageLabel = try regex(#"(?:(?<![A-Za-z])(?:pp?\.|[Pp]ages?)|ページ|頁|[¥$€£]) ?$"#)
         quantity = try regex(
@@ -184,11 +186,13 @@ nonisolated struct PersonalInfoPatterns {
         let parts = number.split { !$0.isNumber }.map(String.init)
         // A phone number can still be in the same column as order numbers, or
         // follow one on the same line.
-        if labels.contains(where: orderNumber.matches), !number.contains(" 0"),
-           parts.count < 3 || parts.count == 3 && digits.count > 11 { return false }
+        if labels.contains(where: orderNumber.matches), parts.count < 3 || digits.count > 11 {
+            return followedByPhone.matches(Self.folded(String(text[range.lowerBound...])))
+        }
         if parts.count == 1 {
-            // Neither an area code nor a trunk prefix starts with 1, but the
-            // current Unix time does.
+            // The current Unix time starts with 1, unlike area codes. Only
+            // toll-free numbers can start with 1300 or 1800. OCR can read 0 as 8.
+            if digits.count == 10, digits.starts(with: #/1[38][08]{2}/#) { return true }
             return !(digits.first == "1" && [10, 13].contains(digits.count))
         }
         // A date, even if OCR misread the year.
