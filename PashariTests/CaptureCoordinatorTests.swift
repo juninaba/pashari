@@ -170,7 +170,8 @@ struct CaptureCoordinatorTests {
         #expect(feedback == (outcome.map { [$0] } ?? []))
     }
 
-    @Test func textCaptureReportsACopyFailure() async throws {
+    @Test(arguments: [[], ["https://example.com"]])
+    func textCaptureReportsACopyFailure(codes: [String]) async throws {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         let coordinator = CaptureCoordinator(
@@ -179,7 +180,7 @@ struct CaptureCoordinatorTests {
         )
         var feedback: [TextCaptureFeedback] = []
         let task = try #require(coordinator.runTextCapture(
-            readCodes: { _ in [] },
+            readCodes: { _ in codes },
             recognize: { _ in "Hello" },
             copyText: { _ in false },
             showFeedback: { feedback.append($0) }
@@ -214,19 +215,6 @@ struct CaptureCoordinatorTests {
 
         #expect(pasteboard.string(forType: .string) == codes.joined(separator: "\n"))
         #expect(feedback == [expected])
-    }
-
-    @Test func aQRCodeThatCannotBeCopiedOffersNoLink() async throws {
-        let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { true })
-        var feedback: [TextCaptureFeedback] = []
-        let task = try #require(coordinator.runTextCapture(
-            readCodes: { _ in ["https://example.com"] },
-            copyText: { _ in false },
-            showFeedback: { feedback.append($0) }
-        ) { sampleScreenshot })
-        await task.value
-
-        #expect(feedback == [.copyFailed])
     }
 
     @Test func textCaptureStillReadsTextWhenReadingQRCodesFails() async throws {
