@@ -143,7 +143,7 @@ final class EyedropperController: NSObject {
             eyedropper.copy()
         }
         if let canvas, canvas.visibleRect.contains(canvas.convert(event.locationInWindow, from: nil)) {
-            eyedropper.clearArea()
+            eyedropper.look(at: pixel(at: event.locationInWindow), darkest: event.modifierFlags.contains(.option))
         } else {
             // The pointer left the picture during the drag.
             eyedropper.hide()
@@ -188,7 +188,7 @@ final class EyedropperController: NSObject {
         case kVK_ANSI_1: eyedropper.format = .hex
         case kVK_ANSI_2: eyedropper.format = .rgb
         case kVK_ANSI_3: eyedropper.format = .hsl
-        case kVK_Escape where eyedropper.hasArea:
+        case kVK_Escape where eyedropper.hasArea || press != nil:
             press = nil
             eyedropper.clearArea()
         default: return false

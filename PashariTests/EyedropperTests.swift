@@ -254,6 +254,19 @@ struct EyedropperToolTests {
         #expect(editor.overlay.loupe.isHidden)
     }
 
+    @Test func escapeCancelsAPressAndTheMagnifierGoesOnFromThePointer() {
+        let editor = EyedropperHarness(patchRect: CGRect(x: 0, y: 0, width: 100, height: 120))
+
+        editor.mouse(.leftMouseDown, at: CGPoint(x: 10, y: 10))
+        editor.press(kVK_Escape)
+        editor.mouse(.leftMouseDragged, at: CGPoint(x: 60.1, y: 40.1))
+        editor.mouse(.leftMouseUp, at: CGPoint(x: 60.1, y: 40.1))
+
+        #expect(editor.copied.isEmpty)
+        #expect(editor.eyedropper.sample?.pixel == PixelPoint(x: 120, y: 80))
+        #expect(editor.eyedropper.sample?.color == blue)
+    }
+
     /// The area ends at the pointer, not at the pixel that was there before.
     @Test func scrollingDuringADragMovesTheEndOfTheArea() throws {
         let editor = EyedropperHarness()
