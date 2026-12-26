@@ -119,13 +119,13 @@ struct PixelRulerKeyTests {
         #expect(harness.canvas.ruler.guide?.end == end)
     }
 
-    @Test(arguments: [0.25, 0.7, 1, 4] as [CGFloat])
-    func aTremblingPointerGoesOnWithTheMeasurement(zoom: CGFloat) {
+    @Test(arguments: [0.25, 0.7, 1, 4] as [CGFloat], [3, 4.000000000000045] as [CGFloat])
+    func aTremblingPointerGoesOnWithTheMeasurement(zoom: CGFloat, distance: CGFloat) {
         let ruler = PixelRuler(model: PixelRulerImages.twoButtonsModel())
         let harness = makeHarness()
-        let start = CGPoint(x: 45, y: 15)
-        // 3 points on screen, still in the gap.
-        let end = CGPoint(x: 45 + 3 / zoom, y: 15)
+        let start = CGPoint(x: 35, y: 15)
+        // Still in the gap. The second distance is 4, converted at 120%.
+        let end = CGPoint(x: 35 + distance / zoom, y: 15)
 
         #expect(ruler.keyDown(with: harness.keyEvent(keyCode: kVK_LeftArrow), pointer: start, zoom: zoom))
         #expect(ruler.keyDown(with: harness.keyEvent(keyCode: kVK_RightArrow), pointer: end, zoom: zoom))
@@ -271,7 +271,7 @@ struct PixelRulerDragTests {
         #expect(harness.canvas.ruler.guide?.length == 40)
     }
 
-    @Test func aDragBetweenPixelsMeasuresTheSameAtAnyZoom() {
+    @Test func aDragEndingHalfwayBetweenPixelsIsNotAPixelShort() {
         let model = EditorModel(screenshot: Screenshot(
             image: TestImages.make(width: 1000, height: 100), scale: 1, capturedAt: Date()
         ))
@@ -304,6 +304,21 @@ struct PixelRulerDragTests {
         harness.press(keyCode: kVK_RightArrow, modifiers: .shift)
 
         #expect(harness.canvas.ruler.guide?.start == 60)
+        #expect(harness.canvas.ruler.guide?.end == 121)
+    }
+
+    @Test(arguments: [
+        (CGFloat(28), CGFloat(31), 62),  // Short of the button's edge, then past it: a new measurement.
+        (30, 31.5, 30),  // On the edge: the drag goes on.
+    ])
+    func afterADragOnlyTheEdgeItEndedOnMayBeCrossed(dragEnd: CGFloat, pointer: CGFloat, start: Int) {
+        let harness = makeHarness()
+        harness.drag(from: CGPoint(x: 15, y: 15), to: CGPoint(x: dragEnd, y: 15))
+
+        harness.point(at: CGPoint(x: pointer, y: 15))
+        harness.press(keyCode: kVK_RightArrow)
+
+        #expect(harness.canvas.ruler.guide?.start == start)
         #expect(harness.canvas.ruler.guide?.end == 121)
     }
 

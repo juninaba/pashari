@@ -169,8 +169,10 @@ final class PixelRuler {
     /// crosses a boundary.
     private func hasLeft(_ guide: Guide, pointer: CGPoint?, zoom: CGFloat) -> Bool {
         guard let pointer else { return false }
-        if hypot(pointer.x - guidePointer.x, pointer.y - guidePointer.y) * zoom > 4 { return true }
+        if hypot(pointer.x - guidePointer.x, pointer.y - guidePointer.y) * zoom > 4.001 { return true }
 
+        // A drag ends on an edge, so there the pointer may be on either side.
+        let dragEnd = guide.isDragged ? edge(nearest: guidePointer, along: guide.axis) : nil
         func crossesBoundary(along axis: Axis, line: Int) -> Bool {
             let a = pixel(under: guidePointer, along: axis)
             let b = pixel(under: pointer, along: axis)
@@ -179,12 +181,11 @@ final class PixelRuler {
             // of an antialiased edge would look like a boundary of its own.
             return PixelBoundaries.find(
                 in: model.screenshot.image, along: axis, line: line, within: visiblePixels(along: axis)
-            ).contains { $0 > min(a, b) && $0 <= max(a, b) }
+            ).contains { $0 > min(a, b) && $0 <= max(a, b) && (axis != guide.axis || $0 != dragEnd) }
         }
         let across: Axis = guide.axis == .horizontal ? .vertical : .horizontal
-        if crossesBoundary(along: across, line: pixel(under: guidePointer, along: guide.axis)) { return true }
-        // A drag ends on an edge, so there the pointer may be on either side.
-        return !guide.isDragged && crossesBoundary(along: guide.axis, line: pixel(under: pointer, along: across))
+        return crossesBoundary(along: across, line: pixel(under: guidePointer, along: guide.axis))
+            || crossesBoundary(along: guide.axis, line: pixel(under: pointer, along: across))
     }
 
     // MARK: - Pixels
