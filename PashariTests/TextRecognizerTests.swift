@@ -377,7 +377,7 @@ struct TextRecognizerTests {
         await model.startSmartRedaction(.personalInfo)?.value
         #expect(model.redactionReview?.boxes.count == 9)
         model.applySmartRedaction()
-        let result = try model.flattened().image
+        let pixel = TestImages.pixelReader(for: try model.flattened().image)
 
         // Boxes are solid black, so the background must be gone as well.
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
@@ -387,7 +387,7 @@ struct TextRecognizerTests {
             let baseline = 65 + row * 65
             for x in stride(from: Int(left) + 2, to: Int(right) - 2, by: 2) {
                 let covered = stride(from: baseline - 18, through: baseline + 4, by: 2).allSatisfy {
-                    TestImages.pixel(of: result, x: x, y: $0) == black
+                    pixel(x, $0) == black
                 }
                 #expect(covered, "\(value) shows at x \(x)")
             }

@@ -137,8 +137,7 @@ nonisolated struct PersonalInfoPatterns {
             #"(?:[注受]文(?:番号|ID|No\.?)|受注番号|商品(?:番号|コード)|品番|型番"#
                 + #"|(?i:order[ _]?(?:number|no\.?|id|#)|(?<![a-z])(?:sku|isbn)))[ :#]*$"#
         )
-        // Keep a number after these, even in the column of an order number. A
-        // password or token can also look like a phone number or a time.
+        // A labelled phone number, password or token can look like a time.
         numberLabel = try regex(
             "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス|郵便)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|(?:tele)?phone|mobile|cell|call|contact)\.?(?:[ _]?(?:number|no\.?|#|番号))?)"#
                 + #"|〒|住所|(?:届け?|配送|送付|発送|送り|宛)先|(?i:(?<![a-z])(?:address|ship(?:ping)? to|zip(?: ?code)?|post(?:al)? ?code)))"# + note + #"[ :=."']*$"#
@@ -176,18 +175,20 @@ nonisolated struct PersonalInfoPatterns {
     /// NSDataDetector also accepts order numbers, times and quantities. Only
     /// reject what cannot be a phone number or postcode, or is labelled as
     /// something else: a wrong suggestion is safer than a missed number.
-    func isPhoneNumber(_ range: Range<String.Index>, in text: String, after contexts: [String] = []) -> Bool {
+    func isPhoneNumber(_ range: Range<String.Index>, in text: String, after left: String?, below header: String?) -> Bool {
         let number = Self.folded(String(text[range]))
         let before = Self.folded(String(text[..<range.lowerBound]))
-        let labels = before.allSatisfy(\.isWhitespace) ? contexts.map(Self.folded) : [before]
+        let atStart = before.allSatisfy(\.isWhitespace)
+        let rowLabel = atStart ? left.map(Self.folded) : before
+        let labels = [rowLabel, atStart ? header.map(Self.folded) : nil].compactMap { $0 }
         if labels.contains(where: numberLabel.matches) { return true }
 
         let digits = number.filter(\.isNumber)
         if number.first == "+" || number.first == "(" || digits.first == "0" { return true }
         let parts = number.split { !$0.isNumber }.map(String.init)
-        // An order number is one word. A phone number can follow it, or be in
-        // the same column.
-        if labels.contains(where: orderNumber.matches), !number.contains(" "), parts.count < 3 || digits.count > 11 {
+        // Only a label on this row identifies an order number. A phone or
+        // postcode can appear further down the same column.
+        if let rowLabel, orderNumber.matches(rowLabel), !number.contains(" "), parts.count < 3 || digits.count > 11 {
             return false
         }
         if parts.count == 1 {

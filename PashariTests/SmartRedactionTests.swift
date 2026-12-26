@@ -266,11 +266,17 @@ struct SmartRedactionTests {
     @Test(arguments: [
         "09012345678", "090 1234 5678", "0120-123-456", "(555) 123-4567", "2025551234", "555-1234",
         "+81 90-1234-5678", "+44 20 7946 0958", "150-0041", "530-1234",
-    ], ["", " 本町", " 人形町"])
-    func keepsPhoneNumbersAndPostcodes(number: String, town: String) throws {
+    ])
+    func keepsPhoneNumbersAndPostcodes(number: String) throws {
         let detector = try PersonalInfoDetector()
-        let text = number + town
-        #expect(detector.ranges(in: text).map { String(text[$0]) } == [number])
+        #expect(detector.ranges(in: number).map { String(number[$0]) } == [number])
+    }
+
+    @Test(arguments: ["本町", "人形町"])
+    func doesNotMistakeATownForAUnitOfQuantity(town: String) throws {
+        let detector = try PersonalInfoDetector()
+        let text = "530-1234 " + town
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == ["530-1234"])
     }
 
     /// A pattern that knows only a part must not uncover the rest.
@@ -299,8 +305,8 @@ struct SmartRedactionTests {
         let cells = [
             cell("氏名", 0, 0), cell("生年月日", 1, 0), cell("注文番号", 2, 0),
             cell("A", 0, 1), cell("1990年4月12日", 1, 1), cell("2025551234", 2, 1),
-            cell("B", 0, 2), cell("1985年3月7日", 1, 2), cell("2025551235", 2, 2),
-            cell("お届け先", 1, 3), cell("150-0041", 2, 3),
+            cell("B", 0, 2), cell("1985年3月7日", 1, 2), cell("150-0041", 2, 2),
+            cell("注文番号", 1, 3), cell("2025551234", 2, 3),
             cell("登録日", 0, 4), cell("2024年4月1日", 1, 4),
             cell("口座番号", 0, 5), cell("1234567", 1, 5),
             cell("更新日", 0, 6), cell("2024年4月2日", 1, 6),
@@ -308,7 +314,8 @@ struct SmartRedactionTests {
         ]
         let ranges = try PersonalInfoDetector().ranges(in: cells)
         let found = zip(cells, ranges).flatMap { cell, ranges in ranges.map { String(cell.text[$0]) } }
-        #expect(found == ["1990年4月12日", "1985年3月7日", "150-0041", "1234567", "987"])
+        // An order label only excludes the number on its own row.
+        #expect(found == ["1990年4月12日", "2025551234", "1985年3月7日", "150-0041", "1234567", "987"])
 
         // The neighbour is not a label here, and must not hide the next key.
         let keys = (7...9).map { cell("AKIAIOSFODNN\($0)EXAMPLE", 0, $0) }

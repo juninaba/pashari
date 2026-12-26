@@ -38,14 +38,17 @@ nonisolated struct PersonalInfoDetector {
             PersonalInfoPatterns.folded($0.text).replacing(#/(?:(?i:cv[cv]2)|\p{L})(?: ?[*※])?(?: ?\([^)]*\))?/#, with: "")
                 .contains(where: \.isNumber)
         }
+        func label(at index: Int?) -> String? {
+            guard let index, lines[index].text.utf16.count <= 30 else { return nil }
+            return lines[index].text
+        }
         var results: [[Range<String.Index>]] = []
         for (i, line) in lines.enumerated() {
             try Task.checkCancellation()
             // In a column, the label is the last line above that has no digits.
             var header = neighbours[i].above
             while let line = header, hasDigits[line] { header = neighbours[line].above }
-            let labels = [neighbours[i].left, header].compactMap { $0.map { lines[$0].text } }.filter { $0.utf16.count <= 30 }
-            results.append(ranges(in: line.text, after: labels))
+            results.append(ranges(in: line.text, after: label(at: neighbours[i].left), below: label(at: header)))
         }
         // A city and postcode may only be recognized with the street above
         // them. Keep nearby, left-aligned lines together, even in a table.
@@ -111,8 +114,7 @@ nonisolated struct PersonalInfoDetector {
         return (left, above)
     }
 
-    /// `labels` are the neighbouring cells that may describe this text.
-    func ranges(in text: String, after labels: [String] = []) -> [Range<String.Index>] {
+    func ranges(in text: String, after left: String? = nil, below header: String? = nil) -> [Range<String.Index>] {
         // These substitutions preserve the UTF-16 offsets used by NSDataDetector.
         let input = text.replacingOccurrences(of: "＠", with: "@").replacingOccurrences(of: "’", with: "'")
         // Leave intact addresses and URLs to the detector. OCR sometimes
@@ -173,7 +175,7 @@ nonisolated struct PersonalInfoDetector {
                     default: return nil
                     }
                 }
-                guard patterns.isPhoneNumber(range, in: text, after: labels) else { return nil }
+                guard patterns.isPhoneNumber(range, in: text, after: left, below: header) else { return nil }
                 // Vision can read a vertical separator as 1 and attach
                 // the following digits to a Japanese mobile number.
                 if match.resultType == .phoneNumber,
@@ -211,7 +213,8 @@ nonisolated struct PersonalInfoDetector {
             }
             return link.lowerBound..<text.index(link.upperBound, offsetBy: symbols.count)
         }
-        secrets += ([""] + labels).flatMap { patterns.ranges(in: text, after: $0) }.filter { secret in
+        let labels = ["", left, header].compactMap { $0 }
+        secrets += labels.flatMap { patterns.ranges(in: text, after: $0) }.filter { secret in
             !links.contains { link in
                 // A key can take the punctuation after the link along.
                 link.contains(secret.lowerBound) && secret.lowerBound != link.lowerBound
