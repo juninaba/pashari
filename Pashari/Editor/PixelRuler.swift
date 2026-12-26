@@ -77,7 +77,7 @@ final class PixelRuler {
     // MARK: - Mouse
 
     /// `shown` is the part of the picture on screen. All points are image
-    /// points, inside the visible part of the picture.
+    /// points. A drag may leave the picture; the measurement stops at its edge.
     func mouseDown(at point: CGPoint, zoom: CGFloat, shown: CGRect) {
         if isLabel(at: point, zoom: zoom, shown: shown) {
             keepGuide()

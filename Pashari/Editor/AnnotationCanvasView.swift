@@ -379,7 +379,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         let point = imagePoint(of: event)
 
         if ruler.isDragging {
-            ruler.mouseDragged(to: point)
+            ruler.mouseDragged(to: unclampedImagePoint(of: event))
         } else if case .pen(let points) = draft?.shape {
             draft?.shape = .pen(points + [point])
         } else if activeResize != nil {
@@ -406,7 +406,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
-        ruler.mouseUp(at: imagePoint(of: event))
+        ruler.mouseUp(at: unclampedImagePoint(of: event))
         finishDrag()
 
         let viewPoint = convert(event.locationInWindow, from: nil)

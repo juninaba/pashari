@@ -306,6 +306,23 @@ struct PixelRulerDragTests {
         #expect(harness.canvas.ruler.guide?.end == 100)
     }
 
+    @Test func aDragPastTheImageKeepsItsDirectionAndItsEnd() {
+        let harness = makeHarness()
+        // Inside the image, this drag is higher than it is wide.
+        harness.drag(from: CGPoint(x: 98, y: 15), to: CGPoint(x: 110, y: 18))
+
+        #expect(harness.canvas.ruler.guide?.axis == .horizontal)
+        #expect(harness.canvas.ruler.guide?.start == 196)
+        #expect(harness.canvas.ruler.guide?.end == 200)
+
+        // Far from where the button was released, but not from the edge.
+        harness.point(at: CGPoint(x: 98, y: 15))
+        harness.press(keyCode: kVK_LeftArrow)
+
+        #expect(harness.canvas.ruler.guide?.start == 180)
+        #expect(harness.canvas.ruler.guide?.end == 197)
+    }
+
     @Test func theArrowKeysFinishARoughDrag() {
         let harness = makeHarness()
         // A little inside the gap on the left, a little past it on the right.
