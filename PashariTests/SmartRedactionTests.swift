@@ -281,7 +281,7 @@ struct SmartRedactionTests {
         ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("パスワード（10桁） ", "1456789230"), ("電話 ", "1234567890"),
         ("注文番号 ", "1234 090-1234-5678"), ("注文番号 ", "2026-001 150-0041"), ("Page ", "1 8005551234"),
         ("パスワード※ ", "abc12345"), ("生年月日 必須 ", "1990/04/12"),
-        ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true-Love9"),
+        ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true&Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
         ("", "https://example.com/?tokenValue=abc123XYZ"),
         ("", "https://example.com/login?pass=hunter2!!"), ("Password ", "123456789!"),

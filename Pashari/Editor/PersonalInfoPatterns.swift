@@ -84,7 +84,7 @@ nonisolated struct PersonalInfoPatterns {
             // A password can contain spaces, and OCR can add them. After a
             // colon, take everything up to other text or the next label.
             "(?:" + password + ")」?" + note + #" ?[=:「] ?(?<value>"#
-                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional|forgot|reset|change)(?:[\s;,)?|&]|$))"#
+                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional|forgot|reset|change)(?:[\s;,)?|]|&[\w.-]+=|$))"#
                 + "(?!" + rule + #")(?=[^\s、。]*[A-Za-z0-9])"# + word
                 + #"(?: (?![A-Za-z_ ]{1,20}[=:])(?=[!-~\p{Latin}])"# + word + ")*)",
             // Without a colon, "Password settings" is more likely.
