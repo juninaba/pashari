@@ -13,6 +13,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     let canvas: AnnotationCanvasView
     private let printView: EditorPrintView
     private let showError: @MainActor (Error, String) -> Void
+    private let playCutoutSound: @MainActor () -> Void
     private let scrollView = NSScrollView()
     private lazy var toolbar = NSHostingView(
         rootView: EditorToolbarView(
@@ -48,9 +49,16 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         self.init(model: EditorModel(screenshot: screenshot))
     }
 
-    init(model: EditorModel, showError: @escaping @MainActor (Error, String) -> Void = ErrorAlert.show(_:title:)) {
+    init(
+        model: EditorModel,
+        showError: @escaping @MainActor (Error, String) -> Void = ErrorAlert.show(_:title:),
+        playCutoutSound: @escaping @MainActor () -> Void = {
+            if Preferences.playsCutoutSound() { CutoutSound.play() }
+        }
+    ) {
         self.model = model
         self.showError = showError
+        self.playCutoutSound = playCutoutSound
         canvas = AnnotationCanvasView(model: model)
         printView = EditorPrintView(canvas: canvas)
         let screen = NSScreen.underMouse ?? NSScreen.main
@@ -219,6 +227,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
                 }
                 let image = try await remove(source.image)
                 model.applyCutout(image)
+                playCutoutSound()
             } catch {
                 showError(error, String(localized: "The background could not be removed"))
             }
