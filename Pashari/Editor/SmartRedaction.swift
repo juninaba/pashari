@@ -323,22 +323,4 @@ private extension TextRecognizer.Fragment {
         guard let first = covered.first, let last = covered.last else { return nil }
         return first..<text.index(after: last)
     }
-
-    /// Accurate OCR can give every character of a word the same rectangle.
-    /// If fast OCR cannot read it, divide only that shared span among its characters.
-    nonisolated func estimatedCharacterBoxes() -> [CGRect] {
-        let boxes = text.indices.map { bounds(for: $0..<text.index(after: $0)) ?? bounds }
-        var characters: [CGRect] = []
-        while characters.count < boxes.count {
-            let start = characters.count
-            let box = boxes[start]
-            let end = boxes[start...].firstIndex { $0 != box } ?? boxes.endIndex
-            let width = box.width / CGFloat(end - start)
-            for offset in 0..<(end - start) {
-                let x = box.minX + CGFloat(offset) * width
-                characters.append(CGRect(x: x, y: box.minY, width: width, height: box.height))
-            }
-        }
-        return characters
-    }
 }
