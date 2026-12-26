@@ -128,7 +128,7 @@ nonisolated enum CutoutEdge {
 
         // What the two colours do not explain is the subject's own detail.
         let detail = pixel - subject.color * share - background.color * (1 - share)
-        let color = (subject.color + share * detail).clamped(lowerBound: .zero, upperBound: .one)
+        let color = (subject.color + detail).clamped(lowerBound: .zero, upperBound: .one)
         return premultiplied(SIMD4(color, 1), by: share)
     }
 
