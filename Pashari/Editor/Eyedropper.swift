@@ -197,14 +197,15 @@ final class Eyedropper {
 
     private func copy(_ color: PickedColor) {
         let code = format.code(for: color)
+        confirmation?.cancel()
         guard copyText(code) else {
+            justCopied = nil
             NSSound.beep()
             return
         }
         lastCopied = color
         justCopied = code
         announce(String(localized: "Copied \(code)"), priority: .high)
-        confirmation?.cancel()
         confirmation = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }

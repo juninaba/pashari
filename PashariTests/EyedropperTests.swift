@@ -227,6 +227,7 @@ struct EyedropperToolTests {
         editor.mouse(.leftMouseDown, at: CGPoint(x: 10.1, y: 10.1))
         editor.mouse(.leftMouseDragged, at: CGPoint(x: 19.9, y: 19.9))
         #expect(editor.eyedropper.sample?.area == CGRect(x: 20, y: 20, width: 20, height: 20))
+        editor.press(kVK_Return)
         editor.mouse(.leftMouseUp, at: CGPoint(x: 19.9, y: 19.9))
 
         #expect(editor.copied == ["#800080"])
@@ -251,6 +252,16 @@ struct EyedropperToolTests {
         editor.mouse(.leftMouseUp, at: CGPoint(x: 130, y: 70))
 
         #expect(editor.copied == ["#FF0000"])
+        #expect(editor.overlay.loupe.isHidden)
+    }
+
+    @Test func theMagnifierStaysAwayWhenTheWindowWentToTheBackDuringAPress() {
+        let editor = EyedropperHarness()
+        editor.mouse(.leftMouseDown, at: CGPoint(x: 10, y: 10))
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: editor.controller.window)
+        editor.mouse(.leftMouseUp, at: CGPoint(x: 10, y: 10))
+
+        #expect(editor.copied.isEmpty)
         #expect(editor.overlay.loupe.isHidden)
     }
 
@@ -508,11 +519,12 @@ struct EyedropperToolTests {
 
     @Test func aFailedCopyIsNotConfirmed() {
         let editor = EyedropperHarness()
+        editor.click(at: CGPoint(x: 10, y: 10))
+        #expect(editor.eyedropper.justCopied != nil)
         editor.eyedropper.copyText = { _ in false }
 
         editor.click(at: CGPoint(x: 10, y: 10))
 
-        #expect(editor.eyedropper.lastCopied == nil)
         #expect(editor.eyedropper.justCopied == nil)
     }
 

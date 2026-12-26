@@ -142,6 +142,8 @@ final class EyedropperController: NSObject {
             press = nil
             eyedropper.copy()
         }
+        // Put away already when the window went to the back during the press.
+        guard eyedropper.sample != nil else { return }
         if let canvas, canvas.visibleRect.contains(canvas.convert(event.locationInWindow, from: nil)) {
             eyedropper.look(at: pixel(at: event.locationInWindow), darkest: event.modifierFlags.contains(.option))
         } else {
@@ -181,7 +183,8 @@ final class EyedropperController: NSObject {
         case kVK_UpArrow: step(x: 0, y: -1, modifiers)
         case kVK_DownArrow: step(x: 0, y: 1, modifiers)
         case kVK_Return, kVK_ANSI_KeypadEnter:
-            guard !event.isARepeat else { return true }
+            // During a press, letting go of the button copies.
+            guard !event.isARepeat, press == nil else { return true }
             eyedropper.setPicksDarkest(modifiers.contains(.option))
             eyedropper.copy()
         // The same places on every keyboard, also where digits need Shift.
