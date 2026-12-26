@@ -40,8 +40,9 @@ enum QRCodeReader {
         // another page.
         let page = text[site.upperBound...]
             .replacingOccurrences(of: "%(?![0-9A-Fa-f]{2})", with: "%25", options: .regularExpression)
-            .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
-            .compactMap { $0.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(["%"])) }
+            // As a Character, a # joins a combining mark after it.
+            .unicodeScalars.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+            .compactMap { String($0).addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(["%"])) }
             .joined(separator: "#")
         guard
             let url = URL(string: text[site] + page),
