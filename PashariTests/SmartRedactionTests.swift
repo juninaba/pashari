@@ -86,6 +86,20 @@ struct SmartRedactionTests {
         #expect(boxes.allSatisfy { $0.maxX < 280 })
     }
 
+    @Test func readsARowWithATallHeadlineOutOfOrder() throws {
+        // The headline joins all three into one row, so a line can come
+        // before the one above it.
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("PIN", CGRect(x: 0.04, y: 0.74, width: 0.04, height: 0.128)),
+            .init("1234", CGRect(x: 0.144, y: 0.862, width: 0.05, height: 0.02)),
+            .init("Headline", CGRect(x: 0.4, y: 0.79, width: 0.48, height: 0.18)),
+        ]
+        let crop = CGRect(x: 0, y: 0, width: 500, height: 500)
+        #expect(throws: Never.self) {
+            try SmartRedaction.personalInfo.boxes(in: fragments, visibleRect: crop, excluding: [])
+        }
+    }
+
     @Test func excludesOpeningHoursBelowAStreetAddress() throws {
         let ranges = try PersonalInfoDetector().ranges(in: [
             ("123 Main St", CGRect(x: 10, y: 0, width: 150, height: 20)),
@@ -170,6 +184,141 @@ struct SmartRedactionTests {
         let match = try #require(boxes.first)
         #expect(match.contains(CGPoint(x: 85, y: 130)))
         #expect(match.contains(CGPoint(x: 310, y: 130)))
+    }
+
+    @Test(arguments: [
+        ("カード番号 4111-1111-1111-1111", ["4111-1111-1111-1111"]),
+        ("4242 4242 4242 4242", ["4242 4242 4242 4242"]),
+        ("Card 3782-822463-10005", ["3782-822463-10005"]),
+        ("Card: 4111 - 1111 - 1111 - 1111 / 12/29 / 123", ["4111 - 1111 - 1111 - 1111 / 12/29 / 123"]),
+        ("有効期限 12/29／CVC 123", ["12/29", "123"]),
+        ("OPENAI_API_KEY=sk-proj-9aB3xQ7LmN0pR2sT5vW8yZ1c", ["sk-proj-9aB3xQ7LmN0pR2sT5vW8yZ1c"]),
+        ("ghp_16C7e42F292c6912E7710c838347Ae178B4a", ["ghp_16C7e42F292c6912E7710c838347Ae178B4a"]),
+        ("AKIAIOSFODNN7EXAMPLE", ["AKIAIOSFODNN7EXAMPLE"]),
+        ("npm_ExampleExampleExample4Example", ["npm_ExampleExampleExample4Example"]),
+        ("password: hunter2!", ["hunter2!"]),
+        ("Passphrase: correct horse battery", ["correct horse battery"]),
+        ("ID: tanaka パスワード: xY7!kk 権限: 管理者", ["xY7!kk"]),
+        ("Server 192.168.10.254", ["192.168.10.254"]),
+        ("inet6 fe80::1c2a:3bff:fe4d:5e6f", ["fe80::1c2a:3bff:fe4d:5e6f"]),
+        ("IPアドレス：2001:db8::1", ["2001:db8::1"]),
+        ("生年月日 1990年4月12日", ["1990年4月12日"]),
+        ("1990年4月12日生まれ", ["1990年4月12日"]),
+        ("Date of birth: April 12, 1990", ["April 12, 1990"]),
+        ("DOB: 1985 03 07", ["1985 03 07"]),
+        (#"{"date_of_birth": "1990-04-12", "phone_number": "1614960123"}"#, ["1990-04-12", "1614960123"]),
+        ("口座番号 普通 1234567", ["1234567"]),
+        ("普通 1234567 円谷 太郎", ["1234567"]),
+        ("免許証番号 第 123456789012号", ["123456789012"]),
+        ("マイナンバー 1234 5678 9012", ["1234 5678 9012"]),
+        ("https://example.com/reset?token=abc123XYZ", ["https://example.com/reset?token=abc123XYZ"]),
+        ("http://192.168.0.1:8080/admin", ["192.168.0.1"]),
+        ("postgres://admin:s3cr3t@localhost:5432/app", ["s3cr3t"]),
+    ])
+    func findsDetailsWithAFixedShape(text: String, expected: [String]) throws {
+        let detector = try PersonalInfoDetector()
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == expected)
+    }
+
+    /// Vision returned these while reading generated screenshots.
+    @Test(arguments: [
+        ("OPENAL_API_KEY=", "sk-proj-9aB3xQ7LmNOpR2sT 5vW8yZ1c"),
+        ("0PENAI_API_KEY=", "sk-pro】-9aB3xQ7LmNepR2sT5vw8yZ1c"),
+        ("OPENAI_API_KEY=", "sk—prоj—9аВЗ×Q7LmNØpR2sТ5vW8yZ1c"), // Cyrillic letters
+        ("aws_secret_access_key = ", "wJal rXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"),
+        ("", "ghp_16C7e 42F292c6912E7710c838347Ae178B4a"),
+        ("", "AKIAIOSFODNN7 EXAMPLE"),
+        ("password： ", "hunter 2！"),
+        ("Card: ", "411111111111111112/29"),
+        ("", "https://example.com/？code＝abc123XYZ"),
+        ("Password ", "trØub4dor&3"),
+        ("inet6 ", "fe80： ：1c2a:3bff:fe4d : 5e6f"),
+        ("inet6 ", "fe80:1c2a:3bff:fe4d:5e6f"),
+        ("inet ", "10.0.0.288"),
+        ("Date of birth： ", "Apri1 12， 1990"),
+        ("生年月日：", "1985/83/87"),
+        ("マイナンバー ", "1234 ,5678 9012"),
+        ("個人番号（マイナンバー）: ", "123456789012"),
+        ("有効期限：", "12/29123"),
+        ("https://example.com/？", "email=alice@example.com"),
+        ("IP：", "１９２．１６８．１．１"),
+    ])
+    func findsTheWholeValueDespiteOCRMistakes(label: String, value: String) throws {
+        let detector = try PersonalInfoDetector()
+        // The emoji checks that offsets survive the character replacements.
+        let text = "🔑 " + label + value + "、電話：090-1234-5678"
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == [value, "090-1234-5678"])
+    }
+
+    @Test(arguments: [
+        "注文番号 1234567890", "Order #2025551234", "1700000000", "100-2000件", "100-2000円程度", "p. 100-1234",
+        "2826-12-24 18:38:45", "更新日 2024年4月12日", "有効期限 2026年12月31日まで", "Version 1.2.3.4",
+        "12:34:56:78", "a1:b2:c3:d4:e5:f6", "550e8400-e29b-41d4-a716-446655440000", "sk-learn", "password: string",
+        "パスワード 8文字以上", "パスワード: 英数字8文字以上", "Password: Forgot password?", "Reset your password", "Forgot password? Click here",
+        "普通 1000円", "パスワード 2023/01/05 に変更",
+        "https://example.com/docs?page=2&key=updated_at&max_tokens=4096.", "https://example.com/4111111111111111",
+        "https://example.com/stock?code=7203", "https://example.com/?show_password=false&lang=en Log in",
+    ])
+    func leavesOrdinaryNumbersAndTextVisible(text: String) throws {
+        #expect(try PersonalInfoDetector().ranges(in: text).isEmpty)
+    }
+
+    @Test(arguments: [
+        "09012345678", "090 1234 5678", "0120-123-456", "(555) 123-4567", "2025551234", "555-1234",
+        "+81 90-1234-5678", "+44 20 7946 0958", "150-0041", "530-1234",
+    ])
+    func keepsPhoneNumbersAndPostcodes(number: String) throws {
+        let detector = try PersonalInfoDetector()
+        #expect(detector.ranges(in: number).map { String(number[$0]) } == [number])
+    }
+
+    @Test(arguments: ["本町", "人形町"])
+    func doesNotMistakeATownForAUnitOfQuantity(town: String) throws {
+        let detector = try PersonalInfoDetector()
+        let text = "530-1234 " + town
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == ["530-1234"])
+    }
+
+    /// A pattern that knows only a part must not uncover the rest.
+    @Test(arguments: [
+        ("", "alice+cvc123@example.com"), ("", "alice+192.168.1.1@example.com"),
+        ("口座番号 ", "10120-12345671"), ("口座番号 ", "123 04 56"), ("Account number: ", "1234 0123 4567"),
+        ("Phone number: ", "1614960123"), ("", "1800123456"), ("期限切れ ", "2025 4111 1111 1111 1111"), ("CVV", "2345"),
+        ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("パスワード（10桁） ", "1456789230"), ("電話 ", "1234567890"),
+        ("注文番号 ", "1234 090-1234-5678"), ("注文番号 ", "2026-001 150-0041"), ("Page ", "1 8005551234"),
+        ("パスワード※ ", "abc12345"), ("生年月日 必須 ", "1990/04/12"),
+        ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true&Love9"),
+        ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
+        ("", "https://example.com/login?pass=hunter2!!"), ("Password ", "123456789!"),
+    ])
+    func coversTheWholeValue(label: String, value: String) throws {
+        let detector = try PersonalInfoDetector()
+        let text = label + value
+        #expect(detector.ranges(in: text).map { String(text[$0]) } == [value])
+    }
+
+    @Test func usesLabelsFromTheCellToTheLeftOrAbove() throws {
+        func cell(_ text: String, _ column: Int, _ row: Int) -> (text: String, frame: CGRect) {
+            (text, CGRect(x: 20 + column * 300, y: row * 50, width: 180, height: 24))
+        }
+        let cells = [
+            cell("氏名", 0, 0), cell("生年月日", 1, 0), cell("注文番号", 2, 0),
+            cell("A", 0, 1), cell("1990年4月12日", 1, 1), cell("2025551234", 2, 1),
+            cell("B", 0, 2), cell("1985年3月7日", 1, 2), cell("150-0041", 2, 2),
+            cell("注文番号", 1, 3), cell("2025551234", 2, 3),
+            cell("登録日", 0, 4), cell("2024年4月1日", 1, 4),
+            cell("口座番号", 0, 5), cell("1234567", 1, 5),
+            cell("更新日", 0, 6), cell("2024年4月2日", 1, 6),
+            cell("CVV2（3桁）", 2, 8), cell("987", 2, 9),
+        ]
+        let ranges = try PersonalInfoDetector().ranges(in: cells)
+        let found = zip(cells, ranges).flatMap { cell, ranges in ranges.map { String(cell.text[$0]) } }
+        // Under an order label, a number with a separator can be a postcode.
+        #expect(found == ["1990年4月12日", "1985年3月7日", "150-0041", "1234567", "987"])
+
+        // The neighbour is not a label here, and must not hide the next key.
+        let keys = (7...9).map { cell("AKIAIOSFODNN\($0)EXAMPLE", 0, $0) }
+        #expect(try PersonalInfoDetector().ranges(in: keys).map(\.count) == [1, 1, 1])
     }
 
     @Test(arguments: [true, false], ["@", "＠"])
@@ -459,6 +608,83 @@ struct SmartRedactionTests {
                 visibleRect: crop, excluding: []
             )
         }
+    }
+}
+
+/// The language model itself is not needed for these.
+struct PersonNameFinderTests {
+    @Test(arguments: [
+        ("山田太郎", "担当 山田 太郎 様", ["山田 太郎"]), // The model drops spaces,
+        ("高木誠", "髙木 誠 / 田中商事", ["髙木 誠"]), // replaces old characters,
+        ("Kenji Tanaka", "Kenj1 Tanaka 10:32", ["Kenj1 Tanaka"]), // corrects OCR mistakes
+        ("中村様", "中村様から返信", ["中村"]), // and keeps titles.
+        ("Alice Smith", "ALICE SMITH", ["ALICE SMITH"]),
+        ("Alice Smith", "Alice Smith wrote: Thanks, Alice", ["Alice Smith", "Alice"]),
+        ("Will Smith", "It will ship when Will is back", ["Will"]),
+        ("Bob", "Bobby and Bob", ["Bob"]),
+        ("林", "林さん、林檎、林様、小林", ["林", "林"]),
+        ("山口", "山口県 山口市長", ["山口"]),
+        ("リー ウェイ", "シリーズ リー ウェイ", ["リー ウェイ"]),
+        ("田中 さん", "お客さん 田中さん", ["田中"]),
+        ("John Doe", "No people here", []),
+        ("、", "a、b", []),
+        ("三浦くん", "三浦くんも来る", ["三浦"]),
+        ("小川千尋様", "氏名 小川 千尋 様", ["小川 千尋"]),
+        ("Password", "Password hunter2!", []),
+        ("698603d", "PR #67 698603d", []),
+        ("東京都知事選挙", "東京都知事選挙", []),
+    ])
+    func findsTheNameAsWrittenInTheImage(name: String, line: String, expected: [String]) throws {
+        #expect(try PersonNameFinder.ranges(of: [name], in: [line])[0].map { String(line[$0]) } == expected)
+    }
+
+    @Test func findsBothPartsOfANameInSeparateFields() throws {
+        let lines = ["姓", "山田", "名", "太郎"]
+        let ranges = try PersonNameFinder.ranges(of: ["山田 太郎"], in: lines)
+        #expect(ranges.map(\.count) == [0, 1, 0, 1])
+    }
+
+    @Test func splitsLongTextBetweenLinesWithoutLosingAny() {
+        let lines = (0..<200).map { "Line \($0) 株式会社サンプル" }
+        let text = (["Header", "1,234"] + lines + ["Header"]).joined(separator: "\n")
+        let parts = PersonNameFinder.parts(of: text)
+        #expect(parts.count > 1)
+        #expect(parts.allSatisfy { $0.count <= PersonNameFinder.maximumPartLength })
+        #expect(parts.joined(separator: "\n") == (["Header"] + lines).joined(separator: "\n"))
+    }
+
+    @Test func suggestsNamesNextToOtherDetailsButNotInsideThem() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("山田", CGRect(x: 0.1, y: 0.8, width: 0.1, height: 0.1)),
+            .init("太郎", CGRect(x: 0.22, y: 0.8, width: 0.1, height: 0.1)),
+            .init("Tanaka", CGRect(x: 0.1, y: 0.5, width: 0.2, height: 0.1)),
+            .init("Tanaka@example.com", CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.1)),
+        ]
+        let boxes = try SmartRedaction.personalInfo.boxes(
+            in: fragments, visibleRect: CGRect(x: 0, y: 0, width: 400, height: 200), excluding: [],
+            names: ["山田太郎", "Tanaka"]
+        )
+        #expect(boxes.count == 3)
+        #expect(boxes[0].contains(CGPoint(x: 45, y: 30)) && boxes[0].contains(CGPoint(x: 125, y: 30)))
+        #expect(boxes[2].width > 200)
+    }
+
+    @Test func continuesAfterTheLastNewNameOfAnUnfinishedAnswer() {
+        let chat = "Kenji\nBob\nKenji\nSarah"
+        #expect(PersonNameFinder.rest(of: chat, after: ["Kenji", "Bob", "Kenji"]) == "Kenji\nSarah")
+        #expect(PersonNameFinder.rest(of: chat, after: ["Sarah"]) == nil)
+        #expect(PersonNameFinder.rest(of: chat, after: ["Mr."]) == nil)
+    }
+
+    @Test(.enabled(if: PersonNameFinder.isAvailable))
+    func aCancelledSearchReturnsAtOnce() async throws {
+        let text = (0..<500).map { "Kenji Tanaka \($0)" }.joined(separator: "\n")
+        let search = Task { await PersonNameFinder.names(in: text) }
+        try await Task.sleep(for: .milliseconds(500))
+        search.cancel()
+        let start = ContinuousClock.now
+        _ = await search.value
+        #expect(ContinuousClock.now - start < .seconds(2))
     }
 }
 

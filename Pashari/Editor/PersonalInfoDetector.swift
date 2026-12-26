@@ -4,11 +4,13 @@ import Foundation
 nonisolated struct PersonalInfoDetector {
     private let contacts: NSDataDetector
     private let addresses: NSDataDetector
+    private let patterns: PersonalInfoPatterns
 
     init() throws {
         let types: NSTextCheckingResult.CheckingType = [.link, .phoneNumber]
         contacts = try NSDataDetector(types: types.rawValue)
         addresses = try NSDataDetector(types: NSTextCheckingResult.CheckingType.address.rawValue)
+        patterns = try PersonalInfoPatterns()
     }
 
     // Unlike phone numbers, an address can continue across a separator.
@@ -27,10 +29,26 @@ nonisolated struct PersonalInfoDetector {
         }
     }
 
-    func ranges(in lines: [(text: String, frame: CGRect)]) throws -> [[Range<String.Index>]] {
-        var results = try lines.map { line in
+    /// `names` are the people's names that a separate search found in the text.
+    func ranges(in lines: [(text: String, frame: CGRect)], names: [String] = []) throws -> [[Range<String.Index>]] {
+        let frames = lines.map(\.frame)
+        let neighbours = lines.indices.map { self.neighbours(of: $0, in: frames) }
+        // The digits in CVV2 or 暗証番号※（4桁） are part of the label.
+        let hasDigits = lines.map {
+            PersonalInfoPatterns.folded($0.text).replacing(#/(?:(?i:cv[cv]2)|\p{L})(?: ?[*※])?(?: ?\([^)]*\))?/#, with: "")
+                .contains(where: \.isNumber)
+        }
+        func label(at index: Int?) -> String? {
+            guard let index, lines[index].text.utf16.count <= 30 else { return nil }
+            return lines[index].text
+        }
+        var results: [[Range<String.Index>]] = []
+        for (i, line) in lines.enumerated() {
             try Task.checkCancellation()
-            return ranges(in: line.text)
+            // In a column, the label is the last line above that has no digits.
+            var header = neighbours[i].above
+            while let line = header, hasDigits[line] { header = neighbours[line].above }
+            results.append(ranges(in: line.text, after: label(at: neighbours[i].left), below: label(at: header)))
         }
         // A city and postcode may only be recognized with the street above
         // them. Keep nearby, left-aligned lines together, even in a table.
@@ -73,10 +91,30 @@ nonisolated struct PersonalInfoDetector {
                 offset = NSMaxRange(span) + 1
             }
         }
+        for (i, matches) in try PersonNameFinder.ranges(of: names, in: lines.map(\.text)).enumerated() {
+            // A name can be part of an email or postal address.
+            results[i] += matches.filter { name in !results[i].contains { $0.contains(name) } }
+        }
         return results
     }
 
-    func ranges(in text: String) -> [Range<String.Index>] {
+    private func neighbours(of index: Int, in frames: [CGRect]) -> (left: Int?, above: Int?) {
+        let frame = frames[index]
+        let left = frames.indices.filter { i in
+            let other = frames[i]
+            return other.maxX <= frame.minX
+                && min(other.maxY, frame.maxY) - max(other.minY, frame.minY) > min(other.height, frame.height) / 2
+        }.max { frames[$0].maxX < frames[$1].maxX }
+        let above = frames.indices.filter { i in
+            let other = frames[i]
+            let height = max(other.height, frame.height)
+            return (abs(other.minX - frame.minX) <= height || abs(other.maxX - frame.maxX) <= height)
+                && frame.midY > other.maxY && frame.minY - other.maxY <= height * 2
+        }.max { frames[$0].maxY < frames[$1].maxY }
+        return (left, above)
+    }
+
+    func ranges(in text: String, after left: String? = nil, below header: String? = nil) -> [Range<String.Index>] {
         // These substitutions preserve the UTF-16 offsets used by NSDataDetector.
         let input = text.replacingOccurrences(of: "＠", with: "@").replacingOccurrences(of: "’", with: "'")
         // Leave intact addresses and URLs to the detector. OCR sometimes
@@ -137,6 +175,7 @@ nonisolated struct PersonalInfoDetector {
                     default: return nil
                     }
                 }
+                guard patterns.isPhoneNumber(range, in: text, after: left, below: header) else { return nil }
                 // Vision can read a vertical separator as 1 and attach
                 // the following digits to a Japanese mobile number.
                 if match.resultType == .phoneNumber,
@@ -156,7 +195,43 @@ nonisolated struct PersonalInfoDetector {
             start = field.upperBound
         }
         ranges += detect(start..<text.endIndex)
-        return ranges
+
+        // Hide the whole link if it grants access. Other links can only hold
+        // an IP address, since their paths are full of card and key shapes.
+        // A ; or a full-width ？, ＝ or ％ from OCR ends a link too early.
+        var wholeLinks = links
+        if text.contains(where: { ";？＝＆％".contains($0) }) {
+            let input = PersonalInfoPatterns.folded(text)
+            wholeLinks += contacts.matches(in: input, range: NSRange(text.startIndex..., in: text))
+                .filter { $0.url?.scheme == "http" || $0.url?.scheme == "https" }
+                .compactMap { Range($0.range, in: text) }
+        }
+        // A password can end with symbols that the detector leaves out.
+        var secrets = wholeLinks.filter { patterns.grantsAccess(text[$0]) }.map { link in
+            let symbols = PersonalInfoPatterns.folded(String(text[link.upperBound...])).prefix {
+                $0.isASCII && !$0.isLetter && !$0.isNumber && !$0.isWhitespace
+            }
+            return link.lowerBound..<text.index(link.upperBound, offsetBy: symbols.count)
+        }
+        let labels = ["", left, header].compactMap { $0 }
+        secrets += labels.flatMap { patterns.ranges(in: text, after: $0) }.filter { secret in
+            !links.contains { link in
+                // A key can take the punctuation after the link along.
+                link.contains(secret.lowerBound) && secret.lowerBound != link.lowerBound
+                    && text[min(link.upperBound, secret.upperBound)..<secret.upperBound].allSatisfy(\.isPunctuation)
+                    && !["://", "://["].contains { text[link.lowerBound..<secret.lowerBound].hasSuffix($0) }
+            }
+        }
+        // Merge overlapping matches, so that a pattern can add to what the
+        // detectors found above but never uncover a part of it.
+        for secret in secrets {
+            let overlapping = ranges.filter { $0.overlaps(secret) }
+            ranges.removeAll(where: overlapping.contains)
+            ranges.append(overlapping.reduce(secret) {
+                min($0.lowerBound, $1.lowerBound)..<max($0.upperBound, $1.upperBound)
+            })
+        }
+        return ranges.sorted { $0.lowerBound < $1.lowerBound }
     }
 
     private func postalAddresses(in text: String) -> [Range<String.Index>] {
