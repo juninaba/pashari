@@ -204,13 +204,17 @@ nonisolated struct PersonalInfoDetector {
                 .filter { $0.url?.scheme == "http" || $0.url?.scheme == "https" }
                 .compactMap { Range($0.range, in: text) }
         }
-        var secrets = wholeLinks.filter { patterns.grantsAccess(text[$0]) }
+        // A password can end with symbols that the detector leaves out.
+        var secrets = wholeLinks.filter { patterns.grantsAccess(text[$0]) }.map { link in
+            let symbols = PersonalInfoPatterns.folded(String(text[link.upperBound...])).prefix {
+                $0.isASCII && !$0.isLetter && !$0.isNumber && !$0.isWhitespace
+            }
+            return link.lowerBound..<text.index(link.upperBound, offsetBy: symbols.count)
+        }
         secrets += ([""] + labels).flatMap { patterns.ranges(in: text, after: $0) }.filter { secret in
             !links.contains { link in
-                // A key can take the punctuation after the link along. It can
-                // be the end of a password if the link grants access.
+                // A key can take the punctuation after the link along.
                 link.contains(secret.lowerBound) && secret.lowerBound != link.lowerBound
-                    && !patterns.grantsAccess(text[link])
                     && text[min(link.upperBound, secret.upperBound)..<secret.upperBound].allSatisfy(\.isPunctuation)
                     && !["://", "://["].contains { text[link.lowerBound..<secret.lowerBound].hasSuffix($0) }
             }

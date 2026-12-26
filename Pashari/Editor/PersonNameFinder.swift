@@ -130,7 +130,7 @@ nonisolated enum PersonNameFinder {
                 results[i] += found[i]
                 for part in parts where parts.count > 1 {
                     results[i] += lineLetters[i].ranges(of: part, mistakes: 0).filter {
-                        lines[i][$0] == part.text && (part.text.utf8.count > 2 || lines[i] == part.text)
+                        lines[i][$0] == part.text && (part.text.utf8.count > 2 || part.text.utf8.count == 2 && lines[i] == part.text)
                     }
                 }
             }

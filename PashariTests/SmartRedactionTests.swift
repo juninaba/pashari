@@ -257,7 +257,7 @@ struct SmartRedactionTests {
         "パスワード 8文字以上", "パスワード: 英数字8文字以上", "Password: Forgot password?", "Reset your password", "Forgot password? Click here",
         "普通 1000円", "パスワード 2023/01/05 に変更",
         "https://example.com/docs?page=2&key=updated_at&max_tokens=4096.", "https://example.com/4111111111111111",
-        "https://example.com/stock?code=7203", "https://example.com/?show_password=false",
+        "https://example.com/stock?code=7203", "https://example.com/?show_password=false&lang=en Log in",
     ])
     func leavesOrdinaryNumbersAndTextVisible(text: String) throws {
         #expect(try PersonalInfoDetector().ranges(in: text).isEmpty)
@@ -284,7 +284,7 @@ struct SmartRedactionTests {
         ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true-Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
         ("", "https://example.com/?tokenValue=abc123XYZ"),
-        ("", "https://example.com/login?password=hunter2!"), ("Password ", "123456!@#"),
+        ("", "https://example.com/login?pass=hunter2!!"), ("Password ", "123456789!"),
     ])
     func coversTheWholeValue(label: String, value: String) throws {
         let detector = try PersonalInfoDetector()

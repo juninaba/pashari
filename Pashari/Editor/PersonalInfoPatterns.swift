@@ -84,15 +84,15 @@ nonisolated struct PersonalInfoPatterns {
             // A password can contain spaces, and OCR can add them. After a
             // colon, take everything up to other text or the next label.
             "(?:" + password + ")」?" + note + #" ?[=:「] ?(?<value>"#
-                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional|forgot|reset|change)(?:[\s;,)?|]|$))"#
+                + #"(?!(?i:string|str|null|nil|none|undefined|true|false|required|optional|forgot|reset|change)(?:[\s;,)?|&]|$))"#
                 + "(?!" + rule + #")(?=[^\s、。]*[A-Za-z0-9])"# + word
                 + #"(?: (?![A-Za-z_ ]{1,20}[=:])(?=[!-~\p{Latin}])"# + word + ")*)",
             // Without a colon, "Password settings" is more likely.
-            "(?:" + password + ")" + note + #"(?: |(?<=必須))(?<value>(?=[!-~\p{Latin}]*\d)(?=[!-~\p{Latin}]*\p{L})[!-~\p{Latin}]{6}"#
+            "(?:" + password + ")" + note + #"(?: |(?<=必須|必須\)))(?<value>(?=[!-~\p{Latin}]*\d)(?=[!-~\p{Latin}]*\p{L})[!-~\p{Latin}]{6}"#
                 + "(?:" + word + ")?)",
             #"://[^/\s@:]*:(?<value>[^/\s]+)@"#,
             #"(?:"# + password + #"|暗証番号|(?<![A-Za-z])(?i:pin(?:[ _]?(?:コード|番号|code))?))"# + gapToValue
-                + #"(?<value>\d{4,8}(?!\d)"# + groups + #"(?!\p{Han}|/\d{1,2}(?!\d))(?:[!@#$%^&*+=?~_-][!-~]*)?)"#,
+                + #"(?<value>\d{4,}"# + groups + #"(?!\d|\p{Han}|/\d{1,2}(?!\d))(?:(?:[!@#$%^&*+=?~_-]|\.(?=\d))[!-.0-~]*)?)"#,
 
             // Don't check the checksum: one misread digit would hide a card.
             // A row of years is not a card.
