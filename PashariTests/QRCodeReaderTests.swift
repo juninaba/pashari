@@ -59,7 +59,8 @@ struct QRCodeReaderTests {
         ["file:///Applications/Calculator.app"], ["shortcuts://run-shortcut?name=A"],
         ["example.com"], ["https://"], ["Visit https://example.com"],
         ["https://example.com/a\nhttps://example.com/b"], ["https://example.com/a", "https://example.com/b"], [],
-        ["https://apple.com@example.com"], ["https://apple.com%2Eexample.com"],
+        ["https://apple.com@example.com"], ["https://apple.com%FF@example.com"],
+        ["https://apple.com%2Eexample.com"],
         ["https://" + String(repeating: "a.", count: 60) + "example.com"],
     ])
     func offersToOpenNothingElse(contents: [String]) {

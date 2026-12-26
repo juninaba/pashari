@@ -49,7 +49,8 @@ enum QRCodeReader {
             // `url.host()` escapes the letters that the message shows as xn--.
             let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
             let host = parts.encodedHost, !host.isEmpty, !host.contains("%"), host.count <= maximumHostLength,
-            parts.user == nil, parts.password == nil
+            // `user` is also nil when its escapes are not valid UTF-8.
+            parts.percentEncodedUser == nil, parts.percentEncodedPassword == nil
         else { return nil }
         return url
     }
