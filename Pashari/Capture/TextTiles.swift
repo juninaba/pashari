@@ -90,9 +90,8 @@ extension TextRecognizer {
                let start = line.left.isEmpty ? middle : leftSeam.join(line.left, middle),
                let joined = line.right.isEmpty ? start : rightSeam.join(start, line.right),
                // Reading again can skip a part of the line that the columns have.
-               (line.left + line.right).allSatisfy({ part in
-                   let covered = joined.reduce(0) { $0 + max(0, horizontalOverlap($1.bounds, part.bounds)) }
-                   return part.bounds.width - covered <= part.bounds.height * aspect * 3
+               (line.left + line.right).allSatisfy({
+                   widestGap(in: $0.bounds, between: joined) <= $0.bounds.height * aspect * 3
                }) {
                 result += joined
                 completed += joined.map(\.bounds)
@@ -101,6 +100,17 @@ extension TextRecognizer {
             }
         }
         return removingParts(of: completed, from: result, aspect: aspect)
+    }
+
+    /// The widest part of `line` that no fragment covers.
+    private nonisolated static func widestGap(in line: CGRect, between fragments: [Fragment]) -> CGFloat {
+        var gap: CGFloat = 0
+        var end = line.minX
+        for bounds in fragments.map(\.bounds).sorted(by: { $0.minX < $1.minX }) where bounds.minX < line.maxX {
+            gap = max(gap, bounds.minX - end)
+            end = max(end, bounds.maxX)
+        }
+        return max(gap, line.maxX - end)
     }
 
     /// Reading a line again can complete it with text that the columns had
