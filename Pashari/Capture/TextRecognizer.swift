@@ -121,7 +121,9 @@ enum TextRecognizer {
 
     nonisolated static func comparing(_ readings: [Fragment], with japanese: [Fragment]) -> [Fragment] {
         var result = readings
-        for line in japanese {
+        // The Japanese model can divide a line at a wide space. Once the piece
+        // with Japanese has replaced the line, the other pieces are added.
+        for line in japanese.filter({ containsJapanese($0.text) }) + japanese.filter({ !containsJapanese($0.text) }) {
             let same = result.indices.filter { overlaps(result[$0].bounds, line.bounds) }
             if let index = same.first, same.count == 1, isMissingAtSign(result[index].text), line.text.contains("@"),
                coveredWidthFraction(of: result[index].bounds, by: [line.bounds]) >= replacementCoverageThreshold {
@@ -134,9 +136,13 @@ enum TextRecognizer {
                 for index in same { result[index] = result[index].located(by: line) }
                 continue
             }
-            guard same.allSatisfy({
-                !containsJapanese(result[$0].text)
-                    && coveredWidthFraction(of: result[$0].bounds, by: [line.bounds]) >= replacementCoverageThreshold
+            guard same.allSatisfy({ index in
+                let reading = result[index]
+                let others = japanese.map(\.bounds).filter { piece in
+                    overlaps(piece, reading.bounds) && readings.count { overlaps(piece, $0.bounds) } == 1
+                }
+                return !containsJapanese(reading.text)
+                    && coveredWidthFraction(of: reading.bounds, by: [line.bounds] + others) >= replacementCoverageThreshold
             }) else { continue }
             for index in same.reversed() { result.remove(at: index) }
             result.append(line)

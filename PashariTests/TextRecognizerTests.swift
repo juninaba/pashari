@@ -418,6 +418,21 @@ struct TextLayoutTests {
         #expect(abs(word.maxX - 0.5) < 0.001)
     }
 
+    /// Neither piece covers enough of the line on its own.
+    @Test func takesALineThatTheJapaneseModelDivided() {
+        func piece(_ text: String, _ x: ClosedRange<Double>) -> TextRecognizer.Fragment {
+            .init(text, CGRect(x: x.lowerBound, y: 0.8, width: x.upperBound - x.lowerBound, height: 0.02))
+        }
+        let line = piece("Room 132 ## Tokyo 090-6107-1073", 0.1...0.5)
+        let first = piece("Room 132 編集 Tokyo", 0.1...0.3)
+        let joined = TextRecognizer.comparing([line], with: [piece("090-6107-1073", 0.32...0.5), first])
+        #expect(joined.map(\.text) == ["Room 132 編集 Tokyo", "090-6107-1073"])
+
+        // The number would be lost, because its piece belongs to another line too.
+        let kept = TextRecognizer.comparing([line, piece("Edit", 0.52...0.6)], with: [first, piece("090-6107-1073 Edit", 0.32...0.6)])
+        #expect(kept.map(\.text) == ["Room 132 ## Tokyo 090-6107-1073", "Edit"])
+    }
+
     @Test func addsAWordThatOnlyTheJapaneseModelFound() {
         let bounds = CGRect(x: 0.1, y: 0.8, width: 0.02, height: 0.1)
         #expect(TextRecognizer.comparing([], with: [.init("A", bounds)]).map(\.text) == ["A"])
