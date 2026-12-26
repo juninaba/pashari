@@ -111,10 +111,15 @@ struct SubjectReviewTests {
     ]
 
     /// 200 by 100 points, cropped to 100 by 50 at (40, 20).
-    private func makeEditor() -> AnnotationEditorWindowController {
-        let editor = AnnotationEditorWindowController(screenshot: Screenshot(
+    private func makeEditor(
+        playCutoutSound: @escaping @MainActor () -> Void = {}
+    ) -> AnnotationEditorWindowController {
+        let screenshot = Screenshot(
             image: TestImages.make(width: 200, height: 100), scale: 1, capturedAt: Date()
-        ))
+        )
+        let editor = AnnotationEditorWindowController(
+            model: EditorModel(screenshot: screenshot), playCutoutSound: playCutoutSound
+        )
         editor.model.add(.rectangle(CGRect(x: 50, y: 30, width: 20, height: 10)))
         editor.model.crop(to: CGRect(x: 40, y: 20, width: 100, height: 50))
         return editor
@@ -125,7 +130,8 @@ struct SubjectReviewTests {
     }
 
     @Test func severalSubjectsWaitForAChoiceAndOnlyThePickedOnesAreKept() async throws {
-        let editor = makeEditor()
+        var sounds = 0
+        let editor = makeEditor(playCutoutSound: { sounds += 1 })
         let model = editor.model
         let before = model.document
         let search = try #require(editor.removeBackground(using: find { indices in
@@ -135,7 +141,7 @@ struct SubjectReviewTests {
         await search.value
 
         #expect(model.subjectReview?.selected == [0, 1])
-        #expect(!model.isBusy && !model.screenshot.isCutout)
+        #expect(!model.isBusy && !model.screenshot.isCutout && sounds == 0)
         #expect(editor.window.firstResponder === editor.canvas)
         // Nothing else may start or change until the choice is made.
         #expect(model.startSmartRedaction(.personalInfo) == nil)
@@ -149,7 +155,7 @@ struct SubjectReviewTests {
         #expect(model.isRemovingBackground && model.subjectReview == nil)
         await cut.value
 
-        #expect(model.screenshot.isCutout)
+        #expect(model.screenshot.isCutout && sounds == 1)
         #expect(model.screenshot.pointSize == CGSize(width: 100, height: 50))
         #expect(model.document.annotations.map(\.shape) == [.rectangle(CGRect(x: 10, y: 10, width: 20, height: 10))])
         model.undo()

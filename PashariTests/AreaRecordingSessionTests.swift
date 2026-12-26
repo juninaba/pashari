@@ -163,7 +163,9 @@ struct AreaRecordingSessionTests {
         let session = AreaRecordingSession(
             storage: storage.storage,
             remembered: (displayID, page.area),
-            rememberArea: { remembered = $0.rect }
+            rememberArea: { remembered = $0.rect },
+            readFormat: { .mp4 },
+            readAudio: { .none }
         )
         var changes: [Bool] = []
         session.onRecordingChange = { changes.append($0) }
@@ -193,9 +195,13 @@ struct AreaRecordingSessionTests {
     @Test func escapeWhileTheFrameIsAdjustedCancels() async throws {
         let storage = try TestStorage()
         defer { storage.remove() }
-        let session = AreaRecordingSession(storage: storage.storage, remembered: nil, rememberArea: { _ in
-            Issue.record("A cancelled recording was remembered")
-        })
+        let session = AreaRecordingSession(
+            storage: storage.storage,
+            remembered: nil,
+            rememberArea: { _ in Issue.record("A cancelled recording was remembered") },
+            readFormat: { .mp4 },
+            readAudio: { .none }
+        )
         let run = Task { try await session.run() }
 
         let view = try await waitForTheFrameOverlay()
@@ -216,7 +222,9 @@ struct AreaRecordingSessionTests {
         let session = AreaRecordingSession(
             storage: storage.storage,
             remembered: (displayID, page.area),
-            rememberArea: { _ in }
+            rememberArea: { _ in },
+            readFormat: { .mp4 },
+            readAudio: { .none }
         )
         let run = Task { try await session.run() }
 
@@ -241,7 +249,9 @@ struct AreaRecordingSessionTests {
         let session = AreaRecordingSession(
             storage: storage.storage,
             remembered: (displayID, page.area),
-            rememberArea: { _ in }
+            rememberArea: { _ in },
+            readFormat: { .mp4 },
+            readAudio: { .none }
         )
         let run = Task { try await session.run() }
 
@@ -268,7 +278,9 @@ struct AreaRecordingSessionTests {
         let session = AreaRecordingSession(
             storage: storage.storage,
             remembered: (displayID, page.area),
-            rememberArea: { _ in }
+            rememberArea: { _ in },
+            readFormat: { .mp4 },
+            readAudio: { .none }
         )
         let run = Task { try await session.run() }
 
@@ -299,7 +311,13 @@ struct AreaRecordingSessionTests {
             thumbnailController: thumbnails,
             ensurePermission: { true },
             makeRecordingSession: { storage in
-                AreaRecordingSession(storage: storage, remembered: (displayID, page.area), rememberArea: { _ in })
+                AreaRecordingSession(
+                    storage: storage,
+                    remembered: (displayID, page.area),
+                    rememberArea: { _ in },
+                    readFormat: { .mp4 },
+                    readAudio: { .none }
+                )
             }
         )
         var changes: [Bool] = []
@@ -331,7 +349,13 @@ struct RecordingAreaOverlayTests {
     @Test func dragsOnTheOverlayDrawMoveAndResizeTheFrameAndTheBarFollows() async throws {
         let storage = try TestStorage()
         defer { storage.remove() }
-        let session = AreaRecordingSession(storage: storage.storage, remembered: nil, rememberArea: { _ in })
+        let session = AreaRecordingSession(
+            storage: storage.storage,
+            remembered: nil,
+            rememberArea: { _ in },
+            readFormat: { .mp4 },
+            readAudio: { .none }
+        )
         let run = Task { try await session.run() }
         let view = try await waitForTheFrameOverlay()
         let window = try #require(view.window)
@@ -390,6 +414,7 @@ struct RecordingAreaOverlayTests {
             storage: storage.storage,
             remembered: (displayID, CGRect(x: 200, y: 200, width: 400, height: 300)),
             rememberArea: { _ in },
+            readFormat: { .mp4 },
             readAudio: { store.audio },
             setSystemAudio: {
                 store.audio.systemAudio = $0
@@ -446,6 +471,7 @@ struct RecordingAreaOverlayTests {
             storage: storage.storage,
             remembered: (displayID, CGRect(x: 200, y: 200, width: 400, height: 300)),
             rememberArea: { _ in },
+            readFormat: { .mp4 },
             readAudio: { store.audio },
             setSystemAudio: {
                 store.audio.systemAudio = $0
@@ -499,6 +525,7 @@ struct RecordingAreaOverlayTests {
                 storage: storage.storage,
                 remembered: (displayID, CGRect(x: 200, y: 200, width: 400, height: 300)),
                 rememberArea: { _ in },
+                readFormat: { .mp4 },
                 readAudio: { .none },
                 setSystemAudio: { _ in Issue.record("Denied mic should not save system audio") },
                 setMicrophone: { _ in Issue.record("Denied mic should not save microphone") },
@@ -537,6 +564,7 @@ struct RecordingAreaOverlayTests {
             storage: storage.storage,
             remembered: (displayID, CGRect(x: 200, y: 200, width: 400, height: 300)),
             rememberArea: { _ in Issue.record("Cancelled recording should not remember area") },
+            readFormat: { .mp4 },
             readAudio: { RecordingAudio(systemAudio: false, microphone: true) },
             setSystemAudio: { _ in },
             setMicrophone: { _ in },
@@ -615,7 +643,9 @@ extension RecordingAreaOverlayTests {
         let session = AreaRecordingSession(
             storage: storage.storage,
             remembered: (displayID, CGRect(x: 200, y: 200, width: 400, height: 300)),
-            rememberArea: { _ in }
+            rememberArea: { _ in },
+            readFormat: { .mp4 },
+            readAudio: { .none }
         )
         let run = Task { try await session.run() }
         let view = try await waitForTheFrameOverlay()

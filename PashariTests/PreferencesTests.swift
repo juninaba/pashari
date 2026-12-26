@@ -78,6 +78,15 @@ struct PreferencesTests {
         #expect(Preferences.shutterSound(in: defaults) == sound)
     }
 
+    @Test func removingABackgroundIsSilentUntilItsSoundIsTurnedOn() {
+        let defaults = makeDefaults()
+        #expect(!Preferences.playsCutoutSound(in: defaults))
+
+        Preferences.setPlaysCutoutSound(true, in: defaults)
+
+        #expect(Preferences.playsCutoutSound(in: defaults))
+    }
+
     @Test func theAppearanceFollowsTheSystemUntilOneIsChosen() {
         let defaults = makeDefaults()
 

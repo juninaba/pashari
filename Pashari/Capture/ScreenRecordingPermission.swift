@@ -1,4 +1,5 @@
-import AppKit
+import CoreGraphics
+import Foundation
 
 enum ScreenRecordingPermission {
     private static let hasAskedKey = "hasAskedForScreenRecordingPermission"
@@ -11,7 +12,7 @@ enum ScreenRecordingPermission {
         let granted = ensureGranted(
             isGranted: CGPreflightScreenCaptureAccess,
             request: CGRequestScreenCaptureAccess,
-            showInstructions: { showInstructions() },
+            showInstructions: { PermissionGuideController.shared.show() },
             hasAsked: &hasAsked
         )
         defaults.set(hasAsked, forKey: hasAskedKey)
@@ -40,7 +41,7 @@ enum ScreenRecordingPermission {
 
         // macOS does not say whether it showed its prompt. On the first
         // attempt it normally does, so that one is left to it, and later
-        // attempts get our explanation. (Right after the entry went missing,
+        // attempts get our guide. (Right after the entry went missing,
         // both appear together; they lead to the same switch.)
         if !hasAsked {
             hasAsked = true
@@ -48,25 +49,5 @@ enum ScreenRecordingPermission {
         }
         showInstructions()
         return false
-    }
-
-    private static func showInstructions() {
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Pashari needs permission to record the screen")
-        alert.informativeText = String(
-            localized: """
-            Turn on Pashari under Privacy & Security > Screen & System Audio Recording \
-            in System Settings, then quit and reopen Pashari.
-            """
-        )
-        alert.addButton(withTitle: String(localized: "Open System Settings"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-
-        if ModalPresentation.run({ alert.runModal() }) == .alertFirstButtonReturn {
-            let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-            if let url = URL(string: pane) {
-                NSWorkspace.shared.open(url)
-            }
-        }
     }
 }

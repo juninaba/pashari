@@ -472,7 +472,10 @@ struct EditorWindowTests {
             image: TestImages.make(width: 400, height: 300), scale: 2, capturedAt: Date(),
             screenFrame: CGRect(x: 100, y: 200, width: 200, height: 150)
         )
-        let editor = AnnotationEditorWindowController(screenshot: original)
+        var sounds = 0
+        let editor = AnnotationEditorWindowController(
+            model: EditorModel(screenshot: original), playCutoutSound: { sounds += 1 }
+        )
         let model = editor.model
         model.crop(to: CGRect(x: 20, y: 10, width: 160, height: 100))
         model.add(.redaction(CGRect(x: 60, y: 40, width: 24, height: 20)))
@@ -493,6 +496,7 @@ struct EditorWindowTests {
             }
         })
         await task.value
+        #expect(sounds == 1)
         let result = try model.flattened()
         #expect(result.isCutout)
         #expect(result.screenFrame == CGRect(x: 120, y: 240, width: 160, height: 100))
@@ -517,7 +521,11 @@ struct EditorWindowTests {
         model.add(.rectangle(CGRect(x: 5, y: 5, width: 20, height: 20)))
         let before = model.document
         var errors = 0
-        let editor = AnnotationEditorWindowController(model: model) { _, _ in errors += 1 }
+        let editor = AnnotationEditorWindowController(
+            model: model,
+            showError: { _, _ in errors += 1 },
+            playCutoutSound: { Issue.record("Nothing was cut out") }
+        )
         editor.onPin = { _ in Issue.record("Cannot pin a work in progress") }
         let task = try #require(editor.removeBackground { _ in throw CaptureError.noSubject })
         #expect(editor.removeBackground() == nil)

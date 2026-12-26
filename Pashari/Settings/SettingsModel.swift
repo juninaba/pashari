@@ -7,12 +7,13 @@ import Observation
 /// off in System Settings, and recording audio toggles can be changed from
 /// the recording bar. So they are read again each time Settings opens (see
 /// `SettingsWindowController.show`). Only Settings changes the appearance and
-/// the shutter sound, so they are read once.
+/// the sounds, so they are read once.
 @Observable
 final class SettingsModel {
     var launchAtLogin: Bool
     var saveDirectory: URL
     var shutterSound = Preferences.shutterSound()
+    var playsCutoutSound = Preferences.playsCutoutSound()
     var appearance = Preferences.appearance()
     var recordingFormat: RecordingFormat
     var recordingAudio: RecordingAudio
