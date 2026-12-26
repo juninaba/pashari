@@ -406,7 +406,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
-        ruler.mouseUp()
+        ruler.mouseUp(at: imagePoint(of: event))
         finishDrag()
 
         let viewPoint = convert(event.locationInWindow, from: nil)

@@ -35,7 +35,10 @@ struct PixelDimension: Equatable {
         var fontSize: CGFloat
 
         var tickLength: CGFloat { thickness * 3 + 6 }
-        var font: NSFont { .monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold) }
+
+        static func font(ofSize size: CGFloat) -> NSFont {
+            .monospacedDigitSystemFont(ofSize: size, weight: .semibold)
+        }
 
         init(thickness: CGFloat, fontSize: CGFloat) {
             self.thickness = thickness
@@ -52,14 +55,17 @@ struct PixelDimension: Equatable {
         /// and never reach past them.
         var bars: [CGRect]
         var labelBox: CGRect
-        var textOrigin: CGPoint
+        /// Smaller than the style's where the picture has no room for it.
+        var fontSize: CGFloat
 
         var bounds: CGRect { bars.reduce(labelBox) { $0.union($1) } }
     }
 
     func layout(size: StrokeSize) -> Layout {
-        var layout = Self.layout(from: from, to: to, label: label, style: Style(size: size), within: frame)
         // On whole pixels the ends stay sharp.
+        var style = Style(size: size)
+        style.thickness = (style.thickness * scale).rounded() / scale
+        var layout = Self.layout(from: from, to: to, label: label, style: style, within: frame)
         layout.bars = layout.bars.map { $0.snappedToPixels(scale: scale) }
         return layout
     }
@@ -88,42 +94,59 @@ struct PixelDimension: Equatable {
                 bar(along: (length - thickness)...length, across: reach),
             ]
 
-        let textSize = (label as NSString).size(withAttributes: [.font: style.font])
-        let padding = CGSize(width: style.fontSize * 0.45, height: style.fontSize * 0.12)
-        let box = CGSize(width: textSize.width + padding.width * 2, height: textSize.height + padding.height * 2)
-        let distance = reach + style.fontSize * 0.25
-        var origin: CGPoint
-        if isHorizontal {
-            origin = CGPoint(x: (from.x + to.x - box.width) / 2, y: from.y - distance - box.height)
-            if origin.y < frame.minY { origin.y = from.y + distance }
-        } else {
-            origin = CGPoint(x: from.x + distance, y: (from.y + to.y - box.height) / 2)
-            if origin.x + box.width > frame.maxX { origin.x = from.x - distance - box.width }
+        // The label goes above a horizontal line or right of a vertical one,
+        // on the other side at the edge of the picture, and gets smaller
+        // where neither has room. Only a tiny label may cover the line.
+        let middle = CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
+        // Clamping can leave the box out by a rounding error.
+        let room = frame.insetBy(dx: -0.01, dy: -0.01)
+        var fontSize = style.fontSize
+        while true {
+            let text = (label as NSString).size(withAttributes: [.font: Style.font(ofSize: fontSize)])
+            let size = CGSize(width: text.width + fontSize * 0.9, height: text.height + fontSize * 0.24)
+            let distance = reach + fontSize * 0.25 + (isHorizontal ? size.height : size.width) / 2
+            var offsets = isHorizontal ? [-distance, distance] : [distance, -distance]
+            if fontSize < 6 { offsets.append(0) }
+            for offset in offsets {
+                var box = CGRect(
+                    x: middle.x - size.width / 2, y: middle.y - size.height / 2,
+                    width: size.width, height: size.height
+                )
+                if isHorizontal {
+                    box.origin.x = max(min(box.origin.x, frame.maxX - size.width), frame.minX)
+                    box.origin.y += offset
+                } else {
+                    box.origin.x += offset
+                    box.origin.y = max(min(box.origin.y, frame.maxY - size.height), frame.minY)
+                }
+                if room.contains(box) || fontSize < 1 {
+                    return Layout(bars: bars, labelBox: box, fontSize: fontSize)
+                }
+            }
+            fontSize *= 0.9
         }
-        origin.x = max(min(origin.x, frame.maxX - box.width), frame.minX)
-        origin.y = max(min(origin.y, frame.maxY - box.height), frame.minY)
-        return Layout(
-            bars: bars,
-            labelBox: CGRect(origin: origin, size: box),
-            textOrigin: CGPoint(x: origin.x + padding.width, y: origin.y + padding.height)
-        )
     }
 
     // MARK: - Drawing
 
     func draw(color: AnnotationColor, size: StrokeSize, in context: CGContext) {
         Self.draw(
-            layout(size: size), label: label, font: Style(size: size).font,
+            layout(size: size), label: label,
             color: color.cgColor, textColor: color.prefersDarkText ? .black : .white, in: context
         )
     }
 
     static func draw(
-        _ layout: Layout, label: String, font: NSFont, color: CGColor, textColor: NSColor, in context: CGContext
+        _ layout: Layout, label: String, color: CGColor, textColor: NSColor, in context: CGContext
     ) {
         fill(layout, color: color, in: context)
+        // The same padding as in `layout`.
+        let origin = CGPoint(
+            x: layout.labelBox.minX + layout.fontSize * 0.45, y: layout.labelBox.minY + layout.fontSize * 0.12
+        )
+        let font = Style.font(ofSize: layout.fontSize)
         AnnotationRenderer.drawText(
-            label, at: layout.textOrigin, attributes: [.font: font, .foregroundColor: textColor], in: context
+            label, at: origin, attributes: [.font: font, .foregroundColor: textColor], in: context
         )
     }
 

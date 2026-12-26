@@ -1034,7 +1034,11 @@ final class CanvasHarness {
     }
 
     func press(keyCode: Int, modifiers: NSEvent.ModifierFlags = []) {
-        let event = NSEvent.keyEvent(
+        canvas.keyDown(with: keyEvent(keyCode: keyCode, modifiers: modifiers))
+    }
+
+    func keyEvent(keyCode: Int, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
             modifierFlags: modifiers,
@@ -1046,7 +1050,6 @@ final class CanvasHarness {
             isARepeat: false,
             keyCode: UInt16(keyCode)
         )!
-        canvas.keyDown(with: event)
     }
 
     private func event(

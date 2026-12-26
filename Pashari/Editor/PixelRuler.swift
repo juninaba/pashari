@@ -13,8 +13,9 @@ final class PixelRuler {
         /// The row of a horizontal guide, or the column of a vertical one.
         let line: Int
         /// The pixel it was started from. It counts until that side has been
-        /// measured.
+        /// measured, and an arrow key's guide always contains it.
         let anchor: Int
+        var isDragged = false
         var lower: Int?
         var upper: Int?
 
@@ -34,10 +35,10 @@ final class PixelRuler {
         /// Moves one end back in, after it went a boundary too far.
         mutating func pullBack(up: Bool, to boundaries: [Int]) {
             if up {
-                guard let upper, let previous = boundaries.last(where: { $0 < upper }), previous > start else { return }
+                guard let upper, let previous = boundaries.last(where: { $0 < upper }), previous > (isDragged ? start : anchor) else { return }
                 self.upper = previous
             } else {
-                guard let lower, let next = boundaries.first(where: { $0 > lower }), next < end else { return }
+                guard let lower, let next = boundaries.first(where: { $0 > lower }), next < (isDragged ? end : anchor + 1) else { return }
                 self.lower = next
             }
         }
@@ -97,11 +98,12 @@ final class PixelRuler {
         guide = a == b ? nil : Guide(
             axis: axis,
             line: pixel(under: dragStart, along: axis == .horizontal ? .vertical : .horizontal),
-            anchor: min(a, b), lower: min(a, b), upper: max(a, b)
+            anchor: min(a, b), isDragged: true, lower: min(a, b), upper: max(a, b)
         )
     }
 
-    func mouseUp() {
+    func mouseUp(at point: CGPoint) {
+        mouseDragged(to: point)
         dragStart = nil
     }
 
@@ -136,10 +138,8 @@ final class PixelRuler {
 
     private func measure(_ axis: Axis, up: Bool, pullsBack: Bool, pointer: CGPoint?, zoom: CGFloat) -> Bool {
         guard !isDragging else { return true }
-        // A trackpad moves the pointer a little under a resting finger.
-        let hasMoved = pointer.map { hypot($0.x - guidePointer.x, $0.y - guidePointer.y) * zoom > 4 } ?? false
         var next: Guide
-        if let guide, guide.axis == axis, pullsBack || !hasMoved {
+        if let guide, guide.axis == axis, pullsBack || !hasLeft(guide, pointer: pointer, zoom: zoom) {
             next = guide
         } else {
             guard let pointer, !pullsBack else { return false }
@@ -162,6 +162,20 @@ final class PixelRuler {
         }
         guide = next
         return true
+    }
+
+    /// Whether the pointer went on to something else. It moves a little when
+    /// a finger leaves the trackpad.
+    private func hasLeft(_ guide: Guide, pointer: CGPoint?, zoom: CGFloat) -> Bool {
+        guard let pointer else { return false }
+        // In screen points, or image points when zoomed out: there, a whole
+        // gap may be only a few screen points wide.
+        let distance = hypot(pointer.x - guidePointer.x, pointer.y - guidePointer.y) * max(zoom, 1)
+        if distance > 4 { return true }
+        // A drag ends on an edge, so there the pointer may be on either side.
+        guard distance > 1, !guide.isDragged else { return false }
+        let pixel = pixel(under: pointer, along: guide.axis)
+        return pixel < guide.lower ?? .min || pixel >= guide.upper ?? .max
     }
 
     // MARK: - Pixels
@@ -218,6 +232,8 @@ final class PixelRuler {
             style: Self.guideStyle,
             within: shown.applying(toScreen)
         )
+        // Scrolled away: the label alone would point at nothing.
+        guard layout.bars.contains(where: { $0.intersects(shown.applying(toScreen)) }) else { return nil }
         return (layout, label)
     }
 
@@ -234,8 +250,7 @@ final class PixelRuler {
         // White around the accent colour shows on any background.
         PixelDimension.fill(guide.layout, outset: 1, color: NSColor.white.cgColor, in: context)
         PixelDimension.draw(
-            guide.layout, label: guide.label, font: Self.guideStyle.font,
-            color: NSColor(EditorStyle.accent).cgColor, textColor: .white, in: context
+            guide.layout, label: guide.label, color: NSColor(EditorStyle.accent).cgColor, textColor: .white, in: context
         )
         context.restoreGState()
     }

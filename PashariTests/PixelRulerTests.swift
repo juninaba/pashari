@@ -6,8 +6,6 @@ import Testing
 
 @MainActor
 struct PixelBoundariesTests {
-    private let white = TestImages.RGBA(red: 255, green: 255, blue: 255, alpha: 255)
-
     @Test func findsBothEdgesOfAShapeAndTheEndsOfTheImage() {
         let image = TestImages.make(width: 100, height: 60, patchRect: CGRect(x: 20, y: 10, width: 30, height: 15))
 
@@ -65,21 +63,6 @@ struct PixelRulerKeyTests {
         #expect(!harness.model.canUndo)
     }
 
-    @Test func upAndDownMeasureAColumn() {
-        let harness = makeHarness()
-        harness.point(at: CGPoint(x: 20, y: 40))
-
-        harness.press(keyCode: kVK_UpArrow)
-        harness.press(keyCode: kVK_DownArrow)
-
-        // Below the button, down to the bottom of the image.
-        let guide = harness.canvas.ruler.guide
-        #expect(guide?.axis == .vertical)
-        #expect(guide?.line == 40)
-        #expect(guide?.start == 50)
-        #expect(guide?.end == 120)
-    }
-
     @Test func insideAButtonTheArrowsMeasureTheButton() {
         let harness = makeHarness()
         harness.point(at: CGPoint(x: 20, y: 15))
@@ -112,6 +95,39 @@ struct PixelRulerKeyTests {
             harness.press(keyCode: kVK_RightArrow, modifiers: .shift)
             #expect(harness.canvas.ruler.guide?.end == expected)
         }
+
+        // It never goes past the pixel the measurement started from.
+        harness.press(keyCode: kVK_LeftArrow)
+        harness.press(keyCode: kVK_LeftArrow, modifiers: .shift)
+        #expect(harness.canvas.ruler.guide?.start == 60)
+    }
+
+    @Test func aShortMoveIntoTheNextElementStartsANewMeasurement() {
+        let harness = makeHarness()
+        harness.point(at: CGPoint(x: 29, y: 15))
+        harness.press(keyCode: kVK_LeftArrow)
+        harness.press(keyCode: kVK_RightArrow)
+        #expect(harness.canvas.ruler.guide?.length == 40)
+
+        // From the button into the gap beside it.
+        harness.point(at: CGPoint(x: 31, y: 15))
+        harness.press(keyCode: kVK_LeftArrow)
+        harness.press(keyCode: kVK_RightArrow)
+
+        #expect(harness.canvas.ruler.guide?.start == 60)
+        #expect(harness.canvas.ruler.guide?.end == 121)
+    }
+
+    @Test func zoomedOutAShortMoveOnScreenIsAMove() {
+        let ruler = PixelRuler(model: PixelRulerImages.twoButtonsModel())
+        let harness = makeHarness()
+        let right = harness.keyEvent(keyCode: kVK_RightArrow)
+        // 12 image points down, out of the button, are 3 points on screen.
+        #expect(ruler.keyDown(with: right, pointer: CGPoint(x: 20, y: 20), zoom: 0.25))
+        #expect(ruler.keyDown(with: right, pointer: CGPoint(x: 20, y: 32), zoom: 0.25))
+
+        #expect(ruler.guide?.line == 64)
+        #expect(ruler.guide?.end == 200)
     }
 
     @Test(arguments: [(CGFloat(0), 0, 20), (30, 60, 121), (60.4, 60, 121), (99.9, 180, 200)])
@@ -158,14 +174,15 @@ struct PixelRulerKeyTests {
 
     @Test func keptDimensionsAreNotInTheWay() {
         let harness = makeHarness()
-        harness.point(at: CGPoint(x: 45, y: 15))
-        for _ in 0..<2 {
-            harness.press(keyCode: kVK_LeftArrow)
-            harness.press(keyCode: kVK_RightArrow)
-            harness.press(keyCode: kVK_Return)
-        }
+        // Down the middle of the gap.
+        harness.drag(from: CGPoint(x: 45, y: 5), to: CGPoint(x: 45, y: 55))
+        harness.press(keyCode: kVK_Return)
 
-        #expect(harness.dimensions.map(\.pixels) == [61, 61])
+        harness.point(at: CGPoint(x: 38, y: 15))
+        harness.press(keyCode: kVK_LeftArrow)
+        harness.press(keyCode: kVK_RightArrow)
+
+        #expect(harness.canvas.ruler.guide?.length == 61)
     }
 
     @Test func otherToolsAndShortcutsKeepTheirArrowKeys() {
@@ -227,6 +244,15 @@ struct PixelRulerDragTests {
         #expect(harness.canvas.ruler.guide?.axis == .vertical)
         #expect(harness.canvas.ruler.guide?.line == 40)
         #expect(harness.canvas.ruler.guide?.length == 80)
+    }
+
+    @Test func theDragEndsWhereTheButtonIsReleased() {
+        let harness = makeHarness()
+        harness.mouseDown(at: CGPoint(x: 10, y: 15))
+        harness.mouseDragged(to: CGPoint(x: 29.5, y: 15))
+        harness.mouseUp(at: CGPoint(x: 30, y: 15))
+
+        #expect(harness.canvas.ruler.guide?.length == 40)
     }
 
     @Test func aDragPastTheImageStopsAtItsEdge() {
@@ -323,6 +349,20 @@ struct PixelRulerResultTests {
 
         #expect(harness.dimensions.map(\.pixels) == [140])
         #expect(harness.canvas.ruler.guide == nil)
+    }
+
+    @Test func theLabelOfAGuideScrolledAwayCannotBeClicked() {
+        let ruler = PixelRuler(model: PixelRulerImages.twoButtonsModel())
+        ruler.mouseDown(at: CGPoint(x: 5, y: 45), zoom: 1, shown: CGRect(x: 0, y: 0, width: 100, height: 60))
+        ruler.mouseUp(at: CGPoint(x: 35, y: 45))
+
+        func canClickLabel(shown: CGRect) -> Bool {
+            stride(from: shown.minX, to: shown.maxX, by: 2).contains { x in
+                ruler.isLabel(at: CGPoint(x: x, y: 32), zoom: 1, shown: shown)
+            }
+        }
+        #expect(canClickLabel(shown: CGRect(x: 30, y: 0, width: 70, height: 60)))
+        #expect(!canClickLabel(shown: CGRect(x: 40, y: 0, width: 60, height: 60)))
     }
 
     @Test func escapeClearsTheGuideAndEndsTheDrag() {
@@ -438,6 +478,22 @@ struct PixelDimensionLayoutTests {
             let layout = PixelDimension(from: from, to: to, scale: 1, frame: frame).layout(size: size)
             #expect(frame.contains(layout.labelBox))
             #expect(!layout.bars.contains { $0.intersects(layout.labelBox) })
+        }
+    }
+
+    @Test(arguments: [CGSize(width: 24, height: 60), CGSize(width: 60, height: 30), CGSize(width: 32, height: 32)])
+    func theWholeLabelFitsInATinyPicture(size: CGSize) {
+        let frame = CGRect(origin: CGPoint(x: 10, y: 20), size: size)
+        let lines = [
+            (CGPoint(x: frame.midX, y: frame.minY), CGPoint(x: frame.midX, y: frame.maxY)),
+            (CGPoint(x: frame.minX, y: frame.midY), CGPoint(x: frame.maxX, y: frame.midY)),
+        ]
+        for (from, to) in lines {
+            let layout = PixelDimension(from: from, to: to, scale: 2, frame: frame).layout(size: .large)
+            #expect(frame.insetBy(dx: -0.1, dy: -0.1).contains(layout.labelBox))
+            #expect(layout.fontSize > 4)
+            // The line can still be seen on both sides of the label.
+            #expect(!layout.labelBox.contains(from) && !layout.labelBox.contains(to))
         }
     }
 
