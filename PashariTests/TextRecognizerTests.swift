@@ -410,6 +410,12 @@ struct TextLayoutTests {
         let box = try #require(fragments.first?.bounds(for: range))
         #expect(abs(box.minX - 0.32) < 0.001)
         #expect(abs(box.maxX - 0.38) < 0.001)
+
+        // The models disagree about the first letter, at the right end.
+        let other = try #require(TextRecognizer.comparing([.init("Fhone 090", line)], with: [reversed]).first)
+        let word = try #require(other.bounds(for: other.text.startIndex..<other.text.index(other.text.startIndex, offsetBy: 5)))
+        #expect(abs(word.minX - 0.4) < 0.001)
+        #expect(abs(word.maxX - 0.5) < 0.001)
     }
 
     @Test func addsAWordThatOnlyTheJapaneseModelFound() {

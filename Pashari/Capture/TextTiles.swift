@@ -471,17 +471,20 @@ extension TextRecognizer.Fragment {
                 result.replaceSubrange(characters[offset]...characters[offset], with: String(right))
             }
         }
+        // In an image that is upside down, the first character is on the right.
+        let known = characters.indices.lazy.compactMap { box($0)?.midX }
+        let isReversed = (known.first ?? 0) > (known.last ?? 0)
+        let (lineStart, lineEnd) = isReversed ? (bounds.maxX, bounds.minX) : (bounds.minX, bounds.maxX)
         return Self(result, bounds) { range in
             guard let first = characters.firstIndex(where: { range.contains($0) }),
                   let last = characters.lastIndex(where: { range.contains($0) }) else { return nil }
             func edge(_ x: CGFloat) -> CGRect { CGRect(x: x, y: bounds.minY, width: 0, height: bounds.height) }
             let start = box(first) ?? edge(
-                characters[..<first].indices.reversed().lazy.compactMap { box($0)?.midX }.first ?? bounds.minX
+                characters[..<first].indices.reversed().lazy.compactMap { box($0)?.midX }.first ?? lineStart
             )
             let end = box(last) ?? edge(
-                characters[(last + 1)...].indices.lazy.compactMap { box($0)?.midX }.first ?? bounds.maxX
+                characters[(last + 1)...].indices.lazy.compactMap { box($0)?.midX }.first ?? lineEnd
             )
-            // An image can be upside down, with the first character on the right.
             return start.union(end)
         }
     }
