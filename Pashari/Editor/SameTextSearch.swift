@@ -53,7 +53,7 @@ nonisolated struct SameTextSearch {
                 index += 1
             } else if isOptionalSpace(position, in: term) {
                 position += 1
-            } else if index > start, isOptionalSpace(index, in: text) {
+            } else if index > start, isOptionalSpace(index, in: text, from: start) {
                 index += 1
             } else {
                 return nil
@@ -75,14 +75,14 @@ nonisolated struct SameTextSearch {
 
     /// Full-width punctuation contains a space that Vision may read or not.
     /// Columns such as "10:" and "00:01" still aren't 10:00, but the 1 of
-    /// "TEL1:" belongs to a label.
-    private func isOptionalSpace(_ index: Int, in text: [Character]) -> Bool {
+    /// "TEL1:" belongs to a label if the match covers all of it.
+    private func isOptionalSpace(_ index: Int, in text: [Character], from start: Int = 0) -> Bool {
         guard index > 0, index + 1 < text.count, isSpace(text[index]) else { return false }
         let (left, right) = (text[index - 1], text[index + 1])
         guard ",:;()".contains(left) || ",:;()".contains(right) else { return false }
         guard text[index] == Self.columnGap else { return true }
         let isMark = { (character: Character) in " ,:;".contains(character) }
-        let before = text[..<index].reversed().drop(while: isMark)
+        let before = text[start..<index].reversed().drop(while: isMark)
         let after = text[(index + 1)...].drop(while: isMark)
         guard before.first.map(isDigit) == true, after.first.map(isDigit) == true else { return true }
         return before.drop(while: isDigit).first?.isLetter == true
@@ -217,7 +217,7 @@ nonisolated struct SameTextSearch {
                 index += 1
             } else if isElision(position, in: word) || isOptionalSpace(position, in: word) {
                 position += 1
-            } else if index > start, isElision(index, in: text) || isOptionalSpace(index, in: text) {
+            } else if index > start, isElision(index, in: text) || isOptionalSpace(index, in: text, from: start) {
                 index += 1
             } else if nearMissesLeft > 0, index < text.count,
                       Self.nearMisses.contains(where: { $0.contains(word[position]) && $0.contains(text[index]) }) {

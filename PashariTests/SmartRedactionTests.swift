@@ -291,7 +291,7 @@ struct SmartRedactionTests {
 
     @Test(arguments: [
         ("Q1-100", ["Q1", "-100"], false), ("Q1-100", ["Ｑ１", "－100"], false),
-        ("10:00", ["10：", "00:01"], false), ("10:00", ["10 :", "00:01"], false), ("1,234", ["1，", "234"], false),
+        ("10:00", ["10：", "00:01"], false), ("10:00", ["10 :", "00:01"], false), ("1:00", ["ラップ1：", "00:57"], false), ("1,234", ["1，", "234"], false),
         ("Name: Tanaka", ["Name:", "Tanaka"], true), ("氏名：Alice Smith", ["氏名：", "Alice Smith"], true),
         ("TEL：03-1234", ["TEL：", "03-1234"], true), ("TEL1：03-1234", ["TEL1：", "03-1234"], true),
     ])
