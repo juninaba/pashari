@@ -86,10 +86,8 @@ nonisolated enum PersonNameFinder {
                 do {
                     for try await answer in session.streamResponse(to: text, generating: Answer.self, options: options) {
                         guard answer.content.mentionsPeople != false else { return ([], true) }
-                        let found = answer.content.names ?? []
                         // The kind comes last, so the name before it is complete.
-                        names = found.filter { $0.kind == .person }.compactMap(\.name)
-                        if let last = found.last?.name, found.count(where: { $0.name == last }) > 3 { return (names, false) }
+                        names = (answer.content.names ?? []).filter { $0.kind == .person }.compactMap(\.name)
                     }
                 } catch where !names.isEmpty || Task.isCancelled {
                     return (names, false)

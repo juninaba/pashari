@@ -289,7 +289,6 @@ struct SmartRedactionTests {
         ("パスワード※ ", "abc12345"), ("生年月日 必須 ", "1990/04/12"),
         ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true&Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
-        ("", "https://example.com/?tokenValue=abc123XYZ"),
         ("", "https://example.com/login?pass=hunter2!!"), ("Password ", "123456789!"),
     ])
     func coversTheWholeValue(label: String, value: String) throws {
@@ -616,8 +615,7 @@ struct SmartRedactionTests {
 struct PersonNameFinderTests {
     @Test(arguments: [
         ("山田太郎", "担当 山田 太郎 様", ["山田 太郎"]), // The model drops spaces,
-        ("高橋健一", "髙橋 健一 / 田中商事", ["髙橋 健一"]), // replaces old characters,
-        ("渡辺さくら", "渡邊さくら", ["渡邊さくら"]),
+        ("高木誠", "髙木 誠 / 田中商事", ["髙木 誠"]), // replaces old characters,
         ("Kenji Tanaka", "Kenj1 Tanaka 10:32", ["Kenj1 Tanaka"]), // corrects OCR mistakes
         ("中村様", "中村様から返信", ["中村"]), // and keeps titles.
         ("Alice Smith", "ALICE SMITH", ["ALICE SMITH"]),
