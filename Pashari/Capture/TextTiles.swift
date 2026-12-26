@@ -46,15 +46,19 @@ extension TextRecognizer {
             }
             let overlap = CGFloat(column.lowerBound) / size.width...CGFloat(previous.upperBound) / size.width
             result = try joinColumns(result, incoming, overlap: overlap, imageSize: size) { line in
-                // A strip centered on the overlap. Large type can be wider than
-                // the overlap, but stays readable in a longer strip.
+                // A strip centered on the overlap that also covers the whole
+                // line: a part left out would stay beside the new reading. Large
+                // type can be wider than the overlap, but stays readable here.
                 let height = line.height * size.height
                 let width = max(CGFloat(maximumTileSide), height * 40)
                 let rect = CGRect(
                     x: (overlap.lowerBound + overlap.upperBound) / 2 * size.width - width / 2,
                     y: (1 - line.maxY) * size.height - height,
                     width: width, height: height * 3
-                ).integral.intersection(CGRect(origin: .zero, size: size))
+                ).union(CGRect(
+                    x: line.minX * size.width - height, y: (1 - line.maxY) * size.height,
+                    width: line.width * size.width + height * 2, height: height
+                )).integral.intersection(CGRect(origin: .zero, size: size))
                 return (try fragments(in: rect), rect.minX / size.width...rect.maxX / size.width)
             }
         }
