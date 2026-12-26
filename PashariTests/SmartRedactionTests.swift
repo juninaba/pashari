@@ -314,8 +314,8 @@ struct SmartRedactionTests {
         ]
         let ranges = try PersonalInfoDetector().ranges(in: cells)
         let found = zip(cells, ranges).flatMap { cell, ranges in ranges.map { String(cell.text[$0]) } }
-        // An order label only excludes the number on its own row.
-        #expect(found == ["1990年4月12日", "2025551234", "1985年3月7日", "150-0041", "1234567", "987"])
+        // Under an order label, a number with a separator can be a postcode.
+        #expect(found == ["1990年4月12日", "1985年3月7日", "150-0041", "1234567", "987"])
 
         // The neighbour is not a label here, and must not hide the next key.
         let keys = (7...9).map { cell("AKIAIOSFODNN\($0)EXAMPLE", 0, $0) }

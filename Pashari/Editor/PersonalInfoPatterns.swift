@@ -180,18 +180,21 @@ nonisolated struct PersonalInfoPatterns {
         let before = Self.folded(String(text[..<range.lowerBound]))
         let atStart = before.allSatisfy(\.isWhitespace)
         let rowLabel = atStart ? left.map(Self.folded) : before
-        let labels = [rowLabel, atStart ? header.map(Self.folded) : nil].compactMap { $0 }
+        let columnLabel = atStart ? header.map(Self.folded) : nil
+        let labels = [rowLabel, columnLabel].compactMap { $0 }
         if labels.contains(where: numberLabel.matches) { return true }
 
         let digits = number.filter(\.isNumber)
         if number.first == "+" || number.first == "(" || digits.first == "0" { return true }
         let parts = number.split { !$0.isNumber }.map(String.init)
-        // Only a label on this row identifies an order number. A phone or
-        // postcode can appear further down the same column.
+        // An order number is one word on the same row as its label.
         if let rowLabel, orderNumber.matches(rowLabel), !number.contains(" "), parts.count < 3 || digits.count > 11 {
             return false
         }
         if parts.count == 1 {
+            // Numbers with a separator can be phone numbers or postcodes
+            // further down the same column.
+            if let columnLabel, orderNumber.matches(columnLabel) { return false }
             // The current Unix time starts with 1. Among phone numbers, only
             // toll-free ones do: 1300 or 1800, where OCR can read 0 as 8. The
             // few days in 2011 and 2027 with the same digits are suggested too.
