@@ -175,6 +175,49 @@ struct TextRecognizerTests {
         #expect(model.document.annotations.map(\.shape) == [.redaction(source)])
     }
 
+    /// Vision reads 髙 as 高 inside a sentence, and drops letters of Illinois.
+    @Test(arguments: ["髙橋 健一", "Illinois Co."])
+    func findsANameThatVisionReadsDifferentlyInEachLine(name: String) async throws {
+        let scale: CGFloat = 2
+        let lines: [(prefix: String, suffix: String, size: CGFloat)] = [
+            ("", "", 13), ("担当は", "です", 11), ("Name: ", "", 16), ("(", ")", 20), ("", " 様", 13), ("To ", ", hello", 12),
+        ]
+        let size = CGSize(width: 520, height: 260)
+        let context = CGContext(
+            data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        context.scaleBy(x: scale, y: scale)
+        var names: [CGRect] = []
+        for (row, line) in lines.enumerated() {
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: line.size), .foregroundColor: NSColor(white: 0.15, alpha: 1),
+            ]
+            let baseline = CGFloat(30 + row * 40)
+            context.textPosition = CGPoint(x: 20, y: size.height - baseline)
+            CTLineDraw(CTLineCreateWithAttributedString(
+                NSAttributedString(string: line.prefix + name + line.suffix, attributes: attributes)
+            ), context)
+            let start = (line.prefix as NSString).size(withAttributes: attributes).width
+            let width = (name as NSString).size(withAttributes: attributes).width
+            names.append(CGRect(x: 20 + start, y: baseline - line.size * 0.7, width: width, height: line.size * 0.7))
+        }
+        let screenshot = Screenshot(image: context.makeImage()!, scale: scale, capturedAt: Date())
+        let model = EditorModel(screenshot: screenshot)
+        let source = names[0].insetBy(dx: -8, dy: -6)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 5)
+        #expect(model.redactionReview?.selected.count == 5)
+        for name in names.dropFirst() {
+            #expect(boxes.contains { $0.contains(CGPoint(x: name.midX, y: name.midY)) })
+        }
+    }
+
     @Test func findsBothOccurrencesFromPartOfALine() async throws {
         let image = makeImage(rows: [["Pashari team"], ["Pashari and Pashari"]])
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))

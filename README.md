@@ -166,7 +166,9 @@ area in solid black. **Blur** softens the pixels underneath.
 Choose **Redact** in the annotation editor. **Find Personal Info** looks for
 email addresses, phone numbers and postal addresses. To hide a repeated
 name, draw a black box over it and click **Find Same Text**. You can also
-use **Select** to pick an earlier box and search from there.
+use **Select** to pick an earlier box and search from there. The search also
+finds other forms of a character, such as 高橋 for 髙橋, and common
+misreadings, such as "Ilinois" for "Illinois".
 
 Pashari searches the current crop on your Mac, even in long scroll captures.
 All matches start selected. Click a highlight to include or exclude it.
