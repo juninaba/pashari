@@ -6,6 +6,9 @@ import Carbon.HIToolbox
 final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private let model: EditorModel
 
+    /// Return was pressed while choosing the subjects to keep.
+    var onKeepSubjects: (() -> Void)?
+
     private var draft: Annotation?
     private var cropDraft: CGRect?
     private var dragStart: CGPoint?
@@ -167,6 +170,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
         if let review = model.redactionReview {
             drawRedactionReview(review, in: context)
+        } else if let review = model.subjectReview {
+            drawSubjectReview(review, in: context)
         } else if model.editingTextID == nil,
                   let selected = annotations.first(where: { $0.id == model.selectedID })
         {
@@ -202,24 +207,48 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         context.saveGState()
         for (index, box) in review.boxes.enumerated() {
             let selected = review.selected.contains(index)
-            let color = selected ? NSColor.systemBlue : NSColor.systemGray
             if selected {
-                context.setFillColor(color.withAlphaComponent(0.25).cgColor)
+                context.setFillColor(NSColor.systemBlue.withAlphaComponent(0.25).cgColor)
                 context.fill(box)
             }
-            context.setLineDash(phase: 0, lengths: [])
-            context.setLineWidth(3 * unit)
-            context.setStrokeColor(NSColor.white.cgColor)
-            context.stroke(box)
-            context.setLineWidth(2 * unit)
-            context.setStrokeColor(color.cgColor)
-            if !selected { context.setLineDash(phase: 0, lengths: [4 * unit, 3 * unit]) }
-            context.stroke(box)
+            drawCandidateOutline(CGPath(rect: box, transform: nil), selected: selected, in: context)
         }
         if let current = review.currentBox {
-            context.setLineDash(phase: 0, lengths: [])
             drawSelectionOutline(frame: current.insetBy(dx: -4 * unit, dy: -4 * unit), scale: zoomScale, in: context)
         }
+        context.restoreGState()
+    }
+
+    /// What will be removed is dimmed, as around a crop. The outlines look
+    /// like Smart Redaction's.
+    private func drawSubjectReview(_ review: SubjectReview, in context: CGContext) {
+        let kept = review.outlines.indices.filter { review.selected.contains($0) }.map { review.outlines[$0] }
+        context.saveGState()
+        context.setFillColor(NSColor.black.withAlphaComponent(0.5).cgColor)
+        context.addRect(model.visibleRect)
+        for outline in kept { context.addPath(outline) }
+        context.fillPath(using: .evenOdd)
+        for (index, outline) in review.outlines.enumerated() {
+            drawCandidateOutline(outline, selected: review.selected.contains(index), in: context)
+        }
+        let unit = 1 / zoomScale
+        drawSelectionOutline(frame: review.currentBox.insetBy(dx: -4 * unit, dy: -4 * unit), scale: zoomScale, in: context)
+        context.restoreGState()
+    }
+
+    /// Solid blue when picked, dashed grey when not.
+    private func drawCandidateOutline(_ outline: CGPath, selected: Bool, in context: CGContext) {
+        let unit = 1 / zoomScale
+        context.saveGState()
+        context.setLineWidth(3 * unit)
+        context.setStrokeColor(NSColor.white.cgColor)
+        context.addPath(outline)
+        context.strokePath()
+        context.setLineWidth(2 * unit)
+        context.setStrokeColor((selected ? NSColor.systemBlue : NSColor.systemGray).cgColor)
+        if !selected { context.setLineDash(phase: 0, lengths: [4 * unit, 3 * unit]) }
+        context.addPath(outline)
+        context.strokePath()
         context.restoreGState()
     }
 
@@ -285,6 +314,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         let point = imagePoint(of: event)
         if model.redactionReview != nil {
             model.redactionReview?.toggle(at: point)
+            return
+        }
+        if model.subjectReview != nil {
+            model.subjectReview?.toggle(at: point)
             return
         }
         switch model.tool {
@@ -519,6 +552,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                 } else {
                     model.applySmartRedaction()
                 }
+            default: super.keyDown(with: event)
+            }
+            return
+        }
+        if model.subjectReview != nil {
+            switch Int(event.keyCode) {
+            case kVK_Escape: model.subjectReview = nil
+            case kVK_LeftArrow: model.subjectReview?.advance(by: -1)
+            case kVK_RightArrow: model.subjectReview?.advance(by: 1)
+            case kVK_Space: model.subjectReview?.toggleCurrent()
+            case kVK_Return: onKeepSubjects?()
             default: super.keyDown(with: event)
             }
             return
@@ -889,7 +933,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     private func cursor(at point: CGPoint) -> NSCursor {
         if let review = model.redactionReview {
-            return review.boxes.contains(where: { $0.contains(point) }) ? .pointingHand : .arrow
+            return review.index(at: point) != nil ? .pointingHand : .arrow
+        }
+        if let review = model.subjectReview {
+            return review.index(at: point) != nil ? .pointingHand : .arrow
         }
         if let activeResize {
             return Self.cursor(for: activeResize.handle)

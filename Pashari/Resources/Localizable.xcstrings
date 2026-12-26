@@ -181,6 +181,16 @@
         }
       }
     },
+    "Click a subject to keep or remove it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被写体をクリックして、残すか消すかを選べます。"
+          }
+        }
+      }
+    },
     "Click to toggle matches. Check for missed text." : {
       "localizations" : {
         "ja" : {
@@ -451,6 +461,16 @@
         }
       }
     },
+    "Keep (%lld)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件を残す"
+          }
+        }
+      }
+    },
     "Keep Editing" : {
       "localizations" : {
         "ja" : {
@@ -557,6 +577,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "次の候補"
+          }
+        }
+      }
+    },
+    "Next Subject" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の被写体"
           }
         }
       }
@@ -777,6 +807,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前の候補"
+          }
+        }
+      }
+    },
+    "Previous Subject" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の被写体"
           }
         }
       }

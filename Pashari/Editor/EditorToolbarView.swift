@@ -7,6 +7,7 @@ struct EditorToolbarView: View {
     let onUndo: () -> Void
     let onRedo: () -> Void
     let onRemoveBackground: () -> Void
+    let onKeepSubjects: () -> Void
     let onSmartRedaction: (SmartRedaction) -> Void
     let onPin: () -> Void
     let onCopy: () -> Void
@@ -16,6 +17,8 @@ struct EditorToolbarView: View {
         HStack(spacing: 8) {
             if let review = model.redactionReview {
                 reviewControls(review)
+            } else if let review = model.subjectReview {
+                subjectControls(review)
             } else {
                 editingControls
             }
@@ -105,25 +108,13 @@ struct EditorToolbarView: View {
                 Text(String(localized: "Finding matches on this Mac…")).foregroundStyle(.secondary)
                 Spacer()
             } else {
-                group {
-                    iconButton("chevron.left", label: String(localized: "Previous Match")) {
-                        model.redactionReview?.advance(by: -1)
-                    }
-                    Text(verbatim: "\(review.current + 1) / \(review.boxes.count)")
-                        .monospacedDigit()
-                    iconButton("chevron.right", label: String(localized: "Next Match")) {
-                        model.redactionReview?.advance(by: 1)
-                    }
-                }
+                stepper(
+                    review, previous: String(localized: "Previous Match"), next: String(localized: "Next Match")
+                ) { model.redactionReview?.advance(by: $0) }
                 Text(String(localized: "Click to toggle matches. Check for missed text."))
                     .foregroundStyle(.secondary)
                 Spacer()
-                let allSelected = review.selected.count == review.boxes.count
-                Button(allSelected ? String(localized: "Deselect All") : String(localized: "Select All")) {
-                    model.redactionReview?.toggleAll()
-                }
-                .buttonStyle(.link)
-                .padding(.horizontal, 8)
+                toggleAllButton(review) { model.redactionReview?.toggleAll() }
             }
             Button(String(localized: "Cancel"), action: model.cancelSmartRedaction)
                 .buttonStyle(PillButtonStyle(isProminent: false))
@@ -133,6 +124,45 @@ struct EditorToolbarView: View {
                     .disabled(review.selected.isEmpty)
             }
         }
+    }
+
+    @ViewBuilder
+    private func subjectControls(_ review: SubjectReview) -> some View {
+        Label(String(localized: "Remove Background"), systemImage: "wand.and.stars")
+            .font(.headline)
+        stepper(
+            review, previous: String(localized: "Previous Subject"), next: String(localized: "Next Subject")
+        ) { model.subjectReview?.advance(by: $0) }
+        Text(String(localized: "Click a subject to keep or remove it."))
+            .foregroundStyle(.secondary)
+        Spacer()
+        toggleAllButton(review) { model.subjectReview?.toggleAll() }
+        Button(String(localized: "Cancel")) { model.subjectReview = nil }
+            .buttonStyle(PillButtonStyle(isProminent: false))
+        Button(String(localized: "Keep (\(review.selected.count))"), action: onKeepSubjects)
+            .buttonStyle(PillButtonStyle(isProminent: true))
+            .disabled(review.selected.isEmpty)
+    }
+
+    private func stepper(
+        _ review: some CandidateReview, previous: String, next: String, advance: @escaping (Int) -> Void
+    ) -> some View {
+        group {
+            iconButton("chevron.left", label: previous) { advance(-1) }
+            Text(verbatim: "\(review.current + 1) / \(review.count)")
+                .monospacedDigit()
+                .accessibilityAddTraits(review.selected.contains(review.current) ? .isSelected : [])
+            iconButton("chevron.right", label: next) { advance(1) }
+        }
+    }
+
+    private func toggleAllButton(_ review: some CandidateReview, action: @escaping () -> Void) -> some View {
+        Button(
+            review.selected.count == review.count ? String(localized: "Deselect All") : String(localized: "Select All"),
+            action: action
+        )
+        .buttonStyle(.link)
+        .padding(.horizontal, 8)
     }
 
     private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
