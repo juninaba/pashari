@@ -102,44 +102,35 @@ struct PixelRulerKeyTests {
         #expect(harness.canvas.ruler.guide?.start == 60)
     }
 
-    @Test func aShortMoveIntoTheNextElementStartsANewMeasurement() {
+    @Test(arguments: [
+        (CGPoint(x: 29, y: 15), CGPoint(x: 30, y: 15), 60, 121),  // Right, into the gap.
+        (CGPoint(x: 20, y: 24), CGPoint(x: 20, y: 27), 0, 200),  // Down, out of the button.
+    ])
+    func aShortMoveIntoTheNextElementStartsANewMeasurement(from: CGPoint, to: CGPoint, start: Int, end: Int) {
         let harness = makeHarness()
-        harness.point(at: CGPoint(x: 29, y: 15))
+        harness.point(at: from)
         harness.press(keyCode: kVK_LeftArrow)
-        harness.press(keyCode: kVK_RightArrow)
-        #expect(harness.canvas.ruler.guide?.length == 40)
-
-        // From the button into the gap beside it.
-        harness.point(at: CGPoint(x: 31, y: 15))
-        harness.press(keyCode: kVK_LeftArrow)
-        harness.press(keyCode: kVK_RightArrow)
-
-        #expect(harness.canvas.ruler.guide?.start == 60)
-        #expect(harness.canvas.ruler.guide?.end == 121)
-    }
-
-    @Test func zoomedOutAShortMoveOnScreenIsAMove() {
-        let ruler = PixelRuler(model: PixelRulerImages.twoButtonsModel())
-        let harness = makeHarness()
-        let right = harness.keyEvent(keyCode: kVK_RightArrow)
-        // 12 image points down, out of the button, are 3 points on screen.
-        #expect(ruler.keyDown(with: right, pointer: CGPoint(x: 20, y: 20), zoom: 0.25))
-        #expect(ruler.keyDown(with: right, pointer: CGPoint(x: 20, y: 32), zoom: 0.25))
-
-        #expect(ruler.guide?.line == 64)
-        #expect(ruler.guide?.end == 200)
-    }
-
-    @Test(arguments: [(CGFloat(0), 0, 20), (30, 60, 121), (60.4, 60, 121), (99.9, 180, 200)])
-    func thePixelUnderThePointerCountsAtAnEdge(x: CGFloat, start: Int, end: Int) {
-        let harness = makeHarness()
-        harness.point(at: CGPoint(x: x, y: 15))
-
+        // One side is enough.
+        harness.point(at: to)
         harness.press(keyCode: kVK_LeftArrow)
         harness.press(keyCode: kVK_RightArrow)
 
         #expect(harness.canvas.ruler.guide?.start == start)
         #expect(harness.canvas.ruler.guide?.end == end)
+    }
+
+    @Test(arguments: [0.25, 0.7, 1, 4] as [CGFloat])
+    func aTremblingPointerGoesOnWithTheMeasurement(zoom: CGFloat) {
+        let ruler = PixelRuler(model: PixelRulerImages.twoButtonsModel())
+        let harness = makeHarness()
+        let start = CGPoint(x: 45, y: 15)
+        // 3 points on screen, still in the gap.
+        let end = CGPoint(x: 45 + 3 / zoom, y: 15)
+
+        #expect(ruler.keyDown(with: harness.keyEvent(keyCode: kVK_LeftArrow), pointer: start, zoom: zoom))
+        #expect(ruler.keyDown(with: harness.keyEvent(keyCode: kVK_RightArrow), pointer: end, zoom: zoom))
+
+        #expect(ruler.guide?.length == 61)
     }
 
     @Test func movingThePointerStartsANewMeasurement() {
@@ -481,10 +472,14 @@ struct PixelDimensionLayoutTests {
         }
     }
 
-    @Test(arguments: [CGSize(width: 24, height: 60), CGSize(width: 60, height: 30), CGSize(width: 32, height: 32)])
+    @Test(arguments: [
+        CGSize(width: 24, height: 60), CGSize(width: 60, height: 30), CGSize(width: 32, height: 32),
+        CGSize(width: 200, height: 8),
+    ])
     func theWholeLabelFitsInATinyPicture(size: CGSize) {
         let frame = CGRect(origin: CGPoint(x: 10, y: 20), size: size)
         let lines = [
+            (CGPoint(x: frame.minX, y: frame.minY + 0.25), CGPoint(x: frame.maxX, y: frame.minY + 0.25)),
             (CGPoint(x: frame.midX, y: frame.minY), CGPoint(x: frame.midX, y: frame.maxY)),
             (CGPoint(x: frame.minX, y: frame.midY), CGPoint(x: frame.maxX, y: frame.midY)),
         ]

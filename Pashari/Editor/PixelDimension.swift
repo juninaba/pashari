@@ -112,12 +112,17 @@ struct PixelDimension: Equatable {
                     x: middle.x - size.width / 2, y: middle.y - size.height / 2,
                     width: size.width, height: size.height
                 )
-                if isHorizontal {
+                // Along the line it may slide into the picture. On the line
+                // it may slide both ways.
+                if isHorizontal || offset == 0 {
                     box.origin.x = max(min(box.origin.x, frame.maxX - size.width), frame.minX)
-                    box.origin.y += offset
                 } else {
                     box.origin.x += offset
+                }
+                if !isHorizontal || offset == 0 {
                     box.origin.y = max(min(box.origin.y, frame.maxY - size.height), frame.minY)
+                } else {
+                    box.origin.y += offset
                 }
                 if room.contains(box) || fontSize < 1 {
                     return Layout(bars: bars, labelBox: box, fontSize: fontSize)

@@ -165,17 +165,22 @@ final class PixelRuler {
     }
 
     /// Whether the pointer went on to something else. It moves a little when
-    /// a finger leaves the trackpad.
+    /// a finger leaves the trackpad, so a short move only counts when it
+    /// crosses a boundary.
     private func hasLeft(_ guide: Guide, pointer: CGPoint?, zoom: CGFloat) -> Bool {
         guard let pointer else { return false }
-        // In screen points, or image points when zoomed out: there, a whole
-        // gap may be only a few screen points wide.
-        let distance = hypot(pointer.x - guidePointer.x, pointer.y - guidePointer.y) * max(zoom, 1)
-        if distance > 4 { return true }
+        if hypot(pointer.x - guidePointer.x, pointer.y - guidePointer.y) * zoom > 4 { return true }
+
+        func crossesBoundary(along axis: Axis, line: Int) -> Bool {
+            let a = pixel(under: guidePointer, along: axis)
+            let b = pixel(under: pointer, along: axis)
+            let range = min(a, b)..<max(a, b) + 1
+            return PixelBoundaries.find(in: model.screenshot.image, along: axis, line: line, within: range).count > 2
+        }
+        let across: Axis = guide.axis == .horizontal ? .vertical : .horizontal
+        if crossesBoundary(along: across, line: pixel(under: guidePointer, along: guide.axis)) { return true }
         // A drag ends on an edge, so there the pointer may be on either side.
-        guard distance > 1, !guide.isDragged else { return false }
-        let pixel = pixel(under: pointer, along: guide.axis)
-        return pixel < guide.lower ?? .min || pixel >= guide.upper ?? .max
+        return !guide.isDragged && crossesBoundary(along: guide.axis, line: pixel(under: pointer, along: across))
     }
 
     // MARK: - Pixels
