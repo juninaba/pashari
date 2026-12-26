@@ -256,7 +256,7 @@ struct SmartRedactionTests {
         "12:34:56:78", "a1:b2:c3:d4:e5:f6", "550e8400-e29b-41d4-a716-446655440000", "sk-learn", "password: string",
         "パスワード 8文字以上", "パスワード: 英数字8文字以上", "Password: Forgot password?", "Reset your password", "Forgot password? Click here",
         "普通 1000円", "パスワード 2023/01/05 に変更",
-        "https://example.com/docs?page=2&key=updated_at&max_tokens=4096", "https://example.com/4111111111111111",
+        "https://example.com/docs?page=2&key=updated_at&max_tokens=4096.", "https://example.com/4111111111111111",
         "https://example.com/stock?code=7203", "https://example.com/?show_password=false",
     ])
     func leavesOrdinaryNumbersAndTextVisible(text: String) throws {
@@ -280,6 +280,7 @@ struct SmartRedactionTests {
         ("Phone number: ", "1614960123"), ("", "1800123456"), ("期限切れ ", "2025 4111 1111 1111 1111"), ("CVV", "2345"),
         ("パスワード ", "0120-123-456"), ("PIN: ", "1234-5678"), ("パスワード（10桁） ", "1456789230"), ("電話 ", "1234567890"),
         ("注文番号 ", "1234 090-1234-5678"), ("注文番号 ", "2026-001 150-0041"), ("Page ", "1 8005551234"),
+        ("パスワード※ ", "abc12345"), ("生年月日 必須 ", "1990/04/12"),
         ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true-Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
         ("", "https://example.com/?tokenValue=abc123XYZ"),

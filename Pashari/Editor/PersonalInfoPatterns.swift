@@ -34,8 +34,9 @@ nonisolated struct PersonalInfoPatterns {
         func card(_ number: String) -> String {
             "(?<value>" + number + #"[ /]{0,3}[01]\d ?/ ?(?:20)?\d{2}(?:[ /]{0,3}\d{3,4})?(?!\d| ?/ ?\d\d(?!\d))|"# + number + ")"
         }
-        // A label can end with a note, as in （4桁）, or be a quoted JSON key.
-        let note = #"["']?(?: ?\([^)]{1,20}\))?"#
+        // A label can end with the mark of a required field and a note, as in
+        // （4桁）, or be a quoted JSON key.
+        let note = #"["']?(?: ?(?:[*※]|必須))?(?: ?\([^)]{1,20}\))?"#
         let gapToValue = note + #"[ :="']*"#
         // A labelled number can have several groups. Stop at the next phone.
         let groups = #"(?:-\d+| (?!0(?:\d{1,3}[- ]\d{1,4}[- ]\d{3,4}|\d{9,10})(?!\d))\d+)*"#
@@ -139,8 +140,8 @@ nonisolated struct PersonalInfoPatterns {
         // Keep a number after these, even in the column of an order number. A
         // password or token can also look like a phone number or a time.
         numberLabel = try regex(
-            "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス|郵便)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|(?:tele)?phone|mobile|cell|call)\.?(?:[ _]?(?:number|no\.?|#))?)"#
-                + #"|〒|住所|(?:届け?|配送|送付|発送|送り)先|(?i:(?<![a-z])(?:address|contact|ship(?:ping)? to|zip(?: code)?|post(?:al)? ?code)))"# + note + #"[ :=."']*$"#
+            "(?:" + password + #"|暗証番号|トークン|キー|(?i:(?<![a-z])pin|token|secret|key)|(?:電話|携帯|連絡先|ファックス|郵便)(?:番号)?|(?i:(?<![a-z])(?:tel|fax|(?:tele)?phone|mobile|cell|call|contact)\.?(?:[ _]?(?:number|no\.?|#|番号))?)"#
+                + #"|〒|住所|(?:届け?|配送|送付|発送|送り|宛)先|(?i:(?<![a-z])(?:address|ship(?:ping)? to|zip(?: ?code)?|post(?:al)? ?code)))"# + note + #"[ :=."']*$"#
         )
         pageLabel = try regex(#"(?:(?<![A-Za-z])(?:pp?\.|[Pp]ages?)|ページ|頁|[¥$€£]) ?$"#)
         quantity = try regex(

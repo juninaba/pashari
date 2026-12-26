@@ -33,9 +33,9 @@ nonisolated struct PersonalInfoDetector {
     func ranges(in lines: [(text: String, frame: CGRect)], names: [String] = []) throws -> [[Range<String.Index>]] {
         let frames = lines.map(\.frame)
         let neighbours = lines.indices.map { self.neighbours(of: $0, in: frames) }
-        // The digits in CVV2 or 暗証番号（4桁） are part of the label.
+        // The digits in CVV2 or 暗証番号※（4桁） are part of the label.
         let hasDigits = lines.map {
-            PersonalInfoPatterns.folded($0.text).replacing(#/(?:(?i:cv[cv]2)|\p{L})(?: ?\([^)]*\))?/#, with: "")
+            PersonalInfoPatterns.folded($0.text).replacing(#/(?:(?i:cv[cv]2)|\p{L})(?: ?[*※])?(?: ?\([^)]*\))?/#, with: "")
                 .contains(where: \.isNumber)
         }
         var results: [[Range<String.Index>]] = []
@@ -207,7 +207,9 @@ nonisolated struct PersonalInfoDetector {
         var secrets = wholeLinks.filter { patterns.grantsAccess(text[$0]) }
         secrets += ([""] + labels).flatMap { patterns.ranges(in: text, after: $0) }.filter { secret in
             !links.contains { link in
-                link.contains(secret) && secret.lowerBound != link.lowerBound
+                // A key can take the punctuation after the link along.
+                link.contains(secret.lowerBound) && secret.lowerBound != link.lowerBound
+                    && text[min(link.upperBound, secret.upperBound)..<secret.upperBound].allSatisfy(\.isPunctuation)
                     && !["://", "://["].contains { text[link.lowerBound..<secret.lowerBound].hasSuffix($0) }
             }
         }
