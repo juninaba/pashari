@@ -9,6 +9,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     /// Return was pressed while choosing the subjects to keep.
     var onKeepSubjects: (() -> Void)?
 
+    let ruler: PixelRuler
+    /// Where the pointer is, in window coordinates.
+    var pointerLocation: (() -> CGPoint?)?
+
     private var draft: Annotation?
     private var cropDraft: CGRect?
     private var dragStart: CGPoint?
@@ -43,12 +47,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     init(model: EditorModel) {
         self.model = model
+        ruler = PixelRuler(model: model)
         super.init(frame: CGRect(origin: .zero, size: model.visibleRect.size))
         clipsToBounds = true
         model.onDocumentChange = { [weak self] in self?.documentDidChange() }
         model.onRevealRedaction = { [weak self] in self?.revealRedaction($0) }
         model.onToolChange = { [weak self] in self?.toolDidChange() }
         model.onStyleChange = { [weak self] in self?.applyTextStyle() }
+        ruler.onChange = { [weak self] in
+            self?.needsDisplay = true
+            self?.updateCursorForCurrentPointer()
+        }
     }
 
     @available(*, unavailable)
@@ -89,6 +98,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     private func toolDidChange() {
         commitText()
+        ruler.clear()
         updateCursorForCurrentPointer()
     }
 
@@ -115,6 +125,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     @objc private func clipViewBoundsDidChange(_ notification: Notification) {
+        // The ruler's label stays in the part of the picture on screen.
+        if ruler.guide != nil { needsDisplay = true }
         let scale = zoomScale
         guard scale != lastZoomScale else { return }
         lastZoomScale = scale
@@ -187,6 +199,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             context.setLineWidth(1 / zoomScale)
             context.stroke(cropDraft)
         }
+        ruler.drawGuide(zoom: zoomScale, shown: shownImageRect, in: context)
         context.restoreGState()
     }
 
@@ -259,7 +272,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             drawSelectionOutline(frame: rect, scale: scale, in: context)
         case .arrow, .line:
             break
-        case .pen, .text, .counter:
+        case .pen, .text, .counter, .dimension:
             drawSelectionOutline(frame: annotation.bounds.insetBy(dx: -4 / scale, dy: -4 / scale), scale: scale, in: context)
         }
 
@@ -357,13 +370,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             draft = makeDraft(.pen([point]))
         case .arrow, .line, .rectangle, .ellipse, .blur, .redact, .crop:
             dragStart = point
+        case .measure:
+            ruler.mouseDown(at: point, zoom: zoomScale, shown: shownImageRect)
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
         let point = imagePoint(of: event)
 
-        if case .pen(let points) = draft?.shape {
+        if ruler.isDragging {
+            ruler.mouseDragged(to: point)
+        } else if case .pen(let points) = draft?.shape {
             draft?.shape = .pen(points + [point])
         } else if activeResize != nil {
             activeResize?.didDrag = true
@@ -389,6 +406,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
+        ruler.mouseUp()
         finishDrag()
 
         let viewPoint = convert(event.locationInWindow, from: nil)
@@ -458,6 +476,11 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         return CGPoint(x: point.x + visible.minX, y: point.y + visible.minY)
     }
 
+    /// The part of the image the scroll view shows, in image points.
+    private var shownImageRect: CGRect {
+        visibleRect.offsetBy(dx: model.visibleRect.minX, dy: model.visibleRect.minY)
+    }
+
     /// The event's position in image points, kept inside the visible part.
     private func imagePoint(of event: NSEvent) -> CGPoint {
         let point = convert(event.locationInWindow, from: nil)
@@ -478,7 +501,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             rect.width >= 3 && rect.height >= 3
         case .pen(let points):
             points.count >= 2
-        case .text, .counter:
+        case .text, .counter, .dimension:
             true
         }
     }
@@ -516,6 +539,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     private func changeHistory(_ change: () -> Void) {
         cancelDrag()
+        ruler.clear()
         let wasCutout = model.screenshot.isCutout
         let origin = model.visibleRect.origin
         change()
@@ -565,6 +589,11 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             case kVK_Return: onKeepSubjects?()
             default: super.keyDown(with: event)
             }
+            return
+        }
+        if model.tool == .measure, model.canEdit,
+           ruler.keyDown(with: event, pointer: pointerInImage, zoom: zoomScale)
+        {
             return
         }
         switch Int(event.keyCode) {
@@ -757,9 +786,11 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     /// shortcuts also work while the mouse button is held down, so a drag
     /// still in progress (drawing, moving or resizing a mark, or cropping)
     /// is finished as if the button had been let go. Otherwise a black box
-    /// on screen could be missing from the copy.
+    /// on screen could be missing from the copy. A measurement that was not
+    /// kept is dropped.
     func finishEditing() {
         commitText()
+        ruler.clear()
         finishDrag()
     }
 
@@ -902,7 +933,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     override func mouseExited(with event: NSEvent) {
         if window?.isKeyWindow == true,
-           activeResize == nil, moveStart == nil, dragStart == nil, draft == nil
+           activeResize == nil, moveStart == nil, dragStart == nil, draft == nil, !ruler.isDragging
         {
             NSCursor.arrow.set()
         }
@@ -910,12 +941,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     private func updateCursorForCurrentPointer() {
-        guard let window, window.isKeyWindow else { return }
-        let viewPoint = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        guard visibleRect.contains(viewPoint) else { return }
-        let visible = model.visibleRect
-        let imagePoint = CGPoint(x: viewPoint.x + visible.minX, y: viewPoint.y + visible.minY)
-        updateCursor(at: imagePoint)
+        guard window?.isKeyWindow == true, let point = pointerInImage else { return }
+        updateCursor(at: point)
+    }
+
+    /// The pointer's position in image points, or nil while it is not over
+    /// the part of the image on screen.
+    private var pointerInImage: CGPoint? {
+        guard let location = pointerLocation?() ?? window?.mouseLocationOutsideOfEventStream else { return nil }
+        let viewPoint = convert(location, from: nil)
+        guard visibleRect.contains(viewPoint) else { return nil }
+        return CGPoint(x: viewPoint.x + model.visibleRect.minX, y: viewPoint.y + model.visibleRect.minY)
     }
 
     private func updateCursor(at point: CGPoint) {
@@ -952,6 +988,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             return .arrow
         case .text:
             return .iBeam
+        case .measure:
+            return ruler.isLabel(at: point, zoom: zoomScale, shown: shownImageRect) ? .pointingHand : .crosshair
         default:
             return .crosshair
         }

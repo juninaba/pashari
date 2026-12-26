@@ -154,7 +154,7 @@ struct EditorToolTests {
     }
 
     @Test func otherToolsDoNotMakeAShapeFromADrag() {
-        for tool in [EditorTool.select, .pen, .text, .counter, .crop] {
+        for tool in [EditorTool.select, .pen, .text, .counter, .crop, .measure] {
             #expect(tool.shape(from: start, to: end) == nil)
         }
     }
@@ -949,11 +949,12 @@ func makeModel() -> EditorModel {
 
 @MainActor
 final class CanvasHarness {
-    let model = makeModel()
+    let model: EditorModel
     let canvas: AnnotationCanvasView
     let window: NSWindow
 
-    init() {
+    init(model: EditorModel = makeModel()) {
+        self.model = model
         canvas = AnnotationCanvasView(model: model)
         window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 300, height: 200),
@@ -1032,11 +1033,11 @@ final class CanvasHarness {
         canvas.mouseUp(with: event(.leftMouseUp, at: point, clickCount: 2))
     }
 
-    func press(keyCode: Int) {
+    func press(keyCode: Int, modifiers: NSEvent.ModifierFlags = []) {
         let event = NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
-            modifierFlags: [],
+            modifierFlags: modifiers,
             timestamp: 0,
             windowNumber: window.windowNumber,
             context: nil,

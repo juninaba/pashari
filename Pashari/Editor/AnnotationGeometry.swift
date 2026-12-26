@@ -42,6 +42,8 @@ extension Annotation {
         case .counter(_, let center):
             let radius = size.counterRadius
             return CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+        case .dimension(let dimension):
+            return dimension.layout(size: size).bounds
         }
     }
 
@@ -70,6 +72,11 @@ extension Annotation {
             return Self.isPoint(point, within: reach, of: AnnotationRenderer.smoothPath(through: points))
         case .text, .blur, .redaction, .counter:
             return bounds.insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop).contains(point)
+        case .dimension(let dimension):
+            let layout = dimension.layout(size: size)
+            return (layout.bars + [layout.labelBox]).contains {
+                $0.insetBy(dx: -Self.hitSlop, dy: -Self.hitSlop).contains(point)
+            }
         }
     }
 
@@ -95,7 +102,7 @@ extension Annotation {
                 result.append((.right, CGPoint(x: rect.maxX, y: rect.midY)))
             }
             return result
-        case .pen, .text, .counter:
+        case .pen, .text, .counter, .dimension:
             return []
         }
     }
@@ -127,7 +134,7 @@ extension Annotation {
                     return nil
                 }
             }
-        case .pen, .text, .counter:
+        case .pen, .text, .counter, .dimension:
             return nil
         }
 
@@ -199,7 +206,7 @@ extension Annotation {
             copy.shape = .redaction(
                 Self.resizedRect(rect, dragging: handle, to: clamped, square: false, within: bounds)
             )
-        case .pen, .text, .counter:
+        case .pen, .text, .counter, .dimension:
             break
         }
         return copy
@@ -224,6 +231,7 @@ extension Annotation {
         case .blur(let rect): copy.shape = .blur(moved(rect))
         case .redaction(let rect): copy.shape = .redaction(moved(rect))
         case .counter(let number, let center): copy.shape = .counter(number, center: moved(center))
+        case .dimension(let dimension): copy.shape = .dimension(dimension.translated(by: offset))
         }
         return copy
     }
