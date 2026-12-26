@@ -479,23 +479,35 @@ extension TextRecognizer.Fragment {
         // Vision can take a comma for a period, which joins two addresses, and
         // "tel=" for "tel-", but not the other way round. Both characters
         // stand after the same common ones.
+        let corrections: [Character: [Character]] = [".": [",", "、"], "-": ["="]]
         var result = text
-        for (wrong, right) in [(".", ","), ("-", "=")] as [(Character, Character)] {
-            let places = Set(inserted.filter { other.text[others[$0]] == right }.map { offset in
-                offset - inserted.count { $0 < offset }
-            })
-            for offset in removed where text[characters[offset]] == wrong {
-                guard places.contains(offset - removed.count { $0 < offset }) else { continue }
-                result.replaceSubrange(characters[offset]...characters[offset], with: String(right))
+        for offset in characters.indices.reversed() {
+            let index = characters[offset]
+            if removed.contains(offset), let candidates = corrections[text[index]] {
+                let place = offset - removed.count { $0 < offset }
+                let right = inserted.sorted().first { insertion in
+                    candidates.contains(other.text[others[insertion]]) && insertion - inserted.count { $0 < insertion } == place
+                }
+                if let right { result.replaceSubrange(index...index, with: String(other.text[others[right]])) }
+            }
+            // Detection can lose the space between two addresses or numbers. The
+            // other model can also see one inside an address, so take no others.
+            guard offset > 0, text.index(after: characters[offset - 1]) == index,
+                  let before = positions[offset - 1], positions[offset] == before + 1,
+                  other.text.index(after: others[before]) != others[before + 1] else { continue }
+            let words = [text[..<index].split(separator: " ").last, text[index...].split(separator: " ").first]
+            if text[characters[offset - 1]].isNumber && text[index].isNumber || words.allSatisfy({ $0?.contains("@") == true }) {
+                result.insert(" ", at: index)
             }
         }
+        let letters = result.indices.filter { !result[$0].isWhitespace }
         // In an image that is upside down, the first character is on the right.
         let known = characters.indices.lazy.compactMap { box($0)?.midX }
         let isReversed = (known.first ?? 0) > (known.last ?? 0)
         let (lineStart, lineEnd) = isReversed ? (bounds.maxX, bounds.minX) : (bounds.minX, bounds.maxX)
         return Self(result, bounds) { range in
-            guard let first = characters.firstIndex(where: { range.contains($0) }),
-                  let last = characters.lastIndex(where: { range.contains($0) }) else { return nil }
+            guard let first = letters.firstIndex(where: { range.contains($0) }),
+                  let last = letters.lastIndex(where: { range.contains($0) }) else { return nil }
             func edge(_ x: CGFloat) -> CGRect { CGRect(x: x, y: bounds.minY, width: 0, height: bounds.height) }
             let start = box(first) ?? edge(
                 characters[..<first].indices.reversed().lazy.compactMap { box($0)?.midX }.first ?? lineStart

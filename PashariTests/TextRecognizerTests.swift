@@ -396,6 +396,32 @@ struct TextLayoutTests {
         #expect(fragments.map(\.text) == ["連絡先：satoshi@example.jp", "TEL=080-9934-9590"])
     }
 
+    /// Joined or misread, the second address or number would stay visible.
+    @Test(arguments: [
+        ("bob@acme.co.jpsales@acme.co.jp", "bob@acme.co.jp sales@acme.co.jp"),
+        ("bob@acme.co.jp.sales@acme.co.jp", "bob@acme.co.jp、sales@acme.co.jp"),
+        ("090-2628-6661090-5884-7867", "090-2628-6661 090-5884-7867"),
+        ("宛先：bobCacme.co.jp 担当：sales@acme.co.jp", "宛先：bob@acme.co.jp 担当：sales@acme.co.jp"),
+    ])
+    func separatesAddressesAsTheJapaneseModelDoes(detected: String, japanese: String) throws {
+        let line = CGRect(x: 0, y: 0.8, width: 0.01 * Double(japanese.count), height: 0.1)
+        let reading = TextRecognizer.Fragment(japanese, line) { range in
+            let start = japanese.distance(from: japanese.startIndex, to: range.lowerBound)
+            return CGRect(x: 0.01 * Double(start), y: 0.8, width: 0.01 * Double(japanese[range].count), height: 0.1)
+        }
+
+        let fragment = try #require(TextRecognizer.comparing([.init(detected, line)], with: [reading]).first)
+        #expect(fragment.text == japanese)
+        let last = fragment.text.index(fragment.text.endIndex, offsetBy: -10)..<fragment.text.endIndex
+        #expect(abs(try #require(fragment.bounds(for: last)).minX - 0.01 * Double(japanese.count - 10)) < 0.001)
+    }
+
+    @Test func ignoresASpaceInsideAnAddress() {
+        let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let fragments = TextRecognizer.comparing([.init("yuki_sato@acme.co.jp", line)], with: [.init("yuki_ sato@acme.co.jp", line)])
+        #expect(fragments.map(\.text) == ["yuki_sato@acme.co.jp"])
+    }
+
     /// In an image that is upside down, the text runs from right to left.
     @Test func locatesTextThatRunsFromRightToLeft() throws {
         let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
@@ -431,6 +457,13 @@ struct TextLayoutTests {
         // The number would be lost, because its piece belongs to another line too.
         let kept = TextRecognizer.comparing([line, piece("Edit", 0.52...0.6)], with: [first, piece("090-6107-1073 Edit", 0.32...0.6)])
         #expect(kept.map(\.text) == ["Room 132 ## Tokyo 090-6107-1073", "Edit"])
+
+        // The first piece cannot replace the line alone, but must not get lost.
+        let crossed = TextRecognizer.comparing(
+            [piece("## 090-6107-1073 Tokyo ##", 0.1...0.4), piece("Admin", 0.42...0.5)],
+            with: [piece("電話 090-6107-1073", 0.1...0.27), piece("Tokyo 編集 Admin", 0.29...0.5)]
+        )
+        #expect(Set(crossed.map(\.text)) == ["電話 090-6107-1073", "Tokyo 編集 Admin"])
     }
 
     @Test func addsAWordThatOnlyTheJapaneseModelFound() {
