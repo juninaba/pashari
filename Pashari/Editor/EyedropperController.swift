@@ -135,10 +135,13 @@ final class EyedropperController: NSObject {
     }
 
     func mouseUp(with event: NSEvent) {
-        guard isActive, press != nil else { return }
-        mouseDragged(with: event)
-        press = nil
-        eyedropper.copy()
+        guard isActive, !isPlacedByKeyboard else { return }
+        // Escape may have ended the press before the button was let go.
+        if press != nil {
+            mouseDragged(with: event)
+            press = nil
+            eyedropper.copy()
+        }
         if let canvas, canvas.visibleRect.contains(canvas.convert(event.locationInWindow, from: nil)) {
             eyedropper.clearArea()
         } else {
@@ -151,7 +154,9 @@ final class EyedropperController: NSObject {
 
     func flagsChanged(with event: NSEvent) {
         guard isActive else { return }
-        eyedropper.setPicksDarkest(event.modifierFlags.contains(.option))
+        let darkest = event.modifierFlags.contains(.option)
+        press?.picksDarkest = darkest
+        eyedropper.setPicksDarkest(darkest)
     }
 
     /// Returns whether the key was for this tool. ⌘C is not: it copies the

@@ -244,6 +244,14 @@ struct EyedropperToolTests {
         #expect(editor.copied == ["#FF0000"])
         #expect(editor.eyedropper.sample == nil)
         #expect(editor.overlay.loupe.isHidden)
+
+        editor.mouse(.leftMouseDown, at: CGPoint(x: 90.1, y: 50.1))
+        editor.mouse(.leftMouseDragged, at: CGPoint(x: 130, y: 70))
+        editor.press(kVK_Escape)
+        editor.mouse(.leftMouseUp, at: CGPoint(x: 130, y: 70))
+
+        #expect(editor.copied == ["#FF0000"])
+        #expect(editor.overlay.loupe.isHidden)
     }
 
     /// The area ends at the pointer, not at the pixel that was there before.
@@ -256,9 +264,11 @@ struct EyedropperToolTests {
         editor.mouse(.leftMouseDragged, at: CGPoint(x: 15.1, y: 10.1))
         #expect(editor.eyedropper.sample?.area == CGRect(x: 20, y: 10, width: 11, height: 11))
 
+        editor.changeFlags(.option)
         clipView.scroll(to: CGPoint(x: 0, y: clipView.bounds.minY + 10))
 
         #expect(editor.eyedropper.sample?.area == CGRect(x: 20, y: 10, width: 11, height: 31))
+        #expect(editor.eyedropper.sample?.picksDarkest == true)
     }
 
     @Test func aShakyClickIsNotADrag() {

@@ -318,7 +318,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private func requestClose() {
         guard !model.isBusy, window.attachedSheet == nil else { return }
         if model.redactionReview != nil { model.cancelSmartRedaction() }
-        model.subjectReview = nil
+        if model.subjectReview != nil { model.subjectReview = nil }
         canvas.finishEditing()
         do {
             thumbnailResult = try model.flattened()
