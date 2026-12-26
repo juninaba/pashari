@@ -133,6 +133,22 @@ struct TextTilesTests {
         #expect(join([upsideDown], [read(line, at: 1200, in: right)]).map(\.text) == [line])
     }
 
+    /// In an image that is upside down, every reading runs from right to left.
+    @Test func joinsALineOfAnImageThatIsUpsideDown() throws {
+        let line = "Please send the report to \(email) before Friday"
+        // Flipping the image from left to right swaps the two columns.
+        let joined = TextRecognizer.joinColumns(
+            [read(line, at: 900, in: right).mirrored], [read(line, at: 900, in: left).mirrored],
+            overlap: overlap, imageSize: size
+        ) { _ in ([read(line, at: 900, in: 1060..<1500).mirrored], 1060 / 2560...1500 / 2560) }
+
+        #expect(joined.map(\.text) == [line])
+        let range = try #require(line.range(of: email))
+        let box = try #require(joined.first?.mirrored.bounds(for: range))
+        #expect(abs(box.minX * size.width - 1160) < 0.5)
+        #expect(abs(box.width * size.width - 10 * CGFloat(email.count)) < 0.5)
+    }
+
     /// The columns saw only two separate pieces of the line.
     @Test func dropsPiecesOfALineThatReadingAgainCompleted() {
         let line = "Password reset for user tanaka"
@@ -297,7 +313,7 @@ extension TextRecognizerTests {
 
     /// Part of a word needs a box for each character, on the join as well.
     @Test func redactsOnlyThePrefixOfAWordOnAColumnCut() async throws {
-        let (image, spans) = makeWideImage(["Ann", "Annabelle"], font: .monospacedSystemFont(ofSize: 42, weight: .regular)) {
+        let (image, spans) = makeWideImage(["Ann", "Annabelle"], font: .monospacedSystemFont(ofSize: 48, weight: .regular)) {
             index, width in index == 0 ? 200 : CGFloat(Self.cut + 120) - width / 2
         }
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))

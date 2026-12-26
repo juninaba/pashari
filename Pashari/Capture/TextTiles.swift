@@ -46,19 +46,15 @@ extension TextRecognizer {
             }
             let overlap = CGFloat(column.lowerBound) / size.width...CGFloat(previous.upperBound) / size.width
             result = try joinColumns(result, incoming, overlap: overlap, imageSize: size) { line in
-                // A strip centered on the overlap that also covers the whole
-                // line: a part left out would stay beside the new reading. Large
-                // type can be wider than the overlap, but stays readable here.
+                // A strip centered on the overlap. Large type can be wider than
+                // the overlap, but stays readable in a longer strip.
                 let height = line.height * size.height
                 let width = max(CGFloat(maximumTileSide), height * 40)
                 let rect = CGRect(
                     x: (overlap.lowerBound + overlap.upperBound) / 2 * size.width - width / 2,
                     y: (1 - line.maxY) * size.height - height,
                     width: width, height: height * 3
-                ).union(CGRect(
-                    x: line.minX * size.width - height, y: (1 - line.maxY) * size.height,
-                    width: line.width * size.width + height * 2, height: height
-                )).integral.intersection(CGRect(origin: .zero, size: size))
+                ).integral.intersection(CGRect(origin: .zero, size: size))
                 return (try fragments(in: rect), rect.minX / size.width...rect.maxX / size.width)
             }
         }
@@ -176,6 +172,8 @@ private nonisolated struct Seam {
 
     let overlap: ClosedRange<CGFloat>
     let aspect: CGFloat
+    /// Joins lines of an image that is upside down, flipped to run rightwards.
+    var isMirrored = false
 
     /// Returns nil if neither column has the whole line and the readings do
     /// not agree on enough text in the overlap to join them there.
@@ -192,14 +190,19 @@ private nonisolated struct Seam {
         let rightCharacters = characters(in: right, height: height)
         let tolerance = height / 2
         // Its text is wrong, even if the column shows the whole line.
-        let isLeftReversed = isUpsideDown(leftCharacters)
-        let isRightReversed = isUpsideDown(rightCharacters)
-        // Unless both still read that way again: the image itself is upside down.
-        let isImageReversed = !isFirstReading && isLeftReversed && isRightReversed
-        let isWholeOnLeft = !isLeftCut && (!isLeftReversed || isImageReversed) && covers(left, rightCharacters)
+        let isLeftReversed = !isMirrored && isUpsideDown(leftCharacters)
+        let isRightReversed = !isMirrored && isUpsideDown(rightCharacters)
+        if !isFirstReading, isLeftReversed, isRightReversed {
+            // Both still read that way: the image itself is upside down. Its
+            // lines start on the right, so join them turned around.
+            return Seam(overlap: (1 - overlap.upperBound)...(1 - overlap.lowerBound), aspect: aspect, isMirrored: true)
+                .join(right.reversed().map(\.mirrored), left.reversed().map(\.mirrored))?
+                .reversed().map(\.mirrored)
+        }
+        let isWholeOnLeft = !isLeftCut && !isLeftReversed && covers(left, rightCharacters)
             && leftSpan.lowerBound <= rightSpan.lowerBound + tolerance
             && leftSpan.upperBound >= rightSpan.upperBound - tolerance
-        let isWholeOnRight = !isRightCut && (!isRightReversed || isImageReversed) && covers(right, leftCharacters)
+        let isWholeOnRight = !isRightCut && !isRightReversed && covers(right, leftCharacters)
             && rightSpan.lowerBound <= leftSpan.lowerBound + tolerance
             && rightSpan.upperBound >= leftSpan.upperBound - tolerance
         if isWholeOnLeft, isWholeOnRight {
@@ -384,6 +387,14 @@ extension TextRecognizer.Fragment {
             )
         }
         return Self(text, map(bounds)) { range in bounds(for: range).map(map) }
+    }
+
+    /// The same fragment in an image that is flipped from left to right.
+    nonisolated var mirrored: Self {
+        func flip(_ box: CGRect) -> CGRect {
+            CGRect(x: 1 - box.maxX, y: box.minY, width: box.width, height: box.height)
+        }
+        return Self(text, flip(bounds)) { range in bounds(for: range).map(flip) }
     }
 
     /// Part of the text. A word that Vision gave a single box can continue
