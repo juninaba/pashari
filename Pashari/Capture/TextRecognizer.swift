@@ -123,9 +123,10 @@ enum TextRecognizer {
         var result = readings
         // The Japanese model can divide a line at a wide space. Once the piece
         // with Japanese has replaced the line, the other pieces are added.
-        for line in japanese.filter({ containsJapanese($0.text) }) + japanese.filter({ !containsJapanese($0.text) }) {
+        for line in japanese.filter({ containsJapanese($0.text) }) + japanese {
             let same = result.indices.filter { overlaps(result[$0].bounds, line.bounds) }
-            if let index = same.first, same.count == 1, isMissingAtSign(result[index].text), line.text.contains("@"),
+            if let index = same.first, same.count == 1, isMissingAtSign(result[index].text),
+               line.text.count(where: { $0 == "@" }) > result[index].text.count(where: { $0 == "@" }),
                coveredWidthFraction(of: result[index].bounds, by: [line.bounds]) >= replacementCoverageThreshold {
                 result[index] = line
                 continue
@@ -139,7 +140,8 @@ enum TextRecognizer {
             guard same.allSatisfy({ index in
                 let reading = result[index]
                 let others = japanese.map(\.bounds).filter { piece in
-                    overlaps(piece, reading.bounds) && readings.count { overlaps(piece, $0.bounds) } == 1
+                    overlaps(piece, reading.bounds) && !overlaps(piece, line.bounds)
+                        && readings.count { overlaps(piece, $0.bounds) } == 1
                 }
                 return !containsJapanese(reading.text)
                     && coveredWidthFraction(of: reading.bounds, by: [line.bounds] + others) >= replacementCoverageThreshold
@@ -152,7 +154,9 @@ enum TextRecognizer {
 
     /// Language detection can take the "@" of an address for a letter.
     private nonisolated static func isMissingAtSign(_ text: String) -> Bool {
-        !text.contains("@") && text.contains(/[A-Za-z0-9]\.\s?[A-Za-z]{2}/)
+        text.replacing(/\.\s/, with: ".").split(separator: " ").contains {
+            !$0.contains("@") && $0.contains(/[A-Za-z0-9]\.[A-Za-z]{2}/)
+        }
     }
 
     /// Leaves out "ー" and "・": the Japanese model also reads dashes and
