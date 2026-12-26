@@ -347,6 +347,114 @@ struct SmartRedactionTests {
         #expect(boxes.allSatisfy { $0.minX <= 80 && $0.maxX >= 320 })
     }
 
+    /// Cover `source` in the first row and return the readings found below it.
+    private func readings(of source: String, in texts: [String]) throws -> [String] {
+        let height = 1 / CGFloat(texts.count + 1)
+        let fragments = ([source] + texts).enumerated().map { row, text in
+            TextRecognizer.Fragment(
+                text, CGRect(x: 0.1, y: 1 - CGFloat(row + 1) * height, width: 0.8, height: height * 0.5)
+            )
+        }
+        let cover = SmartRedaction.imageRect(fragments[0].bounds, in: crop)
+        let boxes = try SmartRedaction.sameText(under: cover).boxes(in: fragments, visibleRect: crop, excluding: [cover])
+        return zip(texts, fragments.dropFirst()).filter { _, fragment in
+            let rect = SmartRedaction.imageRect(fragment.bounds, in: crop)
+            return boxes.contains { $0.minY < rect.midY && rect.midY < $0.maxY }
+        }.map(\.0)
+    }
+
+    @Test(arguments: [
+        ("髙橋 健一", ["高橋健一", "髙橋健一"]), ("高橋健一", ["髙橋 健一"]),
+        ("山﨑 美穂", ["山崎 美穂", "山﨑 美穗"]), ("渡邊さくら", ["渡邉さくら", "渡辺さくら"]),
+        ("邉\u{E0100}見", ["邉見", "辺見"]),
+        ("ﾃﾞｻﾞｲﾝ商会", ["デザイン商会"]), ("(株)ABC", ["(株) ABC", "（株）ABC", "（株） ABC"]),
+        ("ＡＢＣ－１２３", ["ABC-123", "ABC−123"]), ("(03) 1234-5678", ["（03） 1234－5678"]),
+        ("O'Neill", ["O’Neill", "O’ Neill", "ONeill", "0'Neill"]), ("Isla O'Brien", ["Isla OBrien"]),
+        ("ABC （東京）", ["ABC（東京）"]), ("ID：1042", ["ID : 1042", "ID: 1042"]),
+    ])
+    func matchesOtherFormsOfTheSameCharacters(source: String, others: [String]) throws {
+        #expect(try readings(of: source, in: others) == others)
+    }
+
+    @Test(arguments: [
+        ("Illinois Co.", ["Ilinois Co.", "linois Co.", "ilinois Co.", "lllinois Co.", "（linois Co.）", "担当はIlLinois Co.です"]),
+        ("linois Co.", ["Illinois Co."]), ("William Hill", ["Wiliam Hil", "william HilL"]),
+        ("PROJ-1042", ["PR0J-1O42", "PRO］-1042", "PROJ-l042"]), ("tanaka01", ["tanakaol", "tanaka0l"]),
+        ("ニコニコ商店", ["二コニコ商店"]), ("カトウ工業", ["力トウエ業"]),
+        ("株式会社サンプル", ["株式会社サンブル"]), ("Alice Smith", ["ALICE SMITH", "alice smith"]),
+        ("Smith", ["SMITH"]),
+    ])
+    func matchesCommonMisreadings(source: String, others: [String]) throws {
+        #expect(try readings(of: source, in: others) == others)
+    }
+
+    @Test(arguments: [
+        ("田中", ["田村", "中田"]), ("山田 太郎", ["山田 次郎", "山中 太郎"]), ("斎藤", ["斉藤"]),
+        ("PROJ-1042", ["PROJ-1043", "PROJ-1024", "PROJ-142"]), ("tanaka01", ["tanaka02", "tanaka10"]),
+        ("090-1234-5678", ["090-1234-5679", "080-1234-5678"]), ("Room 111", ["Room 11", "Room 101"]),
+        ("Phase III", ["Phase II", "Phase IV"]), ("Phase IIl", ["Phase Il"]),
+        ("Neil", ["Nell", "Nail"]), ("ALI", ["All items"]), ("IKEA", ["lkea"]), ("ID: A11", ["ID: All"]), ("mail", ["mall"]), ("Ian", ["Lan", "ITALIAN", "italian"]),
+        ("Will", ["will", "Bill", "Wall"]), ("AI", ["Al", "ai"]), ("‘AI’", ["Al"]), ("10", ["IO", "lo"]),
+        ("A11", ["All"]), ("C10", ["CIO"]), ("ID-①", ["ID-⑩", "ID-10"]), ("PROJ-1041", ["PROJ-104|100"]),
+        ("'Will'", ["will"]), ("(Will)", ["(will)", "( will )"]), ("Shell", ["She'll"]), ("5'11\"", ["511"]),
+        ("荘司", ["庄司"]), ("藤田", ["滕田"]),
+        ("バンク", ["パンク"]), ("一人前", ["メーカー人前"]), ("サンプル", ["サンブルク"]),
+    ])
+    func keepsLookalikeNamesAndNumbersApart(source: String, others: [String]) throws {
+        #expect(try readings(of: source, in: others).isEmpty)
+    }
+
+    @Test func coversNarrowLettersThatVisionLeftOut() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("Illinois", CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1)),
+            .init("linois", CGRect(x: 0.4, y: 0.5, width: 0.3, height: 0.1)),
+            .init("illinois", CGRect(x: 0.4, y: 0.2, width: 0.3, height: 0.1)),
+        ]
+        let source = CGRect(x: 75, y: 115, width: 130, height: 30)
+        let boxes = try SmartRedaction.sameText(under: source).boxes(in: fragments, visibleRect: crop, excluding: [source])
+        try #require(boxes.count == 2)
+        // Two lost letters, each a quarter of the 20 pt line height.
+        #expect(boxes[0].minX == boxes[1].minX - 10)
+        #expect(boxes[0].maxX == boxes[1].maxX)
+    }
+
+    @Test func twoReadingsOfTheSourceMakeOneSelectableMatch() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("Illinois", CGRect(x: 0.4, y: 0.8, width: 0.3, height: 0.1)),
+            .init("Ilinois", CGRect(x: 0.4, y: 0.6, width: 0.3, height: 0.1)),
+            .init("linois", CGRect(x: 0.4, y: 0.2, width: 0.3, height: 0.1)),
+        ]
+        let source = CGRect(x: 180, y: 115, width: 160, height: 70)
+        let boxes = try SmartRedaction.sameText(under: source).boxes(in: fragments, visibleRect: crop, excluding: [source])
+        #expect(boxes.count == 1)
+        #expect(boxes.first?.minX == 185) // Reaches over both letters lost from Illinois.
+    }
+
+    @Test(arguments: [
+        ("Q1-100", ["Q1", "-100"], false), ("Q1-100", ["Ｑ１", "－100"], false),
+        ("10:00", ["10：", "00:01"], false), ("10:00", ["10 :", "00:01"], false), ("1:00", ["ラップ1：", "00:57"], false),
+        ("1:00", ["ラップ1", "：", "00:57"], false), ("1,234", ["1，", "234"], false),
+        ("Name: Tanaka", ["Name:", "Tanaka"], true), ("氏名：Alice Smith", ["氏名：", "Alice Smith"], true),
+        ("TEL：03-1234", ["TEL：", "03-1234"], true), ("TEL1：03-1234", ["TEL1：", "03-1234"], true),
+    ])
+    func joinsColumnsOnlyForALabelAndItsValue(term: String, columns: [String], matches: Bool) throws {
+        let whole = [TextRecognizer.Fragment(term, CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1))]
+        let split = columns.enumerated().map { column, text in
+            TextRecognizer.Fragment(text, CGRect(x: 0.1 + CGFloat(column) * 0.3, y: 0.5, width: 0.1, height: 0.1))
+        }
+        for covered in [whole, split] {
+            let source = covered.map { SmartRedaction.imageRect($0.bounds, in: crop) }.reduce(CGRect.null) { $0.union($1) }
+            let boxes = try SmartRedaction.sameText(under: source)
+                .boxes(in: whole + split, visibleRect: crop, excluding: [source])
+            #expect(boxes.count == (matches ? 1 : 0))
+        }
+    }
+
+    @Test func joinsMatchesThatOverlap() {
+        let matches = SameTextSearch(for: Array("10:10")).matches(in: Array("10:10:10"))
+        #expect(SameTextSearch.merged(matches) == [.init(range: 0..<8)])
+    }
+
     @Test func aSingleNameDoesNotMatchAcrossWordsOrColumns() throws {
         let fragments: [TextRecognizer.Fragment] = [
             .init("ANN", CGRect(x: 0, y: 0.8, width: 0.1, height: 0.1)),

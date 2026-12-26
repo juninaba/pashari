@@ -11,6 +11,7 @@ final class CaptureCoordinator {
     private let playShutterSound: @MainActor () -> Void
     private let makeRecordingSession: @MainActor (CaptureStorage) -> AreaRecordingSession
     private let makeWindowRecordingSession: @MainActor (CaptureStorage) -> WindowRecordingSession
+    private let makeFullscreenRecordingSession: @MainActor (CaptureStorage) -> FullscreenRecordingSession
     private var isCapturing = false
     private var recordingSession: (any RecordingSession)?
     private var recordingTask: Task<Void, Never>?
@@ -27,6 +28,9 @@ final class CaptureCoordinator {
         },
         makeWindowRecordingSession: @escaping @MainActor (CaptureStorage) -> WindowRecordingSession = {
             WindowRecordingSession(storage: $0)
+        },
+        makeFullscreenRecordingSession: @escaping @MainActor (CaptureStorage) -> FullscreenRecordingSession = {
+            FullscreenRecordingSession(storage: $0)
         }
     ) {
         self.thumbnailController = thumbnailController
@@ -34,6 +38,7 @@ final class CaptureCoordinator {
         self.playShutterSound = playShutterSound
         self.makeRecordingSession = makeRecordingSession
         self.makeWindowRecordingSession = makeWindowRecordingSession
+        self.makeFullscreenRecordingSession = makeFullscreenRecordingSession
     }
 
     func captureFullscreen() {
@@ -112,7 +117,7 @@ final class CaptureCoordinator {
             session.advance()
             return nil
         }
-        return startRecording { FullscreenRecordingSession(storage: $0) }
+        return startRecording(makeFullscreenRecordingSession)
     }
 
     private func startRecording(
@@ -217,9 +222,8 @@ final class CaptureCoordinator {
             Log.capture.info("Ignored: a capture is already running")
             return nil
         }
-        // Set before the permission check, which can show an alert. Should a
-        // hotkey get through while the alert waits for the user, it must not
-        // start a second check, with a second alert on top of the first.
+        // Set before the permission check, so that a hotkey pressed meanwhile
+        // does not start a second one.
         isCapturing = true
         guard ensurePermission() else {
             isCapturing = false

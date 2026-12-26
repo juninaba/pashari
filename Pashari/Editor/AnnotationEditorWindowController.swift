@@ -13,6 +13,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     let canvas: AnnotationCanvasView
     private let printView: EditorPrintView
     private let showError: @MainActor (Error, String) -> Void
+    private let playCutoutSound: @MainActor () -> Void
     private let scrollView = NSScrollView()
     private lazy var toolbar = NSHostingView(
         rootView: EditorToolbarView(
@@ -24,6 +25,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             onUndo: { [weak self] in self?.canvas.undo(nil) },
             onRedo: { [weak self] in self?.canvas.redo(nil) },
             onRemoveBackground: { [weak self] in self?.removeBackground() },
+            onKeepSubjects: { [weak self] in self?.keepSelectedSubjects() },
             onSmartRedaction: { [weak self] search in
                 guard let self else { return }
                 canvas.finishEditing()
@@ -48,9 +50,16 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         self.init(model: EditorModel(screenshot: screenshot))
     }
 
-    init(model: EditorModel, showError: @escaping @MainActor (Error, String) -> Void = ErrorAlert.show(_:title:)) {
+    init(
+        model: EditorModel,
+        showError: @escaping @MainActor (Error, String) -> Void = ErrorAlert.show(_:title:),
+        playCutoutSound: @escaping @MainActor () -> Void = {
+            if Preferences.playsCutoutSound() { CutoutSound.play() }
+        }
+    ) {
         self.model = model
         self.showError = showError
+        self.playCutoutSound = playCutoutSound
         canvas = AnnotationCanvasView(model: model)
         printView = EditorPrintView(canvas: canvas)
         let screen = NSScreen.underMouse ?? NSScreen.main
@@ -67,6 +76,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             defer: false
         )
         super.init()
+        canvas.onKeepSubjects = { [weak self] in self?.keepSelectedSubjects() }
 
         window.title = String(localized: "Annotate Screenshot")
         // The title bar takes the toolbar's colour, so that the two read as
@@ -206,19 +216,43 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
 
     @discardableResult
     func removeBackground(
-        using remove: @escaping (CGImage) async throws -> CGImage = SubjectCutout.removeBackground
+        using find: @escaping (CGImage) async throws -> FoundSubjects = SubjectCutout.find(in:)
     ) -> Task<Void, Never>? {
         guard model.canEdit, !model.screenshot.isCutout, window.attachedSheet == nil else { return nil }
         canvas.finishEditing()
+        return cutOut {
+            let area = self.model.visibleRect
+            guard let source = self.model.screenshot.cropped(to: area) else {
+                throw CaptureError.cannotApplyEdits
+            }
+            let subjects = try await find(source.image)
+            guard subjects.outlines.count > 1 else { return try await subjects.cut([0]) }
+            // The arrow keys, Space and Return go to the canvas.
+            self.window.makeFirstResponder(self.canvas)
+            self.model.subjectReview = SubjectReview(subjects: subjects, area: area)
+            return nil
+        }
+    }
+
+    /// The second step when several subjects were found.
+    @discardableResult
+    func keepSelectedSubjects() -> Task<Void, Never>? {
+        guard let review = model.subjectReview, !review.selected.isEmpty, !model.isBusy else { return nil }
+        model.subjectReview = nil
+        return cutOut { try await review.subjects.cut(review.selected) }
+    }
+
+    /// Runs one step of removing the background. It returns nil when the user
+    /// has to choose first.
+    private func cutOut(_ step: @escaping () async throws -> CGImage?) -> Task<Void, Never> {
         model.isRemovingBackground = true
         return Task {
             defer { model.isRemovingBackground = false }
             do {
-                guard let source = model.screenshot.cropped(to: model.visibleRect) else {
-                    throw CaptureError.cannotApplyEdits
+                if let image = try await step() {
+                    model.applyCutout(image)
+                    playCutoutSound()
                 }
-                let image = try await remove(source.image)
-                model.applyCutout(image)
             } catch {
                 showError(error, String(localized: "The background could not be removed"))
             }
@@ -278,6 +312,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private func requestClose() {
         guard !model.isBusy, window.attachedSheet == nil else { return }
         if model.redactionReview != nil { model.cancelSmartRedaction() }
+        model.subjectReview = nil
         canvas.finishEditing()
         do {
             thumbnailResult = try model.flattened()

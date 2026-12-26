@@ -453,7 +453,13 @@ struct QuitWhileRecordingTests {
                 thumbnailController: thumbnails,
                 ensurePermission: { true },
                 makeRecordingSession: { storage in
-                    AreaRecordingSession(storage: storage, remembered: (displayID, page.area), rememberArea: { _ in })
+                    AreaRecordingSession(
+                        storage: storage,
+                        remembered: (displayID, page.area),
+                        rememberArea: { _ in },
+                        readFormat: { .mp4 },
+                        readAudio: { .none }
+                    )
                 }
             )
         }

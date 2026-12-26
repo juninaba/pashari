@@ -9,6 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let makeCaptureCoordinator: @MainActor (ThumbnailController) -> CaptureCoordinator
     private(set) lazy var captureCoordinator = makeCaptureCoordinator(thumbnailController)
     private var statusItemController: StatusItemController?
+    #if DEBUG
+    private var debugGuide: PermissionGuideController?
+    #endif
 
     lazy var confirmQuit: () -> Bool = { [unowned self] in self.askToQuit() }
     /// The answer to a quit that had to wait for a recording to end.
@@ -75,6 +78,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         Hotkeys.register(with: captureCoordinator)
         recoverInterruptedCaptures()
+        #if DEBUG
+        // Shows the guide even with the permission there:
+        // open Pashari.app --args -showPermissionGuide YES
+        if UserDefaults.standard.bool(forKey: "showPermissionGuide") {
+            var environment = PermissionGuideController.Environment()
+            environment.isGranted = { false }
+            debugGuide = PermissionGuideController(environment: environment)
+            debugGuide?.show()
+        }
+        #endif
     }
 
     /// Pashari answers by showing Settings. Otherwise the menu bar icon would

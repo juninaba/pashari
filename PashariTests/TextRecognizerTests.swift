@@ -18,6 +18,24 @@ struct TextRecognizerTests {
         #expect(text == lines.joined(separator: "\n"))
     }
 
+    /// Vision detects these lines as English and drops the Japanese.
+    @Test(arguments: ["Settings 設定", "Download 完了", "Alice Smith 様", "GitHub Pull Request 確認"])
+    func keepsTheJapaneseInAMostlyEnglishLine(line: String) async throws {
+        let text = try await TextRecognizer.recognize(makeImage(rows: [[line]]))
+
+        #expect(text == line)
+    }
+
+    /// The Japanese model alone reads the brackets as full-width characters.
+    @Test func keepsASCIIPunctuationInCode() async throws {
+        let lines = ["if (count == 0) { return nil }", "save(image, to: folder);"]
+        let font = try #require(NSFont(name: "Menlo", size: 26))
+        let text = try #require(try await TextRecognizer.recognize(makeImage(rows: lines.map { [$0] }, font: font)))
+
+        // Vision can add a space before a bracket.
+        #expect(text.filter { !$0.isWhitespace } == lines.joined().filter { !$0.isWhitespace })
+    }
+
     @Test func joinsSeparatedFragmentsOnTheSameLine() async throws {
         let image = makeImage(rows: [["File name", "Quarterly Report.pdf"], ["Save settings"]])
         let text = try await TextRecognizer.recognize(image)
@@ -41,11 +59,12 @@ struct TextRecognizerTests {
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        // Top, band-overlap boundary (~2300px from top), and bottom of a tall scroll capture.
+        // Top, the overlap of two tiles, the first tile's cut, and bottom of a tall scroll capture.
+        let cut = TextRecognizer.tiles(forLength: height)[0].upperBound
         let placed: [(yFromTop: Int, text: String)] = [
             (120, "Top section"),
-            (2260, "Middle overlap 1"),
-            (2390, "Boundary line"),
+            (cut - 140, "Middle overlap 1"),
+            (cut - 10, "Boundary line"),
             (4820, "最後の行"),
         ]
         let font = NSFont.systemFont(ofSize: 28)
@@ -76,8 +95,8 @@ struct TextRecognizerTests {
         let line = "Sphinx of black quartz"
         let font = NSFont.systemFont(ofSize: 32)
         let string = NSAttributedString(string: line, attributes: [.font: font, .foregroundColor: NSColor.black])
-        // Sits right on band 0's bottom cut (y = 2400), but well inside band 1 (250..<2650).
-        context.textPosition = CGPoint(x: 40, y: height - 2398)
+        // Sits right on the first tile's bottom cut, but well inside the second one.
+        context.textPosition = CGPoint(x: 40, y: height - TextRecognizer.tiles(forLength: height)[0].upperBound + 2)
         CTLineDraw(CTLineCreateWithAttributedString(string), context)
 
         let text = try await TextRecognizer.recognize(context.makeImage()!)
@@ -95,7 +114,8 @@ struct TextRecognizerTests {
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        // Tall enough (~320px) to touch both band 0's bottom cut (2400) and band 1's top cut (2160).
+        // Tall enough (~320px) to touch both the second tile's bottom cut (2400) and the third one's top cut (2160).
+        #expect(TextRecognizer.tiles(forLength: height)[1...2] == [1080..<2400, 2160..<3480])
         let font = NSFont.systemFont(ofSize: 320)
         let string = NSAttributedString(string: "日本語", attributes: [.font: font, .foregroundColor: NSColor.black])
         context.textPosition = CGPoint(x: 40, y: height - 2395)
@@ -122,8 +142,8 @@ struct TextRecognizerTests {
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let placed: [(yFromTop: Int, text: String)] = [
             (120, "Scroll header"),
-            (2390, "Middle section"),
-            (4820, "スクロール末尾"),
+            (TextRecognizer.tiles(forLength: height)[0].upperBound - 10, "Middle section"),
+            (4820, "スクロールの最後"),
         ]
         let font = NSFont.systemFont(ofSize: 28)
         for item in placed {
@@ -173,6 +193,49 @@ struct TextRecognizerTests {
         #expect(match.contains(CGPoint(x: 180, y: 56)))
         #expect(!match.contains(CGPoint(x: 32, y: 56)))
         #expect(model.document.annotations.map(\.shape) == [.redaction(source)])
+    }
+
+    /// Vision reads 髙 as 高 inside a sentence, and drops letters of Illinois.
+    @Test(arguments: ["髙橋 健一", "Illinois Co."])
+    func findsANameThatVisionReadsDifferentlyInEachLine(name: String) async throws {
+        let scale: CGFloat = 2
+        let lines: [(prefix: String, suffix: String, size: CGFloat)] = [
+            ("", "", 13), ("担当は", "です", 11), ("Name: ", "", 16), ("(", ")", 20), ("", " 様", 13), ("To ", ", hello", 12),
+        ]
+        let size = CGSize(width: 520, height: 260)
+        let context = CGContext(
+            data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        context.scaleBy(x: scale, y: scale)
+        var names: [CGRect] = []
+        for (row, line) in lines.enumerated() {
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: line.size), .foregroundColor: NSColor(white: 0.15, alpha: 1),
+            ]
+            let baseline = CGFloat(30 + row * 40)
+            context.textPosition = CGPoint(x: 20, y: size.height - baseline)
+            CTLineDraw(CTLineCreateWithAttributedString(
+                NSAttributedString(string: line.prefix + name + line.suffix, attributes: attributes)
+            ), context)
+            let start = (line.prefix as NSString).size(withAttributes: attributes).width
+            let width = (name as NSString).size(withAttributes: attributes).width
+            names.append(CGRect(x: 20 + start, y: baseline - line.size * 0.7, width: width, height: line.size * 0.7))
+        }
+        let screenshot = Screenshot(image: context.makeImage()!, scale: scale, capturedAt: Date())
+        let model = EditorModel(screenshot: screenshot)
+        let source = names[0].insetBy(dx: -8, dy: -6)
+        model.add(.redaction(source))
+        await model.startSmartRedaction(.sameText(under: source))?.value
+
+        let boxes = try #require(model.redactionReview?.boxes)
+        #expect(boxes.count == 5)
+        #expect(model.redactionReview?.selected.count == 5)
+        for name in names.dropFirst() {
+            #expect(boxes.contains { $0.contains(CGPoint(x: name.midX, y: name.midY)) })
+        }
     }
 
     @Test func findsBothOccurrencesFromPartOfALine() async throws {
@@ -381,14 +444,166 @@ struct TextLayoutTests {
         #expect(TextRecognizer.assemble([.init(" \n ", .zero)]) == nil)
     }
 
-    @Test func bandsLeaveShortImagesWholeAndOverlapTallImages() {
-        #expect(TextRecognizer.bands(forHeight: 0).isEmpty)
-        #expect(TextRecognizer.bands(forHeight: 1000) == [0..<1000])
-        #expect(TextRecognizer.bands(forHeight: 2400) == [0..<2400])
-        #expect(TextRecognizer.bands(forHeight: 2401) == [0..<2400, 1..<2401])
-        #expect(TextRecognizer.bands(forHeight: 2880) == [0..<2400, 480..<2880])
-        #expect(TextRecognizer.bands(forHeight: 4560) == [0..<2400, 2160..<4560])
-        #expect(TextRecognizer.bands(forHeight: 5000) == [0..<2400, 2160..<4560, 2600..<5000])
+    @Test func addsJapaneseThatLanguageDetectionMissedWithoutTouchingOtherLines() {
+        let first = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let second = CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)
+        let third = CGRect(x: 0.1, y: 0.4, width: 0.4, height: 0.1)
+        let fourth = CGRect(x: 0.1, y: 0.2, width: 0.4, height: 0.1)
+        let fragments = TextRecognizer.comparing([
+            .init("Settings E&r", first),
+            .init("capture(rect)", second),
+            .init("髙橋", third),
+            .init("Dear Alice Smith #", fourth),
+        ], with: [
+            .init("Settings 設定", first),
+            .init("capture（rect）", second),
+            .init("高橋", third),
+            // Covers half of the line, so replacing it would lose the rest.
+            .init("Smith 様", CGRect(x: 0.3, y: 0.2, width: 0.2, height: 0.1)),
+        ])
+
+        #expect(TextRecognizer.assemble(fragments) == "Settings 設定\ncapture(rect)\n髙橋\nDear Alice Smith #")
+    }
+
+    /// Only a "〒" is missing from the first line, and the Japanese model
+    /// cannot read the second one.
+    @Test func addsPostalMarksAndKeepsKorean() {
+        let first = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let second = CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)
+        let fragments = TextRecognizer.comparing(
+            [.init("T150-0041", first), .init("전화 010-1234-5678", second)],
+            with: [.init("〒150-0041", first), .init("豆 010-1234-5678", second)]
+        )
+
+        #expect(fragments.map(\.text) == ["전화 010-1234-5678", "〒150-0041"])
+    }
+
+    @Test func takesTheReadingThatKeepsAnAddressOrAnEqualsSign() {
+        let first = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let second = CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)
+        let fragments = TextRecognizer.comparing(
+            [.init("連絡先：satoshicexample.jp", first), .init("TEL-080-9934-9590", second)],
+            with: [.init("連絡先：satoshi@example.jp", first), .init("TEL=080-9934-9590", second)]
+        )
+
+        #expect(fragments.map(\.text) == ["連絡先：satoshi@example.jp", "TEL=080-9934-9590"])
+    }
+
+    /// Joined or misread, the second address or number would stay visible.
+    @Test(arguments: [
+        ("bob@acme.co.jpsales@acme.co.jp", "bob@acme.co.jp sales@acme.co.jp"),
+        ("bob@acme.co.jp.sales@acme.co.jp", "bob@acme.co.jp、sales@acme.co.jp"),
+        ("090-2628-6661090-5884-7867", "090-2628-6661 090-5884-7867"),
+        ("宛先：bobCacme.co.jp 担当：sales@acme.co.jp", "宛先：bob@acme.co.jp 担当：sales@acme.co.jp"),
+    ])
+    func separatesAddressesAsTheJapaneseModelDoes(detected: String, japanese: String) throws {
+        let line = CGRect(x: 0, y: 0.8, width: 0.01 * Double(japanese.count), height: 0.1)
+        let reading = TextRecognizer.Fragment(japanese, line) { range in
+            let start = japanese.distance(from: japanese.startIndex, to: range.lowerBound)
+            return CGRect(x: 0.01 * Double(start), y: 0.8, width: 0.01 * Double(japanese[range].count), height: 0.1)
+        }
+
+        let fragment = try #require(TextRecognizer.comparing([.init(detected, line)], with: [reading]).first)
+        #expect(fragment.text == japanese)
+        let last = fragment.text.index(fragment.text.endIndex, offsetBy: -10)..<fragment.text.endIndex
+        #expect(abs(try #require(fragment.bounds(for: last)).minX - 0.01 * Double(japanese.count - 10)) < 0.001)
+    }
+
+    @Test func ignoresASpaceInsideAnAddress() {
+        let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let fragments = TextRecognizer.comparing([.init("yuki_sato@acme.co.jp", line)], with: [.init("yuki_ sato@acme.co.jp", line)])
+        #expect(fragments.map(\.text) == ["yuki_sato@acme.co.jp"])
+    }
+
+    /// In an image that is upside down, the text runs from right to left.
+    @Test func locatesTextThatRunsFromRightToLeft() throws {
+        let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let text = "Phone 090"
+        let reversed = TextRecognizer.Fragment(text, line) { range in
+            let start = text.distance(from: text.startIndex, to: range.lowerBound)
+            return CGRect(x: 0.48 - 0.02 * Double(start), y: 0.8, width: 0.02, height: 0.1)
+        }
+
+        let range = try #require(text.range(of: "090"))
+        let fragments = TextRecognizer.comparing([.init(text, line)], with: [reversed])
+        let box = try #require(fragments.first?.bounds(for: range))
+        #expect(abs(box.minX - 0.32) < 0.001)
+        #expect(abs(box.maxX - 0.38) < 0.001)
+
+        // The models disagree about the first letter, at the right end.
+        let other = try #require(TextRecognizer.comparing([.init("Fhone 090", line)], with: [reversed]).first)
+        let word = try #require(other.bounds(for: other.text.startIndex..<other.text.index(other.text.startIndex, offsetBy: 5)))
+        #expect(abs(word.minX - 0.4) < 0.001)
+        #expect(abs(word.maxX - 0.5) < 0.001)
+    }
+
+    /// Neither piece covers enough of the line on its own.
+    @Test func takesALineThatTheJapaneseModelDivided() {
+        func piece(_ text: String, _ x: ClosedRange<Double>) -> TextRecognizer.Fragment {
+            .init(text, CGRect(x: x.lowerBound, y: 0.8, width: x.upperBound - x.lowerBound, height: 0.02))
+        }
+        let line = piece("Room 132 ## Tokyo 090-6107-1073", 0.1...0.5)
+        let first = piece("Room 132 編集 Tokyo", 0.1...0.3)
+        let joined = TextRecognizer.comparing([line], with: [piece("090-6107-1073", 0.32...0.5), first])
+        #expect(joined.map(\.text) == ["Room 132 編集 Tokyo", "090-6107-1073"])
+
+        // The number would be lost, because its piece belongs to another line too.
+        let kept = TextRecognizer.comparing([line, piece("Edit", 0.52...0.6)], with: [first, piece("090-6107-1073 Edit", 0.32...0.6)])
+        #expect(kept.map(\.text) == ["Room 132 ## Tokyo 090-6107-1073", "Edit"])
+
+        // The first piece cannot replace the line alone, but must not get lost.
+        let crossed = TextRecognizer.comparing(
+            [piece("## 090-6107-1073 Tokyo ##", 0.1...0.4), piece("Admin", 0.42...0.5)],
+            with: [piece("電話 090-6107-1073", 0.1...0.27), piece("Tokyo 編集 Admin", 0.29...0.5)]
+        )
+        #expect(Set(crossed.map(\.text)) == ["電話 090-6107-1073", "Tokyo 編集 Admin"])
+    }
+
+    @Test func addsAWordThatOnlyTheJapaneseModelFound() {
+        let bounds = CGRect(x: 0.1, y: 0.8, width: 0.02, height: 0.1)
+        #expect(TextRecognizer.comparing([], with: [.init("A", bounds)]).map(\.text) == ["A"])
+    }
+
+    /// Language detection can give two addresses one box, so a redaction of
+    /// one would cover both. Here it also missed the first letter, which a
+    /// column cut divided, and took the comma for a period.
+    @Test func takesCharacterPositionsAndCommasFromTheOtherReading() throws {
+        let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
+        let other = "xa@b.co,c@d.co"
+        let fragments = TextRecognizer.comparing(
+            [.init("a@b.co.c@d.co", line) { _ in line }],
+            with: [.init(other, line) { range in
+                let start = other.distance(from: other.startIndex, to: range.lowerBound)
+                return CGRect(x: 0.1 + 0.02 * Double(start), y: 0.8, width: 0.02 * Double(other[range].count), height: 0.1)
+            }]
+        )
+
+        let fragment = try #require(fragments.first)
+        #expect(fragment.text == "a@b.co,c@d.co")
+        let range = try #require(fragment.text.range(of: "c@d.co"))
+        let box = try #require(fragment.bounds(for: range))
+        #expect(abs(box.minX - 0.26) < 0.001)
+        #expect(abs(box.maxX - 0.38) < 0.001)
+    }
+
+    @Test func tilesLeaveSmallImagesWholeAndDivideLargeOnesEqually() {
+        #expect(TextRecognizer.tiles(forLength: 0).isEmpty)
+        #expect(TextRecognizer.tiles(forLength: 1000) == [0..<1000])
+        #expect(TextRecognizer.tiles(forLength: 1400) == [0..<1400])
+        #expect(TextRecognizer.tiles(forLength: 1401) == [0..<821, 580..<1401])
+        #expect(TextRecognizer.tiles(forLength: 2160) == [0..<1200, 960..<2160])
+        #expect(TextRecognizer.tiles(forLength: 3840) == [0..<1140, 900..<2040, 1800..<2940, 2700..<3840])
+    }
+
+    @Test(arguments: [1401, 2560, 2561, 3024, 5120, 7680, 20_001])
+    func tilesCoverTheWholeLengthWithEnoughOverlap(length: Int) {
+        let tiles = TextRecognizer.tiles(forLength: length)
+        #expect(tiles.first?.lowerBound == 0)
+        #expect(tiles.last?.upperBound == length)
+        #expect(tiles.allSatisfy { $0.count <= TextRecognizer.maximumTileSide })
+        for (tile, next) in zip(tiles, tiles.dropFirst()) {
+            #expect(tile.upperBound - next.lowerBound >= TextRecognizer.tileOverlap)
+        }
     }
 
     @Test func mergeBandMapsCoordinatesDropsClippedEdgesAndDeduplicatesOverlaps() {
@@ -536,8 +751,8 @@ struct TextLayoutTests {
     }
 
     @Test func bridgeBandCentersOnSyntheticCutWithinImageBounds() {
-        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, imageHeight: 4560) == 1200..<3600)
-        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, imageHeight: 2880) == 480..<2880)
-        #expect(TextRecognizer.bridgeBand(centeredAt: 600, imageHeight: 4560) == 0..<2400)
+        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, height: 1200, imageHeight: 4560) == 1800..<3000)
+        #expect(TextRecognizer.bridgeBand(centeredAt: 2400, height: 1200, imageHeight: 2880) == 1680..<2880)
+        #expect(TextRecognizer.bridgeBand(centeredAt: 500, height: 1200, imageHeight: 4560) == 0..<1200)
     }
 }

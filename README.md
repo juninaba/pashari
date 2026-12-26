@@ -9,7 +9,8 @@ drag it straight into a message.
 
 **[Download Pashari][release]** · macOS 14 or later · [Installing](#installing) · [Shortcuts](#capture-shortcuts) · [Building from source](#building)
 
-https://github.com/user-attachments/assets/0932a0f6-c395-4be6-bd6a-3aa4290ee139
+https://github.com/user-attachments/assets/e0bbf582-82b8-4aab-82d1-4ecfc54320e0
+
 
 [Capture a long page](#scroll-capture) in one PNG, [copy text](#text-capture)
 from an image, or [mark up a screenshot](#annotating-screenshots) and
@@ -172,7 +173,8 @@ Choose **Redact** in the annotation editor. **Find Personal Info** looks for:
 
 To hide a repeated name, draw a black box over it and click **Find Same
 Text**. You can also use **Select** to pick an earlier box and search from
-there.
+there. The search also finds other forms of a character, such as 高橋 for
+髙橋, and common misreadings, such as "Ilinois" for "Illinois".
 
 Pashari searches the current crop on your Mac, even in long scroll captures.
 All matches start selected. Click a highlight to include or exclude it.
@@ -197,7 +199,11 @@ resize a box with **Select** or draw another one with **Redact**.
 Right-click a screenshot thumbnail and choose **Remove Background**, or
 click the magic wand next to Crop in the editor. Pashari finds the subjects
 on your Mac and shows a checkerboard where the background is transparent.
-To isolate one subject, crop around it first.
+
+If it finds several subjects, it asks which ones to keep. Click a subject to
+switch it on or off, or use the arrow keys and Space. Then click **Keep** or
+press Return. Escape cancels. Subjects that touch may count as one; crop
+around the one you want first.
 
 The image keeps its dimensions and your marks stay editable. Press ⌘Z to
 bring the background back. Copy or save the transparent PNG, or choose
@@ -269,8 +275,8 @@ Choose **Settings** from the camera menu. If the icon is hidden, reopen
 Pashari from Spotlight or Finder to bring up Settings.
 
 - **General** lets you launch at login, choose System, Light or Dark
-  appearance, and turn on the **Film camera** shutter sound. Screenshots
-  are silent by default.
+  appearance, and turn on the **Film camera** shutter sound or a sound for
+  when a background has been removed. Both are off by default.
 - **Save to** sets the destination for screenshots and recordings. Choose
   **Open Save Folder** from the camera menu to see them in Finder. Names
   like `pashari-20260728-bnan.png` encode the date and time so files sort
@@ -317,6 +323,8 @@ The **Film camera** sound uses one click from
 [Holga shuttersound](https://commons.wikimedia.org/wiki/File:Holga_shuttersound.ogg),
 a public-domain recording of a Holga 120S by Doitashimashite, adjusted to
 match the volume of the macOS screenshot sound.
+
+Pashari synthesizes the background removal sound itself.
 
 ## License
 

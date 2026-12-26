@@ -51,6 +51,16 @@
         }
       }
     },
+    "Background removal sound" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背景削除の完了音"
+          }
+        }
+      }
+    },
     "Black" : {
       "localizations" : {
         "ja" : {
@@ -167,6 +177,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選択…"
+          }
+        }
+      }
+    },
+    "Click a subject to keep or remove it." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "被写体をクリックして、残すか消すかを選べます。"
           }
         }
       }
@@ -441,6 +461,16 @@
         }
       }
     },
+    "Keep (%lld)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件を残す"
+          }
+        }
+      }
+    },
     "Keep Editing" : {
       "localizations" : {
         "ja" : {
@@ -551,6 +581,16 @@
         }
       }
     },
+    "Next Subject" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の被写体"
+          }
+        }
+      }
+    },
     "No new matches found. Check the image before sharing." : {
       "localizations" : {
         "ja" : {
@@ -581,6 +621,26 @@
         }
       }
     },
+    "Not listed? Add it with + under the upper list." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一覧にないときは、上側の一覧の「+」から追加"
+          }
+        }
+      }
+    },
+    "Not listed? Drag this icon into the upper list." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一覧にないときは、このアイコンを上側の一覧へドラッグ"
+          }
+        }
+      }
+    },
     "Number" : {
       "localizations" : {
         "ja" : {
@@ -607,6 +667,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "テキストが見つかりませんでした"
+          }
+        }
+      }
+    },
+    "On, but captures still fail? Quit and reopen Pashari, or remove it with − and capture again." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンなのに撮れないときは、Pashariを終了して開き直すか、「−」で消してもう一度撮影"
           }
         }
       }
@@ -667,16 +737,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "以前の実行で残ったスクリーンショットや録画があります。復元するとサムネイルに戻ります。破棄すると作業ファイルが削除されます。"
-          }
-        }
-      }
-    },
-    "Pashari needs permission to record the screen" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pashariには画面収録の許可が必要です"
           }
         }
       }
@@ -747,6 +807,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前の候補"
+          }
+        }
+      }
+    },
+    "Previous Subject" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前の被写体"
           }
         }
       }
@@ -1411,6 +1481,16 @@
         }
       }
     },
+    "Turn on Pashari for screen recording" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面収録でPashariをオンにしてください"
+          }
+        }
+      }
+    },
     "Turn on Pashari under Privacy & Security > Microphone in System Settings." : {
       "localizations" : {
         "ja" : {
@@ -1427,16 +1507,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "システム設定の「プライバシーとセキュリティ」>「マイク」でPashariをオンにするか、マイクなしで録画を続けてください。"
-          }
-        }
-      }
-    },
-    "Turn on Pashari under Privacy & Security > Screen & System Audio Recording in System Settings, then quit and reopen Pashari." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "システム設定の「プライバシーとセキュリティ」>「画面収録とシステムオーディオ録音」でPashariをオンにしてから、Pashariを終了して開き直してください。"
           }
         }
       }
