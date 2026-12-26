@@ -49,9 +49,18 @@ enum QRCodeReader {
             // `url.host()` escapes the letters that the message shows as xn--.
             let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
             let host = parts.encodedHost, !host.isEmpty, !host.contains("%"), host.count <= maximumHostLength,
+            !isReadAsAnotherAddress(host),
             // `user` is also nil when its escapes are not valid UTF-8.
             parts.percentEncodedUser == nil, parts.percentEncodedPassword == nil
         else { return nil }
         return url
+    }
+
+    /// Browsers read a number with a leading zero in base 8, so 010.0.0.1
+    /// opens 8.0.0.1. They also accept base 16 and fewer than four numbers.
+    private nonisolated static func isReadAsAnotherAddress(_ host: String) -> Bool {
+        var address = in_addr()
+        guard inet_aton(host.hasSuffix(".") ? String(host.dropLast()) : host, &address) != 0 else { return false }
+        return withUnsafeBytes(of: address.s_addr) { $0.map(String.init).joined(separator: ".") } != host
     }
 }

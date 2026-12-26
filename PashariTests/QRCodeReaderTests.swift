@@ -45,6 +45,7 @@ struct QRCodeReaderTests {
         ("https://example.com/a?b=c#d", "https://example.com/a?b=c#d"),
         (" http://example.com\n", "http://example.com"),
         ("HTTPS://EXAMPLE.COM/A", "HTTPS://EXAMPLE.COM/A"),
+        ("http://192.168.1.5:3000", "http://192.168.1.5:3000"),
         ("https://スクリーンショット.jp/", "https://xn--pckqe6bza8pta6e0d.jp/"),
         // Existing escapes stay as they are next to characters that need one.
         ("https://example.com/%E3%81%82/日本", "https://example.com/%E3%81%82/%E6%97%A5%E6%9C%AC"),
@@ -60,7 +61,7 @@ struct QRCodeReaderTests {
         ["example.com"], ["https://"], ["Visit https://example.com"],
         ["https://example.com/a\nhttps://example.com/b"], ["https://example.com/a", "https://example.com/b"], [],
         ["https://apple.com@example.com"], ["https://apple.com%FF@example.com"],
-        ["https://apple.com%2Eexample.com"],
+        ["https://apple.com%2Eexample.com"], ["http://192.168.010.1"],
         ["https://" + String(repeating: "a.", count: 60) + "example.com"],
     ])
     func offersToOpenNothingElse(contents: [String]) {
