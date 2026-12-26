@@ -184,8 +184,11 @@ final class PixelRuler {
             ).contains { $0 > min(a, b) && $0 <= max(a, b) && (axis != guide.axis || $0 != dragEnd) }
         }
         let across: Axis = guide.axis == .horizontal ? .vertical : .horizontal
-        return crossesBoundary(along: across, line: pixel(under: guidePointer, along: guide.axis))
-            || crossesBoundary(along: guide.axis, line: pixel(under: pointer, along: across))
+        // Both ways round: next to a corner, only one of them may be free.
+        return (crossesBoundary(along: across, line: pixel(under: guidePointer, along: guide.axis))
+            || crossesBoundary(along: guide.axis, line: pixel(under: pointer, along: across)))
+            && (crossesBoundary(along: guide.axis, line: pixel(under: guidePointer, along: across))
+                || crossesBoundary(along: across, line: pixel(under: pointer, along: guide.axis)))
     }
 
     // MARK: - Pixels

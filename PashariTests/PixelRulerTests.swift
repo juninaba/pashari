@@ -119,6 +119,18 @@ struct PixelRulerKeyTests {
         #expect(harness.canvas.ruler.guide?.end == end)
     }
 
+    @Test func aShortMovePastACornerGoesOnWithTheMeasurement() {
+        let harness = makeHarness()
+        // Below the button, then beside it, without touching it.
+        harness.point(at: CGPoint(x: 29.2, y: 26.2))
+        harness.press(keyCode: kVK_LeftArrow)
+        harness.point(at: CGPoint(x: 31.2, y: 24.2))
+        harness.press(keyCode: kVK_RightArrow)
+
+        #expect(harness.canvas.ruler.guide?.start == 0)
+        #expect(harness.canvas.ruler.guide?.end == 200)
+    }
+
     @Test(arguments: [0.25, 0.7, 1, 4] as [CGFloat], [3, 4.000000000000045] as [CGFloat])
     func aTremblingPointerGoesOnWithTheMeasurement(zoom: CGFloat, distance: CGFloat) {
         let ruler = PixelRuler(model: PixelRulerImages.twoButtonsModel())
@@ -309,7 +321,7 @@ struct PixelRulerDragTests {
 
     @Test(arguments: [
         (CGFloat(28), CGFloat(31), 62),  // Short of the button's edge, then past it: a new measurement.
-        (30, 31.5, 30),  // On the edge: the drag goes on.
+        (30, 29, 30),  // On the edge: the drag goes on.
     ])
     func afterADragOnlyTheEdgeItEndedOnMayBeCrossed(dragEnd: CGFloat, pointer: CGFloat, start: Int) {
         let harness = makeHarness()
