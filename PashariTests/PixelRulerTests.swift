@@ -133,6 +133,34 @@ struct PixelRulerKeyTests {
         #expect(ruler.guide?.length == 61)
     }
 
+    @Test(arguments: [
+        (CGFloat(0), 0, 20), (30, 60, 121), (60.4, 60, 121), (99.9, 180, 200),
+        // 30, as converted from the window at 120%.
+        (29.99999999999943, 60, 121),
+    ])
+    func thePixelUnderThePointerCountsAtAnEdge(x: CGFloat, start: Int, end: Int) {
+        let harness = makeHarness()
+        harness.point(at: CGPoint(x: x, y: 15))
+
+        harness.press(keyCode: kVK_LeftArrow)
+        harness.press(keyCode: kVK_RightArrow)
+
+        #expect(harness.canvas.ruler.guide?.start == start)
+        #expect(harness.canvas.ruler.guide?.end == end)
+    }
+
+    @Test func anAntialiasedEdgeIsNotCrossedHalfway() {
+        // The gap is 2..<7. Pixel 6 is the edge's, but belongs to the gap.
+        let image = PixelRulerImages.row([0, 0, 255, 255, 255, 255, 230, 0, 0, 0])
+        let ruler = PixelRuler(model: EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date())))
+        let harness = makeHarness()
+
+        #expect(ruler.keyDown(with: harness.keyEvent(keyCode: kVK_LeftArrow), pointer: CGPoint(x: 5, y: 0), zoom: 1))
+        #expect(ruler.keyDown(with: harness.keyEvent(keyCode: kVK_RightArrow), pointer: CGPoint(x: 6, y: 0), zoom: 1))
+
+        #expect(ruler.guide?.length == 5)
+    }
+
     @Test func movingThePointerStartsANewMeasurement() {
         let harness = makeHarness()
         harness.point(at: CGPoint(x: 45, y: 15))

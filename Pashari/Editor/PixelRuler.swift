@@ -174,8 +174,12 @@ final class PixelRuler {
         func crossesBoundary(along axis: Axis, line: Int) -> Bool {
             let a = pixel(under: guidePointer, along: axis)
             let b = pixel(under: pointer, along: axis)
-            let range = min(a, b)..<max(a, b) + 1
-            return PixelBoundaries.find(in: model.screenshot.image, along: axis, line: line, within: range).count > 2
+            guard a != b else { return false }
+            // The same boundaries as in `measure`. In only a few pixels, part
+            // of an antialiased edge would look like a boundary of its own.
+            return PixelBoundaries.find(
+                in: model.screenshot.image, along: axis, line: line, within: visiblePixels(along: axis)
+            ).contains { $0 > min(a, b) && $0 <= max(a, b) }
         }
         let across: Axis = guide.axis == .horizontal ? .vertical : .horizontal
         if crossesBoundary(along: across, line: pixel(under: guidePointer, along: guide.axis)) { return true }
@@ -195,7 +199,9 @@ final class PixelRuler {
     private func pixel(under point: CGPoint, along axis: Axis) -> Int {
         let range = visiblePixels(along: axis)
         let position = (axis == .horizontal ? point.x : point.y) * model.screenshot.scale
-        return max(min(Int(position.rounded(.down)), range.upperBound - 1), range.lowerBound)
+        // At zooms such as 120%, a pointer right on an edge comes out a tiny
+        // bit before it.
+        return max(min(Int((position + 1e-6).rounded(.down)), range.upperBound - 1), range.lowerBound)
     }
 
     private func edge(nearest point: CGPoint, along axis: Axis) -> Int {
