@@ -178,8 +178,11 @@ final class CaptureCoordinator {
         }
     }
 
+    /// Copies the contents of the QR codes in the capture, or its text when
+    /// it has none.
     @discardableResult
     func runTextCapture(
+        readCodes: @escaping (CGImage) async throws -> [String] = QRCodeReader.read,
         recognize: @escaping (CGImage) async throws -> String? = TextRecognizer.recognize,
         copyText: ((String) -> Bool)? = nil,
         showFeedback: @escaping (TextCaptureFeedback) -> Void = { $0.show() },
@@ -190,6 +193,19 @@ final class CaptureCoordinator {
             let request = thumbnailController.beginClipboardRequest()
             let writeText = copyText ?? { [pasteboard = thumbnailController.pasteboard] in
                 Clipboard.copy(text: $0, to: pasteboard)
+            }
+            do {
+                let codes = try await readCodes(screenshot.image)
+                guard thumbnailController.isCurrentClipboardRequest(request) else { return }
+                if !codes.isEmpty {
+                    let isCopied = writeText(codes.joined(separator: "\n"))
+                    showFeedback(
+                        isCopied ? .codesCopied(count: codes.count, link: QRCodeReader.link(in: codes)) : .copyFailed
+                    )
+                    return
+                }
+            } catch {
+                Log.capture.error("QR code reading failed: \(error.localizedDescription, privacy: .public)")
             }
             do {
                 guard let text = try await recognize(screenshot.image) else {

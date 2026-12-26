@@ -125,6 +125,7 @@ struct CaptureCoordinatorTests {
         )
 
         let task = try #require(coordinator.runTextCapture(
+            readCodes: { _ in [] },
             recognize: { _ in "Hello\nこんにちは" },
             copyText: { Clipboard.copy(text: $0, to: pasteboard) },
             showFeedback: { feedback.append($0) }
@@ -151,6 +152,7 @@ struct CaptureCoordinatorTests {
         var feedback: [TextCaptureFeedback] = []
 
         let task = try #require(coordinator.runTextCapture(
+            readCodes: { _ in [] },
             recognize: { _ in
                 #expect(outcome == .noText || outcome == .recognitionFailed)
                 if outcome == .recognitionFailed { throw CaptureError.displayNotFound }
@@ -177,6 +179,7 @@ struct CaptureCoordinatorTests {
         )
         var feedback: [TextCaptureFeedback] = []
         let task = try #require(coordinator.runTextCapture(
+            readCodes: { _ in [] },
             recognize: { _ in "Hello" },
             copyText: { _ in false },
             showFeedback: { feedback.append($0) }
@@ -184,6 +187,83 @@ struct CaptureCoordinatorTests {
         await task.value
 
         #expect(feedback == [.copyFailed])
+    }
+
+    @Test(arguments: [
+        (["https://example.com/menu"], TextCaptureFeedback.codesCopied(count: 1, link: URL(string: "https://example.com/menu"))),
+        (["WIFI:T:WPA;S:Cafe;P:secret;;"], .codesCopied(count: 1, link: nil)),
+        (["https://example.com/a", "https://example.com/b"], .codesCopied(count: 2, link: nil)),
+    ])
+    func textCaptureCopiesQRCodesInsteadOfText(codes: [String], expected: TextCaptureFeedback) async throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let coordinator = CaptureCoordinator(
+            thumbnailController: ThumbnailController(pasteboard: pasteboard),
+            ensurePermission: { true }
+        )
+        var feedback: [TextCaptureFeedback] = []
+        let task = try #require(coordinator.runTextCapture(
+            readCodes: { _ in codes },
+            recognize: { _ in
+                Issue.record("The text around a QR code was read")
+                return nil
+            },
+            showFeedback: { feedback.append($0) }
+        ) { sampleScreenshot })
+        await task.value
+
+        #expect(pasteboard.string(forType: .string) == codes.joined(separator: "\n"))
+        #expect(feedback == [expected])
+    }
+
+    @Test func aQRCodeThatCannotBeCopiedOffersNoLink() async throws {
+        let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { true })
+        var feedback: [TextCaptureFeedback] = []
+        let task = try #require(coordinator.runTextCapture(
+            readCodes: { _ in ["https://example.com"] },
+            copyText: { _ in false },
+            showFeedback: { feedback.append($0) }
+        ) { sampleScreenshot })
+        await task.value
+
+        #expect(feedback == [.copyFailed])
+    }
+
+    @Test func textCaptureStillReadsTextWhenReadingQRCodesFails() async throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let coordinator = CaptureCoordinator(
+            thumbnailController: ThumbnailController(pasteboard: pasteboard),
+            ensurePermission: { true }
+        )
+        var feedback: [TextCaptureFeedback] = []
+        let task = try #require(coordinator.runTextCapture(
+            readCodes: { _ in throw CaptureError.displayNotFound },
+            recognize: { _ in "Hello" },
+            showFeedback: { feedback.append($0) }
+        ) { sampleScreenshot })
+        await task.value
+
+        #expect(pasteboard.string(forType: .string) == "Hello")
+        #expect(feedback == [.copied])
+    }
+
+    @Test func aNewerClipboardRequestSupersedesAQRCode() async throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let thumbnails = ThumbnailController(pasteboard: pasteboard)
+        let coordinator = CaptureCoordinator(thumbnailController: thumbnails, ensurePermission: { true })
+        let originalChangeCount = pasteboard.changeCount
+        let task = try #require(coordinator.runTextCapture(
+            readCodes: { _ in
+                _ = await thumbnails.beginClipboardRequest()
+                return ["https://example.com"]
+            },
+            showFeedback: { Issue.record("Unexpected feedback: \($0)") }
+        ) { sampleScreenshot })
+        await task.value
+
+        #expect(pasteboard.changeCount == originalChangeCount)
     }
 
     @Test func areaTextCaptureAndThumbnailCopyTextShareClipboardRequestOrdering() async throws {
@@ -248,6 +328,7 @@ struct CaptureCoordinatorTests {
             // blocked by the shared request ID alone (pasteboard.changeCount is still unchanged).
             let initialChangeCount = pasteboard.changeCount
             let areaTask = try #require(coordinator.runTextCapture(
+                readCodes: { _ in [] },
                 recognize: { _ in
                     try await withCheckedThrowingContinuation { continuation in
                         if finished {
@@ -297,6 +378,7 @@ struct CaptureCoordinatorTests {
             try #require(thumbnailContinuations.count == 1)
 
             let newerAreaTask = try #require(coordinator.runTextCapture(
+                readCodes: { _ in [] },
                 recognize: { _ in
                     try await withCheckedThrowingContinuation { continuation in
                         if finished {
@@ -336,6 +418,7 @@ struct CaptureCoordinatorTests {
             try #require(thumbnailContinuations.count == 1)
 
             let cancelledAreaTask = try #require(coordinator.runTextCapture(
+                readCodes: { _ in [] },
                 recognize: { _ in "Never" },
                 showFeedback: { areaFeedback.append($0) }
             ) { nil })
