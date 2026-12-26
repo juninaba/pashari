@@ -74,15 +74,18 @@ nonisolated struct SameTextSearch {
     }
 
     /// Full-width punctuation contains a space that Vision may read or not.
-    /// Columns such as "10:" and "00:01" still aren't 10:00.
+    /// Columns such as "10:" and "00:01" still aren't 10:00, but the 1 of
+    /// "TEL1:" belongs to a label.
     private func isOptionalSpace(_ index: Int, in text: [Character]) -> Bool {
         guard index > 0, index + 1 < text.count, isSpace(text[index]) else { return false }
         let (left, right) = (text[index - 1], text[index + 1])
         guard ",:;()".contains(left) || ",:;()".contains(right) else { return false }
         guard text[index] == Self.columnGap else { return true }
-        let before = text[..<index].last { !",:;".contains($0) }
-        let after = text[(index + 1)...].first { !",:;".contains($0) }
-        return !(before.map(isDigit) == true && after.map(isDigit) == true)
+        let isMark = { (character: Character) in " ,:;".contains(character) }
+        let before = text[..<index].reversed().drop(while: isMark)
+        let after = text[(index + 1)...].drop(while: isMark)
+        guard before.first.map(isDigit) == true, after.first.map(isDigit) == true else { return true }
+        return before.drop(while: isDigit).first?.isLetter == true
     }
 
     /// Keep one selectable match per place: at the full name when the source
@@ -185,14 +188,7 @@ nonisolated struct SameTextSearch {
 
     private func isKatakana(_ character: Character) -> Bool { character != "・" && ("ァ"..."ー").contains(character) }
 
-    private func isEverydayWord(at start: Int, in text: [Character]) -> Bool {
-        guard let everydayWordStart, start + everydayWordStart < text.count else { return false }
-        let (first, other) = (word[everydayWordStart], text[start + everydayWordStart])
-        return first != other && first.lowercased() == other.lowercased()
-    }
-
     private func misreading(from start: Int, in text: [Character]) -> Match? {
-        guard !isEverydayWord(at: start, in: text) else { return nil }
         var match = Match(range: start..<start)
         var index = start
         var position = 0
@@ -200,6 +196,8 @@ nonisolated struct SameTextSearch {
         var changesCase = false
         var swapsLetters = false
         while position < word.count {
+            if position == everydayWordStart, index < text.count, word[position] != text[index],
+               word[position].lowercased() == text[index].lowercased() { return nil }
             let strokes = narrowLetters(in: word, from: position)
             let found = narrowLetters(in: text, from: index)
             if isMiscount(strokes, found), !isWord(strokes, in: word), !isWord(found, in: text) {

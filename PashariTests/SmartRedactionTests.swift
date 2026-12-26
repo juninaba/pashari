@@ -255,7 +255,7 @@ struct SmartRedactionTests {
         ("Neil", ["Nell", "Nail"]), ("ALI", ["All items"]), ("IKEA", ["lkea"]), ("ID: A11", ["ID: All"]), ("mail", ["mall"]), ("Ian", ["Lan", "ITALIAN", "italian"]),
         ("Will", ["will", "Bill", "Wall"]), ("AI", ["Al", "ai"]), ("‘AI’", ["Al"]), ("10", ["IO", "lo"]),
         ("A11", ["All"]), ("C10", ["CIO"]), ("ID-①", ["ID-⑩", "ID-10"]), ("PROJ-1041", ["PROJ-104|100"]),
-        ("'Will'", ["will"]), ("(Will)", ["(will)"]), ("Shell", ["She'll"]), ("5'11\"", ["511"]),
+        ("'Will'", ["will"]), ("(Will)", ["(will)", "( will )"]), ("Shell", ["She'll"]), ("5'11\"", ["511"]),
         ("荘司", ["庄司"]), ("藤田", ["滕田"]),
         ("バンク", ["パンク"]), ("一人前", ["メーカー人前"]), ("サンプル", ["サンブルク"]),
     ])
@@ -291,9 +291,9 @@ struct SmartRedactionTests {
 
     @Test(arguments: [
         ("Q1-100", ["Q1", "-100"], false), ("Q1-100", ["Ｑ１", "－100"], false),
-        ("10:00", ["10：", "00:01"], false), ("1,234", ["1，", "234"], false),
+        ("10:00", ["10：", "00:01"], false), ("10:00", ["10 :", "00:01"], false), ("1,234", ["1，", "234"], false),
         ("Name: Tanaka", ["Name:", "Tanaka"], true), ("氏名：Alice Smith", ["氏名：", "Alice Smith"], true),
-        ("TEL：03-1234", ["TEL：", "03-1234"], true),
+        ("TEL：03-1234", ["TEL：", "03-1234"], true), ("TEL1：03-1234", ["TEL1：", "03-1234"], true),
     ])
     func joinsColumnsOnlyForALabelAndItsValue(term: String, columns: [String], matches: Bool) throws {
         let whole = [TextRecognizer.Fragment(term, CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1))]
