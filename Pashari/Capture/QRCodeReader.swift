@@ -56,11 +56,12 @@ enum QRCodeReader {
         return url
     }
 
-    /// Browsers read a number with a leading zero in base 8, so 010.0.0.1
-    /// opens 8.0.0.1. They also accept base 16 and fewer than four numbers.
+    /// Browsers take a host for an IP address if its last part is a number,
+    /// also in base 8 or 16 or with fewer parts: 010.0.0.1 opens 8.0.0.1.
     private nonisolated static func isReadAsAnotherAddress(_ host: String) -> Bool {
-        var address = in_addr()
-        guard inet_aton(host.hasSuffix(".") ? String(host.dropLast()) : host, &address) != 0 else { return false }
-        return withUnsafeBytes(of: address.s_addr) { $0.map(String.init).joined(separator: ".") } != host
+        let endsInNumber = "(^|\\.)([0-9]+|0[xX][0-9a-fA-F]*)\\.?$"
+        let plainAddress = "^((0|[1-9][0-9]*)(\\.|$)){4}$"
+        return host.range(of: endsInNumber, options: .regularExpression) != nil
+            && host.range(of: plainAddress, options: .regularExpression) == nil
     }
 }

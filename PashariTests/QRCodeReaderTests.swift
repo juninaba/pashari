@@ -61,7 +61,7 @@ struct QRCodeReaderTests {
         ["example.com"], ["https://"], ["Visit https://example.com"],
         ["https://example.com/a\nhttps://example.com/b"], ["https://example.com/a", "https://example.com/b"], [],
         ["https://apple.com@example.com"], ["https://apple.com%FF@example.com"],
-        ["https://apple.com%2Eexample.com"], ["http://192.168.010.1"],
+        ["https://apple.com%2Eexample.com"], ["http://192.168.010.1"], ["http://192.168.1.0x"],
         ["https://" + String(repeating: "a.", count: 60) + "example.com"],
     ])
     func offersToOpenNothingElse(contents: [String]) {
