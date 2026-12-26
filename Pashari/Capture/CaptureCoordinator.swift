@@ -11,6 +11,7 @@ final class CaptureCoordinator {
     private let playShutterSound: @MainActor () -> Void
     private let makeRecordingSession: @MainActor (CaptureStorage) -> AreaRecordingSession
     private let makeWindowRecordingSession: @MainActor (CaptureStorage) -> WindowRecordingSession
+    private let makeFullscreenRecordingSession: @MainActor (CaptureStorage) -> FullscreenRecordingSession
     private var isCapturing = false
     private var recordingSession: (any RecordingSession)?
     private var recordingTask: Task<Void, Never>?
@@ -27,6 +28,9 @@ final class CaptureCoordinator {
         },
         makeWindowRecordingSession: @escaping @MainActor (CaptureStorage) -> WindowRecordingSession = {
             WindowRecordingSession(storage: $0)
+        },
+        makeFullscreenRecordingSession: @escaping @MainActor (CaptureStorage) -> FullscreenRecordingSession = {
+            FullscreenRecordingSession(storage: $0)
         }
     ) {
         self.thumbnailController = thumbnailController
@@ -34,6 +38,7 @@ final class CaptureCoordinator {
         self.playShutterSound = playShutterSound
         self.makeRecordingSession = makeRecordingSession
         self.makeWindowRecordingSession = makeWindowRecordingSession
+        self.makeFullscreenRecordingSession = makeFullscreenRecordingSession
     }
 
     func captureFullscreen() {
@@ -112,7 +117,7 @@ final class CaptureCoordinator {
             session.advance()
             return nil
         }
-        return startRecording { FullscreenRecordingSession(storage: $0) }
+        return startRecording(makeFullscreenRecordingSession)
     }
 
     private func startRecording(

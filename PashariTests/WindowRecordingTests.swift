@@ -189,7 +189,7 @@ struct WindowRecordingTests {
             thumbnailController: thumbnails,
             ensurePermission: { true },
             makeWindowRecordingSession: { storage in
-                WindowRecordingSession(storage: storage, chooseWindow: { scWindow })
+                WindowRecordingSession(storage: storage, chooseWindow: { scWindow }, format: { .mp4 }, audio: { .none })
             }
         )
         var changes: [Bool] = []
@@ -222,7 +222,12 @@ struct WindowRecordingTests {
         let scWindow = try await page.scWindow()
         let storage = try TestStorage()
         defer { storage.remove() }
-        let session = WindowRecordingSession(storage: storage.storage, chooseWindow: { scWindow })
+        let session = WindowRecordingSession(
+            storage: storage.storage,
+            chooseWindow: { scWindow },
+            format: { .mp4 },
+            audio: { .none }
+        )
         let run = Task { try await session.run() }
 
         _ = try await waitForTheBar { if case .recording = $0 { true } else { false } }
@@ -247,7 +252,9 @@ struct WindowRecordingTests {
         defer { storage.remove() }
         let session = WindowRecordingSession(
             storage: storage.storage,
-            chooseWindow: { scWindow }
+            chooseWindow: { scWindow },
+            format: { .mp4 },
+            audio: { .none }
         )
         let run = Task { try await session.run() }
 
@@ -330,7 +337,9 @@ struct WindowRecordingTests {
         let session = WindowRecordingSession(
             storage: storage.storage,
             chooseWindow: { scWindow },
-            windowExists: { _ in windowStillOpen }
+            windowExists: { _ in windowStillOpen },
+            format: { .mp4 },
+            audio: { .none }
         )
         let run = Task { try await session.run() }
 
@@ -359,7 +368,7 @@ struct WindowRecordingTests {
                 thumbnailController: thumbnails,
                 ensurePermission: { true },
                 makeWindowRecordingSession: { storage in
-                    WindowRecordingSession(storage: storage, chooseWindow: { scWindow })
+                    WindowRecordingSession(storage: storage, chooseWindow: { scWindow }, format: { .mp4 }, audio: { .none })
                 }
             )
         }
