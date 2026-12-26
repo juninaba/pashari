@@ -80,12 +80,20 @@ extension TextRecognizer {
             }
             let bounds = (line.left + line.right).reduce(CGRect.null) { $0.union($1.bounds) }
             let (readings, span) = try reread(bounds)
-            let middle = readings.filter { sameLine($0.bounds, bounds) && horizontalOverlap($0.bounds, bounds) > 0 }
+            // Vision returns the pieces of an upside down line from right to left.
+            let middle = readings
+                .filter { sameLine($0.bounds, bounds) && horizontalOverlap($0.bounds, bounds) > 0 }
+                .sorted { $0.bounds.minX < $1.bounds.minX }
             let leftSeam = Seam(overlap: min(span.lowerBound, overlap.lowerBound)...overlap.upperBound, aspect: aspect)
             let rightSeam = Seam(overlap: overlap.lowerBound...max(span.upperBound, overlap.upperBound), aspect: aspect)
             if !middle.isEmpty,
                let start = line.left.isEmpty ? middle : leftSeam.join(line.left, middle),
-               let joined = line.right.isEmpty ? start : rightSeam.join(start, line.right) {
+               let joined = line.right.isEmpty ? start : rightSeam.join(start, line.right),
+               // Reading again can skip a part of the line that the columns have.
+               (line.left + line.right).allSatisfy({ part in
+                   let covered = joined.reduce(0) { $0 + max(0, horizontalOverlap($1.bounds, part.bounds)) }
+                   return part.bounds.width - covered <= part.bounds.height * aspect * 3
+               }) {
                 result += joined
                 completed += joined.map(\.bounds)
             } else {

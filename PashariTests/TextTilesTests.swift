@@ -149,6 +149,19 @@ struct TextTilesTests {
         #expect(abs(box.width * size.width - 10 * CGFloat(email.count)) < 0.5)
     }
 
+    /// Vision returns the pieces of such a line from right to left, and can
+    /// skip a part that both columns have read.
+    @Test func keepsWhatReadingAnUpsideDownLineAgainSkips() {
+        let line = "Please send the report to \(email) before Friday"
+        let columns = [read(line, at: 900, in: right).mirrored, read(line, at: 900, in: left).mirrored]
+        let joined = TextRecognizer.joinColumns([columns[0]], [columns[1]], overlap: overlap, imageSize: size) { _ in
+            let pieces = [1060..<1220, 1340..<1500].map { read(line, at: 900, in: $0).mirrored }
+            return (pieces, 1060 / 2560...1500 / 2560)
+        }
+
+        #expect(joined.map(\.text) == columns.map(\.text))
+    }
+
     /// The columns saw only two separate pieces of the line.
     @Test func dropsPiecesOfALineThatReadingAgainCompleted() {
         let line = "Password reset for user tanaka"
