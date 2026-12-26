@@ -14,9 +14,12 @@ final class EyedropperController: NSObject {
 
     /// While the mouse button is held down.
     private struct Press {
-        let location: CGPoint
+        let start: CGPoint
         let pixel: PixelPoint
         var didDrag = false
+        /// Where the pointer is now, in the window.
+        var location: CGPoint
+        var picksDarkest: Bool
     }
     private var press: Press?
 
@@ -41,7 +44,9 @@ final class EyedropperController: NSObject {
     func toolDidChange() {
         press = nil
         isPlacedByKeyboard = false
-        eyedropper.forgetImage()
+        // Nothing to forget on the way in: letting go of a selected mark may
+        // just have rendered the picture.
+        guard model.tool == .eyedropper else { return eyedropper.forgetImage() }
         guard isActive, let canvas else { return }
         // For the arrow keys and Option.
         canvas.window?.makeFirstResponder(canvas)
@@ -69,7 +74,9 @@ final class EyedropperController: NSObject {
     }
 
     private func viewportDidChange() {
-        if !isPlacedByKeyboard, press == nil {
+        if let press {
+            if press.didDrag { extendArea(of: press) }
+        } else if !isPlacedByKeyboard {
             lookUnderPointer()
         }
         overlay.refresh()
@@ -79,7 +86,7 @@ final class EyedropperController: NSObject {
         guard isActive, let canvas, let window = canvas.window, window.isKeyWindow else { return }
         let point = canvas.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         if canvas.visibleRect.contains(point) {
-            eyedropper.look(at: pixel(at: point), darkest: NSEvent.modifierFlags.contains(.option))
+            eyedropper.look(at: pixel(atCanvasPoint: point), darkest: NSEvent.modifierFlags.contains(.option))
         } else {
             eyedropper.hide()
         }
@@ -93,7 +100,7 @@ final class EyedropperController: NSObject {
             return
         }
         isPlacedByKeyboard = false
-        eyedropper.look(at: pixel(of: event), darkest: event.modifierFlags.contains(.option))
+        eyedropper.look(at: pixel(at: event.locationInWindow), darkest: event.modifierFlags.contains(.option))
     }
 
     func mouseExited() {
@@ -104,23 +111,27 @@ final class EyedropperController: NSObject {
     func mouseDown(with event: NSEvent) {
         guard isActive else { return }
         isPlacedByKeyboard = false
-        let pixel = pixel(of: event)
-        press = Press(location: event.locationInWindow, pixel: pixel)
-        eyedropper.look(at: pixel, darkest: event.modifierFlags.contains(.option))
+        let pixel = pixel(at: event.locationInWindow)
+        let darkest = event.modifierFlags.contains(.option)
+        press = Press(
+            start: event.locationInWindow, pixel: pixel, location: event.locationInWindow, picksDarkest: darkest
+        )
+        eyedropper.look(at: pixel, darkest: darkest)
     }
 
     func mouseDragged(with event: NSEvent) {
         guard isActive, var press else { return }
-        if !press.didDrag {
-            let distance = hypot(
-                event.locationInWindow.x - press.location.x,
-                event.locationInWindow.y - press.location.y
-            )
-            guard distance >= Self.dragThreshold else { return }
+        press.location = event.locationInWindow
+        press.picksDarkest = event.modifierFlags.contains(.option)
+        if hypot(press.location.x - press.start.x, press.location.y - press.start.y) >= Self.dragThreshold {
             press.didDrag = true
-            self.press = press
         }
-        eyedropper.extendArea(from: press.pixel, to: pixel(of: event), darkest: event.modifierFlags.contains(.option))
+        self.press = press
+        if press.didDrag { extendArea(of: press) }
+    }
+
+    private func extendArea(of press: Press) {
+        eyedropper.extendArea(from: press.pixel, to: pixel(at: press.location), darkest: press.picksDarkest)
     }
 
     func mouseUp(with event: NSEvent) {
@@ -128,7 +139,12 @@ final class EyedropperController: NSObject {
         mouseDragged(with: event)
         press = nil
         eyedropper.copy()
-        eyedropper.clearArea()
+        if let canvas, canvas.visibleRect.contains(canvas.convert(event.locationInWindow, from: nil)) {
+            eyedropper.clearArea()
+        } else {
+            // The pointer left the picture during the drag.
+            eyedropper.hide()
+        }
     }
 
     // MARK: - Keyboard
@@ -143,16 +159,16 @@ final class EyedropperController: NSObject {
     func keyDown(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags
         guard model.canEdit, modifiers.isDisjoint(with: [.command, .control]) else { return false }
-        guard model.tool == .eyedropper else {
-            guard
-                modifiers.isDisjoint(with: [.option, .shift]),
-                event.charactersIgnoringModifiers?.lowercased() == "i"
-            else { return false }
-            // A mark still being drawn is kept, as with ⌘S.
-            canvas?.finishEditing()
-            model.tool = .eyedropper
+        if modifiers.isDisjoint(with: [.option, .shift]), event.charactersIgnoringModifiers?.lowercased() == "i" {
+            // Taken while the tool is chosen too: a held key would beep.
+            if model.tool != .eyedropper {
+                // A mark still being drawn is kept, as with ⌘S.
+                canvas?.finishEditing()
+                model.tool = .eyedropper
+            }
             return true
         }
+        guard model.tool == .eyedropper else { return false }
 
         switch Int(event.keyCode) {
         case kVK_LeftArrow: step(x: -1, y: 0, modifiers)
@@ -191,25 +207,26 @@ final class EyedropperController: NSObject {
             }
         } else {
             let visible = canvas.visibleRect
-            eyedropper.look(at: pixel(at: CGPoint(x: visible.midX, y: visible.midY)), darkest: darkest)
+            eyedropper.look(at: pixel(atCanvasPoint: CGPoint(x: visible.midX, y: visible.midY)), darkest: darkest)
         }
         if let sample = eyedropper.sample {
             let margin = 16 / max(canvas.enclosingScrollView?.magnification ?? 1, 0.01)
             canvas.scrollToVisible(overlay.canvasRect(of: sample.pixel).insetBy(dx: -margin, dy: -margin))
+            eyedropper.announceSample()
         }
     }
 
     // MARK: - Coordinates
 
-    private func pixel(of event: NSEvent) -> PixelPoint {
+    private func pixel(at locationInWindow: CGPoint) -> PixelPoint {
         guard let canvas else { return PixelPoint(x: 0, y: 0) }
-        return pixel(at: canvas.convert(event.locationInWindow, from: nil))
+        return pixel(atCanvasPoint: canvas.convert(locationInWindow, from: nil))
     }
 
     /// The canvas has one unit per image point and starts at the crop's
     /// corner, like the picture that is read. Zooming is outside it. A point
     /// past an edge gives the pixel at that edge.
-    private func pixel(at point: CGPoint) -> PixelPoint {
+    private func pixel(atCanvasPoint point: CGPoint) -> PixelPoint {
         guard let canvas else { return PixelPoint(x: 0, y: 0) }
         let scale = model.screenshot.scale
         let x = min(max(point.x, 0), canvas.bounds.width)

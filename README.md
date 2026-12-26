@@ -210,7 +210,7 @@ applied. A black box reads as black, never as what it covers.
 ### Removing a background
 
 Right-click a screenshot thumbnail and choose **Remove Background**, or
-click the magic wand next to Crop in the editor. Pashari finds the subjects
+click the magic wand in the editor. Pashari finds the subjects
 on your Mac and shows a checkerboard where the background is transparent.
 
 If it finds several subjects, it asks which ones to keep. Click a subject to

@@ -681,6 +681,16 @@
         }
       }
     },
+    "No opaque pixels" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不透明なピクセルがありません"
+          }
+        }
+      }
+    },
     "No text found under the redaction" : {
       "localizations" : {
         "ja" : {

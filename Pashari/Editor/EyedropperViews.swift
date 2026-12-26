@@ -112,7 +112,7 @@ struct EyedropperLoupe: View {
             // The footer gives way, not the codes.
             .layoutPriority(1)
         } else {
-            Text(sample.isPending ? String(localized: "Release to copy") : String(localized: "Transparent"))
+            Text(sample.noColorText)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }

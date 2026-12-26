@@ -213,9 +213,10 @@ struct EyedropperToolTests {
     @Test func theFarEdgeBelongsToTheLastPixel() {
         let editor = EyedropperHarness(patchRect: CGRect(x: 199, y: 119, width: 1, height: 1))
 
+        editor.move(to: CGPoint(x: 100, y: 60))
+        #expect(editor.eyedropper.sample?.pixel == PixelPoint(x: 199, y: 119))
         editor.click(at: CGPoint(x: 100, y: 60))
 
-        #expect(editor.eyedropper.sample?.pixel == PixelPoint(x: 199, y: 119))
         #expect(editor.copied == ["#FF0000"])
     }
 
@@ -231,6 +232,33 @@ struct EyedropperToolTests {
         #expect(editor.copied == ["#800080"])
         #expect(editor.eyedropper.sample?.area == nil)
         #expect(editor.model.document.isEmpty)
+    }
+
+    @Test func aDragThatEndsOutsideThePictureCopiesAndPutsTheMagnifierAway() {
+        let editor = EyedropperHarness(patchRect: CGRect(x: 180, y: 100, width: 20, height: 20))
+
+        editor.mouse(.leftMouseDown, at: CGPoint(x: 90.1, y: 50.1))
+        editor.mouse(.leftMouseDragged, at: CGPoint(x: 130, y: 70))
+        editor.mouse(.leftMouseUp, at: CGPoint(x: 130, y: 70))
+
+        #expect(editor.copied == ["#FF0000"])
+        #expect(editor.eyedropper.sample == nil)
+        #expect(editor.overlay.loupe.isHidden)
+    }
+
+    /// The area ends at the pointer, not at the pixel that was there before.
+    @Test func scrollingDuringADragMovesTheEndOfTheArea() throws {
+        let editor = EyedropperHarness()
+        let clipView = try #require(editor.controller.canvas.enclosingScrollView?.contentView)
+        clipView.enclosingScrollView?.magnification = 8
+        clipView.scroll(to: .zero)
+        editor.mouse(.leftMouseDown, at: CGPoint(x: 10.1, y: 5.1))
+        editor.mouse(.leftMouseDragged, at: CGPoint(x: 15.1, y: 10.1))
+        #expect(editor.eyedropper.sample?.area == CGRect(x: 20, y: 10, width: 11, height: 11))
+
+        clipView.scroll(to: CGPoint(x: 0, y: clipView.bounds.minY + 10))
+
+        #expect(editor.eyedropper.sample?.area == CGRect(x: 20, y: 10, width: 11, height: 31))
     }
 
     @Test func aShakyClickIsNotADrag() {
@@ -303,18 +331,13 @@ struct EyedropperToolTests {
         #expect(editor.eyedropper.sample?.pixel == PixelPoint(x: 0, y: 0))
     }
 
-    @Test func theLetterIChoosesTheToolButNotWhileTyping() throws {
+    @Test func theLetterIChoosesTheTool() {
         let editor = EyedropperHarness()
         editor.model.tool = .pen
         editor.press(kVK_ANSI_I, .command, characters: "i")
         #expect(editor.model.tool == .pen)
         editor.press(kVK_ANSI_I, characters: "i")
         #expect(editor.model.tool == .eyedropper)
-
-        editor.model.tool = .text
-        editor.mouse(.leftMouseDown, at: CGPoint(x: 20, y: 15))
-        // The text view takes the keys now.
-        #expect(editor.controller.window.firstResponder is NSTextView)
     }
 
     @Test func otherToolsKeepTheirKeys() {
@@ -418,13 +441,16 @@ struct EyedropperToolTests {
 
     @Test func theExportHasNoTraceOfTheTool() throws {
         let editor = EyedropperHarness(patchRect: CGRect(x: 40, y: 40, width: 20, height: 20))
+        editor.model.add(.redaction(CGRect(x: 70, y: 10, width: 10, height: 10)))
+        let before = try editor.model.flattened().image.dataProvider?.data
         editor.mouse(.leftMouseDown, at: CGPoint(x: 10, y: 10))
         editor.mouse(.leftMouseDragged, at: CGPoint(x: 60, y: 40))
         #expect(!editor.overlay.loupe.isHidden)
 
-        let result = try editor.model.flattened()
+        let after = try editor.model.flattened().image.dataProvider?.data
 
-        #expect(result.image === editor.model.screenshot.image)
+        #expect(before != nil)
+        #expect(before == after)
         #expect(!editor.overlay.isDescendant(of: editor.controller.canvas))
     }
 

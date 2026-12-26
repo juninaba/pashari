@@ -26,6 +26,13 @@ final class Eyedropper {
         /// copied, not on every move of the pointer.
         var isPending = false
         let magnified: CGImage?
+
+        /// In place of the codes. The darkest pixel is only looked for among
+        /// opaque ones, so there can be colours all the same.
+        var noColorText: String {
+            if isPending { return String(localized: "Release to copy") }
+            return picksDarkest ? String(localized: "No opaque pixels") : String(localized: "Transparent")
+        }
     }
 
     /// Around 40 ms of work.
@@ -153,6 +160,20 @@ final class Eyedropper {
         return sampler
     }
 
+    /// For VoiceOver, when the arrow keys have moved on.
+    func announceSample() {
+        guard let sample, !sample.isPending else { return }
+        announce(sample.color.map(format.code(for:)) ?? sample.noColorText, priority: .medium)
+    }
+
+    private func announce(_ text: String, priority: NSAccessibilityPriorityLevel) {
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [.announcement: text, .priority: priority.rawValue]
+        )
+    }
+
     // MARK: - Copying
 
     /// Copies the colour on show. Beeps where there is none.
@@ -182,14 +203,7 @@ final class Eyedropper {
         }
         lastCopied = color
         justCopied = code
-        NSAccessibility.post(
-            element: NSApp as Any,
-            notification: .announcementRequested,
-            userInfo: [
-                .announcement: String(localized: "Copied \(code)"),
-                .priority: NSAccessibilityPriorityLevel.high.rawValue,
-            ]
-        )
+        announce(String(localized: "Copied \(code)"), priority: .high)
         confirmation?.cancel()
         confirmation = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
