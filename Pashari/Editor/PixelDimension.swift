@@ -66,7 +66,13 @@ struct PixelDimension: Equatable {
         var style = Style(size: size)
         style.thickness = (style.thickness * scale).rounded() / scale
         var layout = Self.layout(from: from, to: to, label: label, style: style, within: frame)
-        layout.bars = layout.bars.map { $0.snappedToPixels(scale: scale) }
+        // A moved mark may start between pixels. Moving the start first keeps
+        // the length: rounded on their own, the ends could go apart.
+        let start = isHorizontal ? from.x : from.y
+        let shift = (start * scale).rounded() / scale - start
+        layout.bars = layout.bars.map {
+            $0.offsetBy(dx: isHorizontal ? shift : 0, dy: isHorizontal ? 0 : shift).snappedToPixels(scale: scale)
+        }
         return layout
     }
 

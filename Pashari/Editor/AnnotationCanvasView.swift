@@ -950,7 +950,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private var pointerInImage: CGPoint? {
         guard let location = pointerLocation?() ?? window?.mouseLocationOutsideOfEventStream else { return nil }
         let viewPoint = convert(location, from: nil)
-        guard visibleRect.contains(viewPoint) else { return nil }
+        // Converted at some zooms, a point on the edge lies just outside.
+        guard visibleRect.insetBy(dx: -1e-6, dy: -1e-6).contains(viewPoint) else { return nil }
         return CGPoint(x: viewPoint.x + model.visibleRect.minX, y: viewPoint.y + model.visibleRect.minY)
     }
 

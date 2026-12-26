@@ -198,16 +198,18 @@ final class PixelRuler {
 
     private func pixel(under point: CGPoint, along axis: Axis) -> Int {
         let range = visiblePixels(along: axis)
-        let position = (axis == .horizontal ? point.x : point.y) * model.screenshot.scale
-        // At zooms such as 120%, a pointer right on an edge comes out a tiny
-        // bit before it.
-        return max(min(Int((position + 1e-6).rounded(.down)), range.upperBound - 1), range.lowerBound)
+        return max(min(Int(position(of: point, along: axis).rounded(.down)), range.upperBound - 1), range.lowerBound)
     }
 
     private func edge(nearest point: CGPoint, along axis: Axis) -> Int {
         let range = visiblePixels(along: axis)
-        let position = (axis == .horizontal ? point.x : point.y) * model.screenshot.scale
-        return max(min(Int(position.rounded()), range.upperBound), range.lowerBound)
+        return max(min(Int(position(of: point, along: axis).rounded()), range.upperBound), range.lowerBound)
+    }
+
+    /// In pixels. At zooms such as 120%, a pointer right on an edge comes out
+    /// a tiny bit before it, which must not round to the pixel before.
+    private func position(of point: CGPoint, along axis: Axis) -> CGFloat {
+        (axis == .horizontal ? point.x : point.y) * model.screenshot.scale + 1e-6
     }
 
     private var dimension: PixelDimension? {

@@ -166,15 +166,12 @@ struct PixelRulerKeyTests {
         harness.point(at: CGPoint(x: 45, y: 15))
         harness.press(keyCode: kVK_LeftArrow)
 
-        // A trembling finger is not a move.
-        harness.point(at: CGPoint(x: 47, y: 16))
+        // Further than a trembling finger, in the same gap.
+        harness.point(at: CGPoint(x: 55, y: 15))
         harness.press(keyCode: kVK_RightArrow)
-        #expect(harness.canvas.ruler.guide?.length == 61)
 
-        harness.point(at: CGPoint(x: 20, y: 15))
-        harness.press(keyCode: kVK_RightArrow)
-        #expect(harness.canvas.ruler.guide?.start == 40)
-        #expect(harness.canvas.ruler.guide?.end == 60)
+        #expect(harness.canvas.ruler.guide?.start == 110)
+        #expect(harness.canvas.ruler.guide?.end == 121)
     }
 
     @Test func theCropIsTheEdge() {
@@ -272,6 +269,20 @@ struct PixelRulerDragTests {
         harness.mouseUp(at: CGPoint(x: 30, y: 15))
 
         #expect(harness.canvas.ruler.guide?.length == 40)
+    }
+
+    @Test func aDragBetweenPixelsMeasuresTheSameAtAnyZoom() {
+        let model = EditorModel(screenshot: Screenshot(
+            image: TestImages.make(width: 1000, height: 100), scale: 1, capturedAt: Date()
+        ))
+        let ruler = PixelRuler(model: model)
+        // 417.5, as converted from the window at 120%.
+        let end = CGPoint(x: 417.49999999999994, y: 50)
+
+        ruler.mouseDown(at: CGPoint(x: 397.5, y: 50), zoom: 1.2, shown: model.visibleRect)
+        ruler.mouseUp(at: end)
+
+        #expect(ruler.guide?.length == 20)
     }
 
     @Test func aDragPastTheImageStopsAtItsEdge() {
@@ -530,6 +541,18 @@ struct PixelDimensionLayoutTests {
             #expect(bars.map(\.maxX).max() == 50 + CGFloat(length))
             #expect(dimension.pixels == length)
         }
+    }
+
+    @Test func aMovedLineIsDrawnAsLongAsItsLabelSays() {
+        // Moved at 120%, the ends came out on both sides of half a pixel.
+        let dimension = PixelDimension(
+            from: CGPoint(x: 417.49999999999994, y: 60.5), to: CGPoint(x: 517.5, y: 60.5), scale: 1,
+            frame: CGRect(x: 0, y: 0, width: 1000, height: 100)
+        )
+        let bars = dimension.layout(size: .medium).bars
+
+        #expect(dimension.pixels == 100)
+        #expect(bars.map(\.maxX).max()! - bars.map(\.minX).min()! == 100)
     }
 
     @Test func movingKeepsTheLengthAndTheLabelInPlace() {
