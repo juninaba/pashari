@@ -151,6 +151,7 @@ struct EditorToolbarView: View {
             iconButton("chevron.left", label: previous) { advance(-1) }
             Text(verbatim: "\(review.current + 1) / \(review.count)")
                 .monospacedDigit()
+                .accessibilityAddTraits(review.selected.contains(review.current) ? .isSelected : [])
             iconButton("chevron.right", label: next) { advance(1) }
         }
     }
