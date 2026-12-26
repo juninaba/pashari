@@ -284,6 +284,7 @@ struct SmartRedactionTests {
         ("password: ", "pässwörd123!"), ("パスワード（仮）: ", "秘密1234!"), ("パスワード: ", "2026東京!"), ("password: ", "true-Love9"),
         ("", "https://example.zoom.us/j/81234567890?pwd=QmFzZTY0"), ("", "https://example.com/?secret_key=abc123def"),
         ("", "https://example.com/?tokenValue=abc123XYZ"),
+        ("", "https://example.com/login?password=hunter2!"), ("Password ", "123456!@#"),
     ])
     func coversTheWholeValue(label: String, value: String) throws {
         let detector = try PersonalInfoDetector()

@@ -207,8 +207,10 @@ nonisolated struct PersonalInfoDetector {
         var secrets = wholeLinks.filter { patterns.grantsAccess(text[$0]) }
         secrets += ([""] + labels).flatMap { patterns.ranges(in: text, after: $0) }.filter { secret in
             !links.contains { link in
-                // A key can take the punctuation after the link along.
+                // A key can take the punctuation after the link along. It can
+                // be the end of a password if the link grants access.
                 link.contains(secret.lowerBound) && secret.lowerBound != link.lowerBound
+                    && !patterns.grantsAccess(text[link])
                     && text[min(link.upperBound, secret.upperBound)..<secret.upperBound].allSatisfy(\.isPunctuation)
                     && !["://", "://["].contains { text[link.lowerBound..<secret.lowerBound].hasSuffix($0) }
             }

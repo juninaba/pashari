@@ -88,11 +88,11 @@ nonisolated struct PersonalInfoPatterns {
                 + "(?!" + rule + #")(?=[^\s、。]*[A-Za-z0-9])"# + word
                 + #"(?: (?![A-Za-z_ ]{1,20}[=:])(?=[!-~\p{Latin}])"# + word + ")*)",
             // Without a colon, "Password settings" is more likely.
-            "(?:" + password + ")" + note + #" (?<value>(?=[!-~\p{Latin}]*\d)(?=[!-~\p{Latin}]*\p{L})[!-~\p{Latin}]{6}"#
+            "(?:" + password + ")" + note + #"(?: |(?<=必須))(?<value>(?=[!-~\p{Latin}]*\d)(?=[!-~\p{Latin}]*\p{L})[!-~\p{Latin}]{6}"#
                 + "(?:" + word + ")?)",
             #"://[^/\s@:]*:(?<value>[^/\s]+)@"#,
             #"(?:"# + password + #"|暗証番号|(?<![A-Za-z])(?i:pin(?:[ _]?(?:コード|番号|code))?))"# + gapToValue
-                + #"(?<value>\d{4,8}(?!\d)"# + groups + #"(?!\p{Han}|/\d{1,2}(?!\d)))"#,
+                + #"(?<value>\d{4,8}(?!\d)"# + groups + #"(?!\p{Han}|/\d{1,2}(?!\d))(?:[!@#$%^&*+=?~_-][!-~]*)?)"#,
 
             // Don't check the checksum: one misread digit would hide a card.
             // A row of years is not a card.

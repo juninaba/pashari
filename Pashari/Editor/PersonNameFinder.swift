@@ -124,11 +124,14 @@ nonisolated enum PersonNameFinder {
             }
             // A form can split a name into two fields, and a message can use
             // the first name alone. Match the case, since Will is also a word.
-            let parts = name.split(separator: " ").filter { $0.utf8.count > 2 }.map { Letters(String($0)) }
+            // Two letters, as in Wu, must fill the field.
+            let parts = name.split(separator: " ").map { Letters(String($0)) }
             for i in lines.indices {
                 results[i] += found[i]
                 for part in parts where parts.count > 1 {
-                    results[i] += lineLetters[i].ranges(of: part, mistakes: 0).filter { lines[i][$0] == part.text }
+                    results[i] += lineLetters[i].ranges(of: part, mistakes: 0).filter {
+                        lines[i][$0] == part.text && (part.text.utf8.count > 2 || lines[i] == part.text)
+                    }
                 }
             }
         }
