@@ -29,6 +29,12 @@ struct QRCodeReaderTests {
         #expect(try await QRCodeReader.read(image) == ["top left", "top right", "bottom left"])
     }
 
+    /// Swift counts both spellings of が as equal, but they are different addresses.
+    @Test func keepsCodesThatDifferOnlyInUnicodeForm() async throws {
+        let image = try makeImage([("\u{304C}", CGPoint(x: 40, y: 40)), ("\u{304B}\u{3099}", CGPoint(x: 340, y: 40))])
+        #expect(try await QRCodeReader.read(image).map { Array($0.utf8) } == ["\u{304C}", "\u{304B}\u{3099}"].map { Array($0.utf8) })
+    }
+
     @Test func findsNothingInAnEmptyCodeOrAnImageWithoutOne() async throws {
         let empty = try makeCode("")
         #expect(try await QRCodeReader.read(empty) == [])
@@ -43,6 +49,7 @@ struct QRCodeReaderTests {
         // Existing escapes stay as they are next to characters that need one.
         ("https://example.com/%E3%81%82/日本", "https://example.com/%E3%81%82/%E6%97%A5%E6%9C%AC"),
         ("https://example.com/?u=https%3A%2F%2Fa.com&t[]=50%", "https://example.com/?u=https%3A%2F%2Fa.com&t%5B%5D=50%25"),
+        ("https://example.com/#/a%20b#c", "https://example.com/#/a%20b%23c"),
     ])
     func offersToOpenAWebAddress(contents: String, address: String) {
         #expect(QRCodeReader.link(in: [contents])?.absoluteString == address)

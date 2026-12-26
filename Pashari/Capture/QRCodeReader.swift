@@ -18,8 +18,9 @@ enum QRCodeReader {
             guard let contents = code.payloadStringValue, !contents.isEmpty else { return nil }
             return TextRecognizer.Fragment(contents, code.boundingBox)
         }
-        var seen: Set<String> = []
-        return TextRecognizer.rows(in: codes).joined().map(\.text).filter { seen.insert($0).inserted }
+        // Equal strings can differ in their bytes, and so in the page they lead to.
+        var seen: Set<Data> = []
+        return TextRecognizer.rows(in: codes).joined().map(\.text).filter { seen.insert(Data($0.utf8)).inserted }
     }
 
     /// The web page to offer to open, if `contents` is one web address.
@@ -32,12 +33,17 @@ enum QRCodeReader {
         let text = contents[0].trimmingCharacters(in: .whitespacesAndNewlines)
         guard
             text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
-            let site = text.range(of: "^https?://[^/?#]+", options: [.regularExpression, .caseInsensitive]),
-            // `URL` would escape the % of existing escapes again once any
-            // other character needs escaping, which leads to another page.
-            let page = text[site.upperBound...]
-                .replacingOccurrences(of: "%(?![0-9A-Fa-f]{2})", with: "%25", options: .regularExpression)
-                .addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(["%", "#"])),
+            let site = text.range(of: "^https?://[^/?#]+", options: [.regularExpression, .caseInsensitive])
+        else { return nil }
+        // `URL` would escape the % of existing escapes again once any other
+        // character needs escaping, such as a second #. That leads to
+        // another page.
+        let page = text[site.upperBound...]
+            .replacingOccurrences(of: "%(?![0-9A-Fa-f]{2})", with: "%25", options: .regularExpression)
+            .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+            .compactMap { $0.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(["%"])) }
+            .joined(separator: "#")
+        guard
             let url = URL(string: text[site] + page),
             // `url.host()` escapes the letters that the message shows as xn--.
             let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
