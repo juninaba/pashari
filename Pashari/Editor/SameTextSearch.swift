@@ -81,7 +81,7 @@ nonisolated struct SameTextSearch {
         let (left, right) = (text[index - 1], text[index + 1])
         guard ",:;()".contains(left) || ",:;()".contains(right) else { return false }
         guard text[index] == Self.columnGap else { return true }
-        let isMark = { (character: Character) in " ,:;".contains(character) }
+        let isMark = { (character: Character) in isSpace(character) || ",:;".contains(character) }
         let before = text[start..<index].reversed().drop(while: isMark)
         let after = text[(index + 1)...].drop(while: isMark)
         guard before.first.map(isDigit) == true, after.first.map(isDigit) == true else { return true }

@@ -291,16 +291,16 @@ struct SmartRedactionTests {
 
     @Test(arguments: [
         ("Q1-100", ["Q1", "-100"], false), ("Q1-100", ["Ｑ１", "－100"], false),
-        ("10:00", ["10：", "00:01"], false), ("10:00", ["10 :", "00:01"], false), ("1:00", ["ラップ1：", "00:57"], false), ("1,234", ["1，", "234"], false),
+        ("10:00", ["10：", "00:01"], false), ("10:00", ["10 :", "00:01"], false), ("1:00", ["ラップ1：", "00:57"], false),
+        ("1:00", ["ラップ1", "：", "00:57"], false), ("1,234", ["1，", "234"], false),
         ("Name: Tanaka", ["Name:", "Tanaka"], true), ("氏名：Alice Smith", ["氏名：", "Alice Smith"], true),
         ("TEL：03-1234", ["TEL：", "03-1234"], true), ("TEL1：03-1234", ["TEL1：", "03-1234"], true),
     ])
     func joinsColumnsOnlyForALabelAndItsValue(term: String, columns: [String], matches: Bool) throws {
         let whole = [TextRecognizer.Fragment(term, CGRect(x: 0.1, y: 0.8, width: 0.3, height: 0.1))]
-        let split = [
-            TextRecognizer.Fragment(columns[0], CGRect(x: 0.1, y: 0.5, width: 0.1, height: 0.1)),
-            .init(columns[1], CGRect(x: 0.4, y: 0.5, width: 0.2, height: 0.1)),
-        ]
+        let split = columns.enumerated().map { column, text in
+            TextRecognizer.Fragment(text, CGRect(x: 0.1 + CGFloat(column) * 0.3, y: 0.5, width: 0.1, height: 0.1))
+        }
         for covered in [whole, split] {
             let source = covered.map { SmartRedaction.imageRect($0.bounds, in: crop) }.reduce(CGRect.null) { $0.union($1) }
             let boxes = try SmartRedaction.sameText(under: source)
