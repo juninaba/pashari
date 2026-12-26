@@ -35,17 +35,25 @@ struct QRCodeReaderTests {
         #expect(try await QRCodeReader.read(TestImages.make(width: 200, height: 100)) == [])
     }
 
-    @Test(arguments: ["https://example.com/a?b=c", "http://example.com", "HTTPS://EXAMPLE.COM/A", " https://example.com\n"])
-    func offersToOpenAWebAddress(contents: String) {
-        let trimmed = contents.trimmingCharacters(in: .whitespacesAndNewlines)
-        #expect(QRCodeReader.link(in: [contents])?.absoluteString == trimmed)
+    @Test(arguments: [
+        ("https://example.com/a?b=c#d", "https://example.com/a?b=c#d"),
+        (" http://example.com\n", "http://example.com"),
+        ("HTTPS://EXAMPLE.COM/A", "HTTPS://EXAMPLE.COM/A"),
+        ("https://スクリーンショット.jp/", "https://xn--pckqe6bza8pta6e0d.jp/"),
+        // Existing escapes stay as they are next to characters that need one.
+        ("https://example.com/%E3%81%82/日本", "https://example.com/%E3%81%82/%E6%97%A5%E6%9C%AC"),
+        ("https://example.com/?u=https%3A%2F%2Fa.com&t[]=50%", "https://example.com/?u=https%3A%2F%2Fa.com&t%5B%5D=50%25"),
+    ])
+    func offersToOpenAWebAddress(contents: String, address: String) {
+        #expect(QRCodeReader.link(in: [contents])?.absoluteString == address)
     }
 
     @Test(arguments: [
-        ["file:///Applications/Calculator.app"], ["tel:0312345678"], ["shortcuts://run-shortcut?name=A"],
-        ["example.com"], ["https://"], ["Visit https://example.com"], ["https://apple.com@example.com"],
+        ["file:///Applications/Calculator.app"], ["shortcuts://run-shortcut?name=A"],
+        ["example.com"], ["https://"], ["Visit https://example.com"],
+        ["https://example.com/a\nhttps://example.com/b"], ["https://example.com/a", "https://example.com/b"], [],
+        ["https://apple.com@example.com"], ["https://apple.com%2Eexample.com"],
         ["https://" + String(repeating: "a.", count: 60) + "example.com"],
-        ["https://example.com/a", "https://example.com/b"], [],
     ])
     func offersToOpenNothingElse(contents: [String]) {
         #expect(QRCodeReader.link(in: contents) == nil)

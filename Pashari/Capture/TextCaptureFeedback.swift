@@ -30,13 +30,17 @@ enum TextCaptureFeedback: Equatable {
         if case .codesCopied(_, let link) = self { link } else { nil }
     }
 
+    static func dismiss() {
+        panel?.orderOut(nil)
+        panel = nil
+    }
+
     func show() {
         guard let screen = NSScreen.underMouse ?? NSScreen.main else { return }
         let link = link
         let background = if let link {
             CaptureFeedbackView(message: message, link: link) {
-                Self.panel?.orderOut(nil)
-                Self.panel = nil
+                Self.dismiss()
                 NSWorkspace.shared.open(link)
             }
         } else {
@@ -63,7 +67,7 @@ enum TextCaptureFeedback: Equatable {
             y: screen.visibleFrame.maxY - panel.frame.height - 12
         ))
 
-        Self.panel?.orderOut(nil)
+        Self.dismiss()
         Self.panel = panel
         panel.orderFrontRegardless()
         Task {

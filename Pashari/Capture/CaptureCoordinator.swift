@@ -247,6 +247,8 @@ final class CaptureCoordinator {
             return nil
         }
         Log.capture.info("Capture started")
+        // Its button would take clicks meant for the app being captured.
+        TextCaptureFeedback.dismiss()
 
         return Task {
             defer { isCapturing = false }

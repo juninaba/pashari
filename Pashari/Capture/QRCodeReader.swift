@@ -24,15 +24,25 @@ enum QRCodeReader {
 
     /// The web page to offer to open, if `contents` is one web address.
     /// Anything else is only copied: a code can also hold a file path or an
-    /// address that makes another app act. An address with a user name is
-    /// left out too, since `https://apple.com@example.com` opens example.com.
+    /// address that makes another app act. So is an address whose site is
+    /// hard to tell: `https://apple.com@example.com` opens example.com, and
+    /// a host can hide its real name behind percent escapes.
     nonisolated static func link(in contents: [String]) -> URL? {
+        guard contents.count == 1 else { return nil }
+        let text = contents[0].trimmingCharacters(in: .whitespacesAndNewlines)
         guard
-            contents.count == 1,
-            let url = URL(string: contents[0].trimmingCharacters(in: .whitespacesAndNewlines)),
-            let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-            let host = url.host(), !host.isEmpty, host.count <= maximumHostLength,
-            url.user() == nil, url.password() == nil
+            text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+            let site = text.range(of: "^https?://[^/?#]+", options: [.regularExpression, .caseInsensitive]),
+            // `URL` would escape the % of existing escapes again once any
+            // other character needs escaping, which leads to another page.
+            let page = text[site.upperBound...]
+                .replacingOccurrences(of: "%(?![0-9A-Fa-f]{2})", with: "%25", options: .regularExpression)
+                .addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.union(["%", "#"])),
+            let url = URL(string: text[site] + page),
+            // `url.host()` escapes the letters that the message shows as xn--.
+            let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let host = parts.encodedHost, !host.isEmpty, !host.contains("%"), host.count <= maximumHostLength,
+            parts.user == nil, parts.password == nil
         else { return nil }
         return url
     }
