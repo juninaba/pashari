@@ -334,6 +334,19 @@ struct PixelRulerDragTests {
         #expect(harness.canvas.ruler.guide?.end == 121)
     }
 
+    @Test func aDragBelowAButtonDoesNotGoOnInsideIt() {
+        let harness = makeHarness()
+        // It ends level with the button's right edge.
+        harness.drag(from: CGPoint(x: 15, y: 26), to: CGPoint(x: 30, y: 26))
+
+        harness.point(at: CGPoint(x: 29, y: 24))
+        harness.press(keyCode: kVK_RightArrow)
+        harness.press(keyCode: kVK_LeftArrow)
+
+        #expect(harness.canvas.ruler.guide?.start == 20)
+        #expect(harness.canvas.ruler.guide?.end == 60)
+    }
+
     @Test func aClickElsewhereClearsTheGuide() {
         let harness = makeHarness()
         harness.drag(from: CGPoint(x: 10, y: 50), to: CGPoint(x: 80, y: 50))
