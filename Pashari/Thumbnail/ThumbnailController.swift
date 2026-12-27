@@ -476,8 +476,8 @@ final class ThumbnailController {
     }
 
     /// Piles the thumbnails up in the bottom-left corner of their screen,
-    /// newest in front; spread out, the older ones stand in a tray above the
-    /// newest. Captures there is no room for in that tray wait off-screen.
+    /// newest in front; spread out, the older ones stand in a column above the
+    /// newest. Captures there is no room for in it wait off-screen.
     /// Their cards and preview images are released; the PNG stays.
     private func layout() {
         moveOffMissingDisplays()

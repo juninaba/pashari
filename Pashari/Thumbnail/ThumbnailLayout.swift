@@ -72,17 +72,12 @@ enum ThumbnailLayout {
     }
 
     /// How many cards of these sizes `area` has room for once they are spread
-    /// out: the newest at its full size, and above it a tray with a strip of
-    /// each older one (see `ThumbnailSpread`). Never less than one: the newest
-    /// card always stays.
+    /// out: the newest at its full size, and above it a column with a strip
+    /// of each older one (see `ThumbnailSpread`). Never less than one: the
+    /// newest card always stays.
     static func fittingCount(for cardSizes: [CGSize], in area: CGRect) -> Int {
         guard let tallest = cardSizes.map(\.height).max() else { return 0 }
-        let room = ThumbnailSpread.tilesRoom(aboveCardOfHeight: tallest, in: area)
-        let tile = ThumbnailSpread.tileSize(scale: ThumbnailSpread.tileScales.lowerBound)
-        var older = 0
-        if room >= tile.height {
-            older = 1 + Int((room - tile.height) / ThumbnailSpread.minimumStrip)
-        }
+        let older = ThumbnailSpread.capacity(aboveCardOfHeight: tallest, in: area)
         return min(1 + older, cardSizes.count, maximumCount)
     }
 

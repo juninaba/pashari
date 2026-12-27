@@ -50,15 +50,22 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     /// Set while the card fades away; it takes no more clicks by then.
     private(set) var isLeaving = false
-    private static let moveKeyPrefix = "move"
-    private var moveCount = 0
+    /// Where the photo is gliding to, and how fast it does now.
+    private var target: Pose?
+    private var velocity = Pose.zero
+    private var hasGrip = false
+    /// What slows the spring down: a new card may bounce more.
+    private var damping = ThumbnailCardView.calmDamping
+    private static let calmDamping: Double = 28
+    private static let stiffness: Double = 330
 
     /// Whether the card shows its buttons: the newest one does, and the one
-    /// that is out of the tray.
+    /// at the pointer.
     var showsButtons = true {
         didSet {
             guard showsButtons != oldValue else { return }
             actionButtons.forEach { $0.isShown = showsButtons }
+            updatePreviewToolTip()
         }
     }
 
@@ -125,11 +132,15 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     func setConvertingGIF(_ converting: Bool) {
         guard isConvertingGIF != converting else { return }
         isConvertingGIF = converting
-        previewView.toolTip = converting ? String(localized: "Converting to GIF…") : nil
+        updatePreviewToolTip()
         guard let duration, let recordingFormat else { return }
         CALayer.withoutAnimation {
             updateDurationTag(duration, format: recordingFormat)
         }
+    }
+
+    private func updatePreviewToolTip() {
+        previewView.toolTip = isConvertingGIF && showsButtons ? String(localized: "Converting to GIF…") : nil
     }
 
     func showFeedback(_ feedback: CaptureFeedbackView) {
@@ -250,7 +261,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     /// Where the photo shows now, in the superview. While it glides to a
     /// new place, that is not where the card is laid out.
     var shownFrame: CGRect {
-        (paper.presentation() ?? paper).frame.offsetBy(dx: frame.minX, dy: frame.minY)
+        paper.frame.offsetBy(dx: frame.minX, dy: frame.minY)
     }
 
     /// Where `point` (in the superview), on the card as it shows on screen
@@ -258,7 +269,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     /// show. The two differ while the photo glides to a new place.
     func laidOutPoint(forShownPoint point: CGPoint) -> CGPoint? {
         guard !isLeaving else { return nil }
-        let shown = (paper.presentation() ?? paper).transform
+        let shown = paper.transform
         guard CATransform3DIsAffine(shown) else { return nil }
         // The paper turns and moves around its centre, the card's centre.
         let fromCenter = CGPoint(x: point.x - frame.midX, y: point.y - frame.midY)
@@ -293,6 +304,8 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         picture.cornerCurve = .continuous
         picture.masksToBounds = true
         picture.contentsGravity = .resizeAspect
+        // Small in the column, the picture would shimmer as it moves.
+        picture.minificationFilter = .trilinear
         picture.borderWidth = 0.5
         paper.addSublayer(picture)
     }
@@ -464,52 +477,107 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     /// Puts the card at `placement` (in its superview's coordinates).
     ///
     /// The see-through views jump straight there. With `animated`, the
-    /// photo glides from wherever it shows now, even halfway through
-    /// another move, so the two meet when the move ends.
-    func place(at placement: ThumbnailLayout.Placement, animated: Bool) {
-        let old = paper.transform
-        let oldCenter = CGPoint(x: frame.midX + old.m41, y: frame.midY + old.m42)
-        setFrameOrigin(placement.frame.origin)
-        let scale = placement.scale
-        let target = CATransform3DScale(CATransform3DMakeRotation(placement.angle, 0, 0, 1), scale, scale, 1)
-        CALayer.withoutAnimation { paper.transform = target }
-        setHidden(placement.isHidden, animated: animated)
-
-        guard animated, !ThumbnailMotion.isReduced else {
-            stopMoving()
+    /// photo glides from wherever it shows now, keeping its speed if it is
+    /// on its way already, so the two meet when it arrives (see `advance`).
+    ///
+    /// The card at the pointer has a `grip` on it: it gets there faster than
+    /// the others make way. One that is there already is `clinging`: it
+    /// moves along with its place at once, like something held in the hand,
+    /// and only glides over what is left of an earlier move.
+    ///
+    /// Without `movingViews` the views stay behind: a small card in the
+    /// column has no use for them, and moving those of every card with each
+    /// move of the pointer would be work for nothing.
+    func place(
+        at placement: ThumbnailLayout.Placement,
+        movingViews: Bool = true,
+        grip: Bool = false,
+        clinging: Bool = false,
+        animated: Bool
+    ) {
+        var shown = shownPose
+        if movingViews {
+            setFrameOrigin(placement.frame.origin)
+        }
+        let place = Pose(
+            placement.frame.midX,
+            placement.frame.midY,
+            placement.angle,
+            placement.scale
+        )
+        if place == target, animated {
+            hasGrip = grip
             return
         }
-        let oldScale = hypot(old.m11, old.m12)
-        move(
-            byX: oldCenter.x - frame.midX,
-            y: oldCenter.y - frame.midY,
-            angle: atan2(old.m12, old.m11) - placement.angle,
-            scale: oldScale - scale
+        if clinging, let target {
+            shown += place - target
+        }
+        hasGrip = grip
+        target = place
+        setHidden(placement.isHidden, animated: animated)
+        if animated, !ThumbnailMotion.isReduced {
+            show(shown)
+        } else {
+            finishMoving()
+        }
+    }
+
+    /// Where the photo's centre is in the superview (x and y), how far it is
+    /// turned, and how much it is scaled.
+    private typealias Pose = SIMD4<Double>
+
+    private var shownPose: Pose {
+        let shown = paper.transform
+        return Pose(
+            frame.midX + shown.m41,
+            frame.midY + shown.m42,
+            atan2(shown.m12, shown.m11),
+            hypot(shown.m11, shown.m12)
         )
     }
 
-    /// Lets the photo glide to its place from this far away.
-    private func move(byX x: CGFloat, y: CGFloat, angle: CGFloat, scale: CGFloat, bouncy: Bool = false) {
-        let offsets = [
-            ("transform.translation.x", x),
-            ("transform.translation.y", y),
-            ("transform.rotation.z", angle),
-            ("transform.scale.x", scale),
-            ("transform.scale.y", scale),
-        ]
-        for (keyPath, offset) in offsets where abs(offset) > 1e-6 {
-            moveCount += 1
-            paper.add(
-                ThumbnailMotion.settle(keyPath: keyPath, offset: offset, bouncy: bouncy),
-                forKey: "\(Self.moveKeyPrefix)\(moveCount)"
-            )
-        }
+    private func show(_ pose: Pose) {
+        var transform = CATransform3DMakeTranslation(pose[0] - frame.midX, pose[1] - frame.midY, 0)
+        transform = CATransform3DRotate(transform, pose[2], 0, 0, 1)
+        transform = CATransform3DScale(transform, pose[3], pose[3], 1)
+        CALayer.withoutAnimation { paper.transform = transform }
     }
 
-    private func stopMoving() {
-        for key in paper.animationKeys() ?? [] where key.hasPrefix(Self.moveKeyPrefix) {
-            paper.removeAnimation(forKey: key)
+    /// Lets the photo's spring pull it for `time` seconds. Returns whether
+    /// it is still on its way.
+    func advance(by time: TimeInterval) -> Bool {
+        guard let target else { return false }
+        // The spring is worked out in small steps, or it would overshoot
+        // when a frame comes late.
+        let stiffness = hasGrip ? Self.stiffness * 1.7 : Self.stiffness
+        let damping = hasGrip ? self.damping * 1.3 : self.damping
+        let steps = max(1, Int((time * 240).rounded(.up)))
+        let step = time / Double(steps)
+        var pose = shownPose
+        for _ in 0..<steps {
+            velocity += ((target - pose) * stiffness - velocity * damping) * step
+            pose += velocity * step
         }
+        // A twentieth of a point, or what that is at the edge of the card.
+        let near = Pose(0.05, 0.05, 0.0004, 0.0004)
+        let left = target - pose
+        let hasArrived = (0..<4).allSatisfy {
+            abs(left[$0]) < near[$0] && abs(velocity[$0]) < near[$0] * 20
+        }
+        if hasArrived {
+            finishMoving()
+        } else {
+            show(pose)
+        }
+        return !hasArrived
+    }
+
+    /// Puts the photo where it is going at once.
+    func finishMoving() {
+        guard let target else { return }
+        velocity = .zero
+        damping = Self.calmDamping
+        show(target)
     }
 
     private func setHidden(_ hidden: Bool, animated: Bool) {
@@ -526,7 +594,10 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     /// with a little bounce.
     func popIn() {
         guard !ThumbnailMotion.isReduced else { return fadeIn() }
-        move(byX: -28, y: -44, angle: -9 * .pi / 180, scale: -0.5, bouncy: true)
+        var pose = shownPose
+        pose -= Pose(28, 44, 9 * .pi / 180, 0.5)
+        show(pose)
+        damping = 16
         paper.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.16), forKey: "fade")
     }
 
@@ -557,7 +628,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             anchorPoint: target.anchorPoint,
             scale: 0.85
         )
-        stopMoving()
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion)
         CALayer.withoutAnimation {
@@ -663,7 +733,7 @@ final class ThumbnailButton: NSButton {
     private let symbolName: String
     private let label: String
     private let handler: () -> Void
-    /// Off for a small card in the tray: its views are larger than the photo
+    /// Off for a small card in the column: its views are larger than the photo
     /// that shows, so they must not light up or explain themselves there.
     var isShown = true {
         didSet {

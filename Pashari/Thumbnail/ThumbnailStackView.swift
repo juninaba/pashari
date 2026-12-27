@@ -1,5 +1,4 @@
 import AppKit
-import QuartzCore
 
 /// The thumbnails on one display, in the bottom-left corner of its visible
 /// area.
@@ -7,9 +6,9 @@ import QuartzCore
 /// One capture shows as a single card. More pile up behind the newest
 /// one, like photos dropped on a desk, with a badge saying how many there
 /// are. When the pointer rests on the pile, it spreads out: the newest card
-/// stays, and the older ones stand in a tray above it. The one the pointer
-/// is at comes out of the tray, where it can be used (see
-/// `ThumbnailSpread`). Once the pointer has left, the cards pile up again.
+/// stays, and the older ones stand small in a column above it, which swells
+/// around the pointer (see `ThumbnailSpread`). The card at the pointer is
+/// there to use. Once the pointer has left, the cards pile up again.
 final class ThumbnailStackView: NSView {
     /// How long the pointer has to rest on the pile before it spreads out,
     /// so that merely passing over the corner does not set it off.
@@ -27,15 +26,21 @@ final class ThumbnailStackView: NSView {
     /// The display's visible frame, in screen coordinates.
     private var area = CGRect.zero
     private var leavingCount = 0
-    /// The card that is out of the tray.
-    private(set) weak var pulledCard: ThumbnailCardView?
-    /// Where the card that was out stood, when it goes away: the next one
-    /// takes its place.
-    private var vacatedIndex: Int?
+    /// The card at the pointer, at its full size in the column.
+    private(set) weak var outCard: ThumbnailCardView?
+    private var focus: ThumbnailSpread.Focus?
+    /// The card at the pointer stays, and the pointer can move on it, instead
+    /// of going through the others.
+    private(set) var isHolding = false
+    private var holdTimer: Timer?
+    /// How long the pointer has to rest on the right of a card to hold it.
+    static let holdDelay: TimeInterval = 0.2
+    private var sidewaysTravel: CGFloat = 0
     private var lastPointer: CGPoint?
-    private let tray = CALayer()
-    /// Marks the strip of the card that is out.
-    private let marker = CALayer()
+    /// Where cards with a note such as "Copied" stay until they go.
+    private var noteFrames: [ObjectIdentifier: CGRect] = [:]
+    private var displayLink: CADisplayLink?
+    private var lastFrameTime: CFTimeInterval?
     private var hasFeedback: Bool { cards.contains(where: \.showsFeedback) }
 
     private var hoverArea: NSTrackingArea?
@@ -46,30 +51,6 @@ final class ThumbnailStackView: NSView {
     /// Called once no visible or fading cards remain and the window is ordered out.
     var onEmpty: (() -> Void)?
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        CALayer.withoutAnimation {
-            tray.backgroundColor = ThumbnailStyle.tray
-            tray.borderColor = ThumbnailStyle.trayEdge
-            tray.borderWidth = 0.5
-            tray.cornerRadius = ThumbnailStyle.cornerRadius
-            tray.cornerCurve = .continuous
-            tray.opacity = 0
-            tray.zPosition = -1
-            marker.backgroundColor = ThumbnailStyle.badge
-            marker.cornerRadius = 2
-            marker.opacity = 0
-            tray.addSublayer(marker)
-        }
-        layer?.addSublayer(tray)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("ThumbnailStackView is created in code only")
-    }
-
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     /// Sends a click to the card that shows under the pointer. While cards
@@ -78,13 +59,8 @@ final class ThumbnailStackView: NSView {
     /// on a card that has not arrived yet.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let point = convert(point, from: superview)
-        if let pulledCard, let laidOut = pulledCard.laidOutPoint(forShownPoint: point) {
-            return pulledCard.hitTest(laidOut)
-        }
-        // A card's strip in the tray stands for the card: it can be dragged
-        // from there, and has its menu.
-        if let pulledCard, let spread, spread.trayReach.contains(onScreen(point)) {
-            return pulledCard.isLeaving || pulledCard.showsFeedback ? self : pulledCard.previewView
+        if let outCard, let laidOut = outCard.laidOutPoint(forShownPoint: point) {
+            return outCard.hitTest(laidOut)
         }
         for case let card as ThumbnailCardView in subviews.reversed() {
             if let laidOut = card.laidOutPoint(forShownPoint: point) {
@@ -129,10 +105,7 @@ final class ThumbnailStackView: NSView {
         } else if cards.count < 2 {
             isSpread = false
         }
-        if let vacatedIndex {
-            pullNextCard(at: vacatedIndex)
-            self.vacatedIndex = nil
-        }
+        holdCard()
         layoutCards(animated: isSameArea && window?.isVisible == true, arriving: arriving)
 
         if !cards.isEmpty {
@@ -146,10 +119,7 @@ final class ThumbnailStackView: NSView {
     /// Fades `card` away where it is. The other cards close the gap when
     /// `show` is called next.
     func dismiss(_ card: ThumbnailCardView) {
-        if card === pulledCard {
-            vacatedIndex = cards.firstIndex { $0 === card }
-            pulledCard = nil
-        }
+        noteFrames[ObjectIdentifier(card)] = nil
         cards.removeAll { $0 === card }
         guard card.superview === self else { return }
         leavingCount += 1
@@ -180,14 +150,9 @@ final class ThumbnailStackView: NSView {
         return ThumbnailSpread(cardSizes: cards.map(\.frame.size), in: area)
     }
 
-    private var pulledIndex: Int? {
-        guard let pulledCard else { return nil }
-        return cards.firstIndex { $0 === pulledCard }
-    }
-
-    /// `point`, in this view, on the screen.
-    private func onScreen(_ point: CGPoint) -> CGPoint {
-        CGPoint(x: point.x + origin.x, y: point.y + origin.y)
+    private var outIndex: Int? {
+        guard let outCard else { return nil }
+        return cards.firstIndex { $0 === outCard }
     }
 
     /// Makes the window big enough for the cards both piled up and spread
@@ -221,66 +186,91 @@ final class ThumbnailStackView: NSView {
         defer { updateHoverTracking() }
         guard !cards.isEmpty else { return }
         fitWindow()
+        placeCards(animated: animated, arriving: arriving)
+    }
 
+    private func placeCards(animated: Bool, arriving: [ThumbnailCardView] = [], clinging: Bool = false) {
         let spread = spread
-        let pile = ThumbnailLayout.pilePlacements(for: cards.map(\.frame.size), in: area)
-        let pulled = pulledIndex
+        let pile = spread == nil ? ThumbnailLayout.pilePlacements(for: cards.map(\.frame.size), in: area) : []
         let origin = origin
         for (index, card) in cards.enumerated() {
-            // A note such as "Copied" is not part of the photo, and needs its
-            // full size to read: its card is out of the tray too.
-            let isOut = index == pulled || card.showsFeedback
-            var placement = spread?.placement(at: index, pulled: isOut ? index : pulled) ?? pile[index]
-            placement.frame = placement.frame.offsetBy(dx: -origin.x, dy: -origin.y)
+            let isOut = card === outCard
             let isArriving = arriving.contains { $0 === card }
-            card.place(at: placement, animated: animated && !isArriving && !card.showsFeedback)
-            CALayer.withoutAnimation {
-                card.layer?.zPosition = index == pulled ? 2 : index > 0 && card.showsFeedback ? 1 : 0
+            var placement: ThumbnailLayout.Placement
+            if let spread {
+                placement = spread.placement(at: index, focus: focus)
+                if card.showsFeedback, index > 0 {
+                    // The note covers the views, not the photo, and needs its
+                    // full size to read.
+                    let id = ObjectIdentifier(card)
+                    let frame = noteFrames[id] ?? spread.outFrame(at: index, focus: focus ?? spread.focus(on: index))
+                    noteFrames[id] = frame
+                    placement = .init(frame: frame)
+                }
+            } else {
+                placement = pile[index]
+            }
+            placement.frame = placement.frame.offsetBy(dx: -origin.x, dy: -origin.y)
+            card.place(
+                at: placement,
+                movingViews: placement.scale == 1,
+                grip: isOut,
+                clinging: isOut && clinging,
+                animated: animated && !isArriving && !card.showsFeedback
+            )
+            let height: CGFloat = isOut ? 2 : index > 0 && card.showsFeedback ? 1 : 0
+            if card.layer?.zPosition != height {
+                CALayer.withoutAnimation { card.layer?.zPosition = height }
             }
             if isArriving, !card.showsFeedback {
                 if index == 0 { card.popIn() } else { card.fadeIn() }
             }
-            card.showsButtons = index == 0 || index == pulled
+            card.showsButtons = index == 0 || isOut
             let showsCount = index == 0 && !isSpread && pendingCount > 1
             card.setBadgeCount(showsCount ? pendingCount : nil, animated: animated)
         }
-        layoutTray(for: spread, pulled: pulled, animated: animated)
+        startMoving()
     }
 
-    private func layoutTray(for spread: ThumbnailSpread?, pulled: Int?, animated: Bool) {
-        CATransaction.begin()
-        defer { CATransaction.commit() }
-        CATransaction.setAnimationDuration(0.2)
-        CATransaction.setDisableActions(!animated)
-        tray.opacity = spread == nil ? 0 : 1
-        marker.opacity = spread == nil || pulled == nil ? 0 : 1
-        guard let spread else { return }
-        let origin = origin
-        // Fading in or for less motion, it appears where it belongs.
-        let glides = animated && !ThumbnailMotion.isReduced
-        func put(_ layer: CALayer, at frame: CGRect, glides: Bool) {
-            CATransaction.begin()
-            CATransaction.setDisableActions(!glides)
-            layer.frame = frame
-            CATransaction.commit()
+    // MARK: - Moving
+
+    /// Lets the cards glide to their places, frame by frame, until all have
+    /// arrived.
+    private func startMoving() {
+        guard displayLink == nil, window != nil else { return }
+        lastFrameTime = nil
+        let link = displayLink(target: self, selector: #selector(advanceCards))
+        // Goes on while a button follows the mouse or a menu is open.
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    /// The link holds on to this view, so it must go once it is not needed.
+    private func stopMoving() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func advanceCards(_ link: CADisplayLink) {
+        let time = link.targetTimestamp - (lastFrameTime ?? link.timestamp)
+        lastFrameTime = link.targetTimestamp
+        // After a pause, go on from where the cards were.
+        let step = min(max(time, 0), 1.0 / 30)
+        var isMoving = false
+        for card in cards where card.advance(by: step) {
+            isMoving = true
         }
-        put(tray, at: spread.tray.offsetBy(dx: -origin.x, dy: -origin.y), glides: glides && isTrayShown)
-        if let pulled {
-            put(
-                marker,
-                at: CGRect(
-                    x: spread.tray.width - 5,
-                    y: spread.stripMiddle(at: pulled) - spread.tray.minY - 9,
-                    width: 4,
-                    height: 18
-                ),
-                glides: glides && isMarkerShown
-            )
+        if !isMoving {
+            stopMoving()
         }
     }
 
-    private var isTrayShown: Bool { (tray.presentation()?.opacity ?? 0) > 0 }
-    private var isMarkerShown: Bool { isTrayShown && (marker.presentation()?.opacity ?? 0) > 0 }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            stopMoving()
+        }
+    }
 
     // MARK: - Spreading out and piling up
 
@@ -290,7 +280,7 @@ final class ThumbnailStackView: NSView {
     }
 
     /// Watches the pointer over the cards as they lie now, the pile or the
-    /// newest card and the tray.
+    /// newest card and the column.
     private func updateHoverTracking() {
         guard cards.count > 1, let window else {
             stopTracking()
@@ -298,8 +288,8 @@ final class ThumbnailStackView: NSView {
             return
         }
         let onScreen = spread?.bounds ?? pileBounds
-        // The tray can also be reached along the edge of the screen.
-        let reach = onScreen.union(CGRect(x: area.minX, y: onScreen.minY, width: 0, height: onScreen.height))
+        // The column can also be reached along the edge of the screen.
+        let reach = onScreen.union(CGRect(x: area.minX, y: area.minY, width: 0, height: onScreen.height))
         let rect = reach.insetBy(dx: -6, dy: -6).offsetBy(dx: -origin.x, dy: -origin.y)
         if hoverArea?.rect != rect {
             stopTracking()
@@ -329,7 +319,7 @@ final class ThumbnailStackView: NSView {
     }
 
     /// Looks at where the pointer is now: whether it is on the cards, and
-    /// which one should be out of the tray.
+    /// what it is at in the column.
     private func followPointer() {
         guard cards.count > 1 else { return }
         let pointer = pointerLocation()
@@ -339,35 +329,89 @@ final class ThumbnailStackView: NSView {
             setPointerInside(pileBounds.contains(pointer))
             return
         }
-        let pulled = pulledIndex
-        setPointerInside(spread.contains(pointer, pulled: pulled))
+        setPointerInside(spread.contains(pointer, focus: focus))
         // A card must stay where it is while it is dragged or has its menu
         // open.
-        if let pulledCard, pulledCard.previewView.isDragging || pulledCard.isShowingMenu { return }
+        if let outCard, outCard.previewView.isDragging || outCard.isShowingMenu { return }
 
-        let next: Int?
-        if let index = spread.index(at: pointer) {
-            let isLeavingTray = ThumbnailSpread.isHeadingRight(from: previous, to: pointer)
-            next = pulled != nil && isLeavingTray ? pulled : index
-        } else if spread.front.contains(pointer) {
-            next = nil
-        } else {
-            next = pulled
+        if isHolding, let focus {
+            // A card that only says "Copied" by now has nothing to go to
+            // but the buttons of the next one, which come where its own were.
+            let isPassing = spread.isInLane(pointer) || outCard?.showsFeedback == true
+            guard
+                !spread.isOnCard(pointer, focus: focus)
+                    || isPassing && !spread.isAtButtons(pointer, focus: focus)
+            else { return }
         }
-        guard next != pulled else { return }
-        pulledCard = next.map { cards[$0] }
-        layoutCards(animated: true)
+        isHolding = false
+        if spread.front.contains(pointer) {
+            setFocus(nil)
+        } else if let next = spread.focus(at: pointer, current: focus) {
+            // On the way to its buttons the card stays, even if the pointer
+            // does not move quite straight.
+            let isSideways = ThumbnailSpread.isSideways(from: previous, to: pointer)
+            if focus == nil || !isSideways {
+                setFocus(next)
+            }
+            updateHold(from: previous, to: pointer, isSideways: isSideways, in: spread)
+        }
     }
 
-    /// Lets the card that has moved up to `index` come out where another one
-    /// has just gone, if the pointer is still there: one click after the
-    /// other clears the tray.
-    private func pullNextCard(at index: Int) {
-        guard let spread else { return }
-        let next = min(index, cards.count - 1)
-        if next > 0, spread.isOnPulledCard(pointerLocation(), at: next) {
-            pulledCard = cards[next]
+    /// Holds the card at the pointer once the pointer turns to it: when it
+    /// moves sideways, or rests, on the right of the card. Merely passing up
+    /// or down there goes through the cards.
+    private func updateHold(from previous: CGPoint, to pointer: CGPoint, isSideways: Bool, in spread: ThumbnailSpread) {
+        sidewaysTravel = isSideways ? sidewaysTravel + abs(pointer.x - previous.x) : 0
+        guard !spread.isInLane(pointer) else {
+            holdTimer?.invalidate()
+            return
         }
+        if sidewaysTravel >= 16 {
+            hold()
+            return
+        }
+        guard pointer != previous || holdTimer?.isValid != true else { return }
+        holdTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hold() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        holdTimer = timer
+    }
+
+    private func hold() {
+        holdTimer?.invalidate()
+        sidewaysTravel = 0
+        isHolding = focus != nil
+    }
+
+    private func setFocus(_ newFocus: ThumbnailSpread.Focus?) {
+        guard newFocus != focus else { return }
+        let previous = outCard
+        focus = newFocus
+        outCard = newFocus.map { cards[$0.index] }
+        if let outCard, outCard !== previous {
+            // A little tick under the finger, on trackpads that can.
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)
+        }
+        placeCards(animated: true, clinging: outCard === previous)
+    }
+
+    /// Keeps the card at the pointer there when cards come or go. If that
+    /// very card has gone, the next one takes its place, its buttons in the
+    /// same spot: one click after the other clears the column.
+    private func holdCard() {
+        guard let focus else { return }
+        let index = outIndex ?? min(focus.index, cards.count - 1)
+        guard isSpread, index > 0 else {
+            self.focus = nil
+            outCard = nil
+            isHolding = false
+            return
+        }
+        self.focus = focus.moved(to: index)
+        outCard = cards[index]
+        isHolding = true
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -423,7 +467,10 @@ final class ThumbnailStackView: NSView {
         guard cards.count > 1, spread != isSpread, spread || !hasFeedback else { return }
         isSpread = spread
         if !spread {
-            pulledCard = nil
+            focus = nil
+            outCard = nil
+            isHolding = false
+            holdTimer?.invalidate()
         }
         layoutCards(animated: true)
     }

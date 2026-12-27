@@ -84,13 +84,13 @@ Shortcuts → Screenshots**.
 </p>
 
 Hover over the pile to spread it out. The newest thumbnail stays where it
-is, and the older ones line up in a tray above it. Run the pointer along
-the tray, or up the edge of the screen, and each capture pops out at full
-size as you pass. Move straight to the right to reach its buttons, or drag
-it right out of the tray.
+is, and the older ones line up above it. Run the pointer up the column and
+it swells like the Dock: each capture grows to full size as you pass, with
+**Copy** right under the pointer. Move to the right along the other buttons,
+or on to the picture to drag it.
 
-The tray holds up to 23 captures, fewer on a small screen. The badge counts
-the whole pile. As you dismiss thumbnails, older ones come into view.
+Up to 24 captures spread out, fewer on a small screen. The badge counts the
+whole pile. As you dismiss thumbnails, older ones come into view.
 
 Each display has its own pile. Screenshots appear on the display you
 captured. Recordings appear on the display under the pointer when you stop.
