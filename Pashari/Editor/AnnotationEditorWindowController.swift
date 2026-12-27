@@ -159,7 +159,8 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         separator.boxType = .separator
 
         let container = NSView()
-        for view in [desk, scrollView, toolbar, separator] {
+        let eyedropperOverlay = canvas.eyedropper.overlay
+        for view in [desk, scrollView, eyedropperOverlay, toolbar, separator] {
             view.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(view)
         }
@@ -182,6 +183,11 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             desk.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
             desk.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
             desk.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+
+            eyedropperOverlay.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            eyedropperOverlay.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
+            eyedropperOverlay.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
+            eyedropperOverlay.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
         ])
         return container
     }
@@ -312,7 +318,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private func requestClose() {
         guard !model.isBusy, window.attachedSheet == nil else { return }
         if model.redactionReview != nil { model.cancelSmartRedaction() }
-        model.subjectReview = nil
+        if model.subjectReview != nil { model.subjectReview = nil }
         canvas.finishEditing()
         do {
             thumbnailResult = try model.flattened()

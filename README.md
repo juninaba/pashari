@@ -192,10 +192,30 @@ Check the result before sharing. Text recognition can miss a match or
 misjudge its edges. You can resize a box with **Select** or draw another
 one with **Redact**.
 
+### Picking a colour
+
+Choose **Pick Color** (the eyedropper) in the editor, or press I. A
+magnifier follows the pointer and shows the pixel's colour as HEX, RGB and
+HSL. Choose the format to copy in the toolbar; Pashari remembers it.
+
+| To copy | Mouse | Keyboard |
+| --- | --- | --- |
+| One pixel | Click | Arrow keys to move by a pixel, then Return |
+| The darkest colour nearby, such as the colour of dark text | Option-click | Option-Return |
+| The average of an area | Drag | Shift with the arrow keys, then Return |
+
+Hold Option while dragging for the darkest colour in the area. Press 1, 2
+or 3 for HEX, RGB or HSL. Click the colour in the toolbar to copy it again,
+for example in another format. ⌘C still copies the picture.
+
+Codes are in sRGB. Colours only a wide-gamut display can show become the
+closest sRGB colour. Pick Color reads the picture with your marks and crop
+applied. A black box reads as black, never as what it covers.
+
 ### Removing a background
 
 Right-click a screenshot thumbnail and choose **Remove Background**, or
-click the magic wand next to Crop in the editor. Pashari finds the subjects
+click the magic wand in the editor. Pashari finds the subjects
 on your Mac and shows a checkerboard where the background is transparent.
 
 If it finds several subjects, it asks which ones to keep. Click a subject to

@@ -4,6 +4,7 @@ import Foundation
 enum EditorTool: String, CaseIterable, Identifiable {
     case select
     case arrow, rectangle, ellipse, line, pen, text, counter, blur, redact, crop
+    case eyedropper
 
     var id: Self { self }
 
@@ -20,6 +21,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .blur: "drop"
         case .redact: "rectangle.fill"
         case .crop: "crop"
+        case .eyedropper: "eyedropper"
         }
     }
 
@@ -36,12 +38,13 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .blur: String(localized: "Blur")
         case .redact: String(localized: "Redact") + " / " + String(localized: "Smart Redaction")
         case .crop: String(localized: "Crop")
+        case .eyedropper: String(localized: "Pick Color")
         }
     }
 
     /// The shape this tool makes from a drag between two points, or nil for
     /// tools that do not work by dragging out a shape (select, pen, text,
-    /// number and crop are handled separately).
+    /// number, crop and the eyedropper are handled separately).
     func shape(from start: CGPoint, to end: CGPoint) -> Annotation.Shape? {
         let rect = CGRect(corner: start, oppositeCorner: end)
         switch self {
@@ -51,7 +54,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .ellipse: return .ellipse(rect)
         case .blur: return .blur(rect)
         case .redact: return .redaction(rect)
-        case .select, .pen, .text, .counter, .crop: return nil
+        case .select, .pen, .text, .counter, .crop, .eyedropper: return nil
         }
     }
 
@@ -98,7 +101,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
                 y: start.y + (dy < 0 ? -side : side)
             )
 
-        case .select, .pen, .text, .counter, .blur, .redact, .crop:
+        case .select, .pen, .text, .counter, .blur, .redact, .crop, .eyedropper:
             return end
         }
     }
