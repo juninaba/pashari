@@ -180,7 +180,7 @@ struct EditorToolbarView: View {
     // MARK: - Buttons
 
     private func toolButton(_ tool: EditorTool) -> some View {
-        iconButton(tool.symbolName, label: tool.label, isSelected: model.tool == tool) {
+        iconButton(tool.symbolName, label: tool.label, help: tool.help, isSelected: model.tool == tool) {
             model.tool = tool
         }
     }
@@ -226,6 +226,7 @@ struct EditorToolbarView: View {
     private func iconButton(
         _ symbolName: String,
         label: String,
+        help: String? = nil,
         isSelected: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
@@ -238,7 +239,7 @@ struct EditorToolbarView: View {
                 .contentShape(Circle())
         }
         .buttonStyle(ToolButtonStyle())
-        .help(label)
+        .help(help ?? label)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

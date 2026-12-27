@@ -166,6 +166,27 @@ area in solid black. **Blur** softens the pixels underneath.
 - Use ⌘Z to undo and ⇧⌘Z to redo. The crop and marks become part of the
   image when you copy, save or pin it, or when you close the editor.
 
+#### Measuring
+
+Choose **Measure** (the ruler) to read widths, heights and gaps in the
+image's own pixels. A 24-point gap on a Retina display reads 48 px, at any
+zoom.
+
+- **Drag** along what you want to measure. The longer side of the drag
+  decides between horizontal and vertical.
+- **Arrow keys** measure from the pixel under the pointer to the nearest
+  change of colour. Point at a gap, then press ← and → for its width, or ↑
+  and ↓ for its height. Press the same key again to go on to the next edge,
+  or add Shift to go back.
+
+The blue guide is temporary. Press Return or click its label to keep it on
+the image in the current colour and size. Escape clears it, and so does
+copying or saving the image. **Select** can move, restyle or delete a
+measurement you kept.
+
+Soft shadows and blurry edges may not count as a change of colour. Drag to
+measure those by eye.
+
 #### Smart Redaction
 
 Choose **Redact** in the annotation editor. **Find Personal Info** looks for:

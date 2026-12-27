@@ -621,6 +621,26 @@
         }
       }
     },
+    "Measure" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "計測"
+          }
+        }
+      }
+    },
+    "Measure: drag, or point at a gap and press an arrow key. Return keeps the result." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "計測: ドラッグするか、余白にポインタを置いて矢印キーを押します。Returnキーで結果を画像に残します。"
+          }
+        }
+      }
+    },
     "Medium" : {
       "localizations" : {
         "ja" : {
