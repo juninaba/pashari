@@ -674,7 +674,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             return
         }
-        if chooseTool(with: event) || eyedropper.keyDown(with: event) { return }
+        if chooseTool(with: event) || eyedropper.keyDown(with: event) || nudge(with: event) { return }
         switch Int(event.keyCode) {
         case kVK_Delete, kVK_ForwardDelete:
             cancelDrag()
@@ -702,6 +702,29 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             finishEditing()
             model.tool = tool
         }
+        return true
+    }
+
+    /// Moves the selected mark by one image point, or by ten with Shift.
+    /// Returns whether the key was for that.
+    private func nudge(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags
+        guard model.canEdit, model.selectedAnnotation != nil,
+              modifiers.isDisjoint(with: [.command, .control, .option])
+        else { return false }
+        let step: CGFloat = modifiers.contains(.shift) ? 10 : 1
+        let offset: CGSize
+        switch Int(event.keyCode) {
+        case kVK_LeftArrow: offset = CGSize(width: -step, height: 0)
+        case kVK_RightArrow: offset = CGSize(width: step, height: 0)
+        case kVK_UpArrow: offset = CGSize(width: 0, height: -step)
+        case kVK_DownArrow: offset = CGSize(width: 0, height: step)
+        default: return false
+        }
+        // The mouse has the mark while its button is down.
+        guard activeResize == nil, moveStart == nil else { return true }
+        showPenFrame()
+        model.nudgeSelected(by: offset, isRepeat: event.isARepeat)
         return true
     }
 

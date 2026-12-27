@@ -14,6 +14,8 @@ final class EditorModel {
     }
 
     private var history: History<State>
+    /// The picture right after the last arrow key moved a mark.
+    @ObservationIgnored private var nudged: State?
     var screenshot: Screenshot { history.current.screenshot }
     private let renderBlur: @MainActor (Screenshot) -> CGImage?
 
@@ -349,6 +351,28 @@ final class EditorModel {
     func moveSelected(by offset: CGSize) {
         guard offset != .zero else { return }
         updateSelected { $0 = $0.translated(by: offset) }
+    }
+
+    /// Moves the selected mark by an arrow key. `isRepeat` is true while the
+    /// key is held down: the whole way is one undo step then.
+    ///
+    /// The mark stops before it is out of sight, where it could not be
+    /// picked up again.
+    func nudgeSelected(by offset: CGSize, isRepeat: Bool) {
+        guard canEdit, let selected = selectedAnnotation else { return }
+        let moved = selected.translated(by: offset)
+        guard moved.bounds.intersects(visibleRect) || !selected.bounds.intersects(visibleRect) else { return }
+
+        // Another change in between, such as an undo, keeps a step of its own.
+        if isRepeat, history.current == nudged {
+            var document = self.document
+            document.annotations = document.annotations.map { $0.id == moved.id ? moved : $0 }
+            history.amend(State(screenshot: screenshot, document: document))
+            onDocumentChange?()
+        } else {
+            moveSelected(by: offset)
+        }
+        nudged = history.current
     }
 
     /// Replaces the selected mark's shape (for example after a handle drag).

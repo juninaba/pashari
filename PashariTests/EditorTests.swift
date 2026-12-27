@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import Testing
 
@@ -1047,7 +1048,14 @@ final class CanvasHarness {
         modifiers: NSEvent.ModifierFlags = [],
         isRepeat: Bool = false
     ) -> NSEvent {
-        NSEvent.keyEvent(
+        // A real arrow key always has a character. AppKit reads it when
+        // nothing in the editor wants the key.
+        let arrows = [
+            kVK_LeftArrow: NSLeftArrowFunctionKey, kVK_RightArrow: NSRightArrowFunctionKey,
+            kVK_UpArrow: NSUpArrowFunctionKey, kVK_DownArrow: NSDownArrowFunctionKey,
+        ]
+        let characters = arrows[keyCode].flatMap(Unicode.Scalar.init).map(String.init) ?? characters
+        return NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
             modifierFlags: modifiers,

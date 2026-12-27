@@ -80,6 +80,12 @@ struct History<State: Equatable> {
         redoStack.removeAll()
     }
 
+    /// Goes on with the last change instead of adding another undo step.
+    mutating func amend(_ state: State) {
+        current = state
+        redoStack.removeAll()
+    }
+
     mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(current)
