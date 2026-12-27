@@ -60,17 +60,24 @@ enum TestImages {
 
     /// The colour of one pixel. `x` and `y` count from the top-left corner.
     static func pixel(of image: CGImage, x: Int, y: Int) -> RGBA {
+        pixelReader(for: image)(x, y)
+    }
+
+    /// Draw once when checking many pixels in the same image.
+    static func pixelReader(for image: CGImage) -> (Int, Int) -> RGBA {
         let context = makeContext(width: image.width, height: image.height)
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        // The bitmap's rows are stored top row first.
-        let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
-        let offset = y * context.bytesPerRow + x * 4
-        return RGBA(
-            red: bytes[offset],
-            green: bytes[offset + 1],
-            blue: bytes[offset + 2],
-            alpha: bytes[offset + 3]
-        )
+        return { x, y in
+            // The bitmap's rows are stored top row first.
+            let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
+            let offset = y * context.bytesPerRow + x * 4
+            return RGBA(
+                red: bytes[offset],
+                green: bytes[offset + 1],
+                blue: bytes[offset + 2],
+                alpha: bytes[offset + 3]
+            )
+        }
     }
 
     private static func makeContext(width: Int, height: Int) -> CGContext {
