@@ -166,15 +166,6 @@ final class EyedropperController: NSObject {
     func keyDown(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags
         guard model.canEdit, modifiers.isDisjoint(with: [.command, .control]) else { return false }
-        if modifiers.isDisjoint(with: [.option, .shift]), event.charactersIgnoringModifiers?.lowercased() == "i" {
-            // Taken while the tool is chosen too: a held key would beep.
-            if model.tool != .eyedropper {
-                // A mark still being drawn is kept, as with ⌘S.
-                canvas?.finishEditing()
-                model.tool = .eyedropper
-            }
-            return true
-        }
         guard model.tool == .eyedropper else { return false }
 
         switch Int(event.keyCode) {

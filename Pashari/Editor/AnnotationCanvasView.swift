@@ -674,7 +674,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             return
         }
-        if eyedropper.keyDown(with: event) { return }
+        if chooseTool(with: event) || eyedropper.keyDown(with: event) { return }
         switch Int(event.keyCode) {
         case kVK_Delete, kVK_ForwardDelete:
             cancelDrag()
@@ -688,6 +688,21 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         default:
             super.keyDown(with: event)
         }
+    }
+
+    /// Returns whether the key was a tool's. ⌘C is not: it copies the picture,
+    /// whatever the tool. Text being typed has the keyboard to itself.
+    private func chooseTool(with event: NSEvent) -> Bool {
+        guard model.canEdit, event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]),
+              let tool = KeyLetter.letter(of: event).flatMap(EditorTool.init(key:))
+        else { return false }
+        // Taken while the tool is chosen too: a held key would beep.
+        if model.tool != tool {
+            // A mark still being drawn is kept, as with ⌘S.
+            finishEditing()
+            model.tool = tool
+        }
+        return true
     }
 
     private func cancelDrag() {

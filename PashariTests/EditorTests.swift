@@ -1032,20 +1032,33 @@ final class CanvasHarness {
         canvas.mouseUp(with: event(.leftMouseUp, at: point, clickCount: 2))
     }
 
-    func press(keyCode: Int) {
-        let event = NSEvent.keyEvent(
+    func press(
+        keyCode: Int,
+        characters: String = "",
+        modifiers: NSEvent.ModifierFlags = [],
+        isRepeat: Bool = false
+    ) {
+        canvas.keyDown(with: key(keyCode, characters: characters, modifiers: modifiers, isRepeat: isRepeat))
+    }
+
+    func key(
+        _ keyCode: Int,
+        characters: String = "",
+        modifiers: NSEvent.ModifierFlags = [],
+        isRepeat: Bool = false
+    ) -> NSEvent {
+        NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
-            modifierFlags: [],
+            modifierFlags: modifiers,
             timestamp: 0,
             windowNumber: window.windowNumber,
             context: nil,
-            characters: "",
-            charactersIgnoringModifiers: "",
-            isARepeat: false,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: isRepeat,
             keyCode: UInt16(keyCode)
         )!
-        canvas.keyDown(with: event)
     }
 
     private func event(
