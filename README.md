@@ -83,9 +83,13 @@ Shortcuts → Screenshots**.
   <img src="docs/images/thumbnails.png" width="640" alt="Four captures stacked in the bottom-left corner of the desktop. The newest screenshot has buttons for Copy, Save, Annotate, Pin to Screen and Close.">
 </p>
 
-Hover over the pile to spread out as many thumbnails as fit, up to five.
-The badge counts the whole pile. As you dismiss thumbnails, older ones
-come into view.
+Hover over the pile to spread it out. The newest thumbnail stays where it
+is, and the older ones line up above it. Run the pointer up the column and
+it swells like the Dock: each capture grows to full size as you pass. Stop
+at one and its buttons appear, level with the pointer.
+
+Up to 24 captures spread out, fewer on a small screen. The badge counts the
+whole pile. As you dismiss thumbnails, older ones come into view.
 
 Each display has its own pile. Screenshots appear on the display you
 captured. Recordings appear on the display under the pointer when you stop.
@@ -93,7 +97,8 @@ captured. Recordings appear on the display under the pointer when you stop.
 - **Copy** puts a full-resolution PNG or the recording file on the clipboard.
   Paste a copied recording before quitting Pashari.
 - **Save** writes to the Desktop or the [folder you choose](#settings).
-- **Drag** a capture into another app to share it directly.
+- **Drag** a capture into another app to share it directly. Take it by the
+  picture, its border or any button but Close.
 
 The thumbnail briefly shows **Copied** or **Saved** and fades away.
 After a drag, it disappears once the other app accepts the file.

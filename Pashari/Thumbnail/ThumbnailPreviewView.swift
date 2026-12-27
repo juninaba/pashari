@@ -58,22 +58,36 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
         // shaky click is not mistaken for a drag.
         guard
             let mouseDownEvent,
-            Self.distance(mouseDownEvent.locationInWindow, event.locationInWindow) >= 4,
-            let url = fileURL?(),
-            let image
+            Self.distance(mouseDownEvent.locationInWindow, event.locationInWindow) >= 4
         else {
             return
         }
-        self.mouseDownEvent = nil
+        if beginDrag(with: mouseDownEvent) {
+            self.mouseDownEvent = nil
+        }
+    }
 
+    /// Starts dragging the picture from where `event` pressed the mouse.
+    /// Returns false while the file is not ready yet.
+    func beginDrag(with event: NSEvent) -> Bool {
+        guard let url = fileURL?(), let image else { return false }
         let item = NSDraggingItem(pasteboardWriter: url as NSURL)
-        let pictureFrame = Self.aspectFit(
+        var pictureFrame = Self.aspectFit(
             CGSize(width: image.width, height: image.height),
             in: bounds
         )
+        // Taken by its paper, the picture comes to the pointer.
+        let grabbed = convert(event.locationInWindow, from: nil)
+        if !bounds.contains(grabbed) {
+            pictureFrame.origin = CGPoint(
+                x: grabbed.x - pictureFrame.width / 2,
+                y: grabbed.y - pictureFrame.height / 2
+            )
+        }
         item.setDraggingFrame(pictureFrame, contents: NSImage(cgImage: image, size: pictureFrame.size))
         isDragging = true
-        beginDraggingSession(with: [item], event: mouseDownEvent, source: self)
+        beginDraggingSession(with: [item], event: event, source: self)
+        return true
     }
 
     // MARK: - NSDraggingSource

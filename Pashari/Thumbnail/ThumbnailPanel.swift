@@ -34,4 +34,10 @@ final class ThumbnailPanel: NSPanel {
         isMovable = false
         animationBehavior = .none
     }
+
+    /// The room around the cards may reach under the menu bar. AppKit would
+    /// push the window down from there, and the cards with it.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
 }

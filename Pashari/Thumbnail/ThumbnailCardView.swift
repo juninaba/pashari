@@ -50,6 +50,63 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     /// Set while the card fades away; it takes no more clicks by then.
     private(set) var isLeaving = false
+    /// Where the photo is gliding to, and how fast it does now.
+    private var target: Pose?
+    private var velocity = Pose.zero
+    private var hasGrip = false
+    /// What slows the spring down: a new card may bounce more.
+    private var damping = ThumbnailCardView.calmDamping
+    private static let calmDamping: Double = 28
+    private static let stiffness: Double = 330
+
+    /// Whether the card shows its buttons: the newest one does, and the one
+    /// at the pointer while they may be needed. Otherwise a click there is
+    /// one on the photo.
+    var showsButtons = true {
+        didSet {
+            guard showsButtons != oldValue else { return }
+            // Hidden, they are out of reach for clicks and VoiceOver.
+            toolbar.isHidden = !showsButtons || showsFeedback
+            actionButtons.forEach { $0.isShown = showsButtons }
+            updatePreviewToolTip()
+        }
+    }
+
+    /// The buttons of a quiet card are faint until the pointer is on it, so
+    /// that the photo is what one sees.
+    var isQuiet = false {
+        didSet {
+            guard isQuiet != oldValue else { return }
+            refreshHover()
+        }
+    }
+    private var isPointerInside = false
+
+    /// Dragging and menus can skip the pointer's exit.
+    func refreshHover() {
+        if let window {
+            let pointer = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+            isPointerInside = bounds.contains(convert(pointer, from: nil))
+        }
+        updateQuiet()
+        actionButtons.forEach { $0.refreshHover() }
+    }
+
+    private func updateQuiet() {
+        let isFaint = isQuiet && !isPointerInside
+            && !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        actionButtons.forEach { $0.isFaint = isFaint }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isPointerInside = true
+        updateQuiet()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isPointerInside = false
+        updateQuiet()
+    }
 
     /// `duration` is given for a recording, and nil for a screenshot.
     init(
@@ -84,6 +141,11 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         addSubview(previewView)
         addSubview(toolbar)
         makeButtons()
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self
+        ))
     }
 
     @available(*, unavailable)
@@ -114,11 +176,15 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     func setConvertingGIF(_ converting: Bool) {
         guard isConvertingGIF != converting else { return }
         isConvertingGIF = converting
-        previewView.toolTip = converting ? String(localized: "Converting to GIF…") : nil
+        updatePreviewToolTip()
         guard let duration, let recordingFormat else { return }
         CALayer.withoutAnimation {
             updateDurationTag(duration, format: recordingFormat)
         }
+    }
+
+    private func updatePreviewToolTip() {
+        previewView.toolTip = isConvertingGIF && showsButtons ? String(localized: "Converting to GIF…") : nil
     }
 
     func showFeedback(_ feedback: CaptureFeedbackView) {
@@ -142,7 +208,9 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        isLeaving || showsFeedback ? nil : super.hitTest(point)
+        guard !isLeaving, !showsFeedback, let hit = super.hitTest(point) else { return nil }
+        // The photo can be taken by its paper too.
+        return hit === self ? previewView : hit
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -197,7 +265,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             activeMenu = nil
         }
         isShowingMenu = false
-        actionButtons.forEach { $0.refreshHover() }
+        refreshHover()
         onMenuEnd?()
     }
 
@@ -239,7 +307,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     /// Where the photo shows now, in the superview. While it glides to a
     /// new place, that is not where the card is laid out.
     var shownFrame: CGRect {
-        (paper.presentation() ?? paper).frame.offsetBy(dx: frame.minX, dy: frame.minY)
+        paper.frame.offsetBy(dx: frame.minX, dy: frame.minY)
     }
 
     /// Where `point` (in the superview), on the card as it shows on screen
@@ -247,7 +315,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     /// show. The two differ while the photo glides to a new place.
     func laidOutPoint(forShownPoint point: CGPoint) -> CGPoint? {
         guard !isLeaving else { return nil }
-        let shown = (paper.presentation() ?? paper).transform
+        let shown = paper.transform
         guard CATransform3DIsAffine(shown) else { return nil }
         // The paper turns and moves around its centre, the card's centre.
         let fromCenter = CGPoint(x: point.x - frame.midX, y: point.y - frame.midY)
@@ -282,6 +350,8 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         picture.cornerCurve = .continuous
         picture.masksToBounds = true
         picture.contentsGravity = .resizeAspect
+        // Small in the column, the picture would shimmer as it moves.
+        picture.minificationFilter = .trilinear
         picture.borderWidth = 0.5
         paper.addSublayer(picture)
     }
@@ -438,8 +508,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
                 ThumbnailMotion.spring(
                     keyPath: "transform.scale",
                     from: 0.4,
-                    to: 1,
-                    bouncy: true
+                    to: 1
                 ),
                 forKey: "pop"
             )
@@ -450,58 +519,135 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     // MARK: - Moving
 
-    /// Puts the card at `frame` (in its superview), turned by `angle`.
+    /// Puts the card at `placement` (in its superview's coordinates).
     ///
     /// The see-through views jump straight there. With `animated`, the
-    /// photo glides from wherever it shows now, even halfway through
-    /// another move, so the two meet when the move ends.
-    func place(at frame: CGRect, angle: CGFloat, animated: Bool) {
-        let oldOrigin = self.frame.origin
-        let shown = paper.presentation()?.transform ?? paper.transform
-        setFrameOrigin(frame.origin)
-        let target = CATransform3DMakeRotation(angle, 0, 0, 1)
-        CALayer.withoutAnimation { paper.transform = target }
-
-        guard animated, !ThumbnailMotion.isReduced else {
-            paper.removeAnimation(forKey: "place")
+    /// photo glides from wherever it shows now, keeping its speed if it is
+    /// on its way already, so the two meet when it arrives (see `advance`).
+    ///
+    /// The card at the pointer has a `grip` on it: it gets there faster than
+    /// the others make way. One that is there already is `clinging`: it
+    /// moves along with its place at once, like something held in the hand,
+    /// and only glides over what is left of an earlier move.
+    ///
+    /// Without `movingViews` the views stay behind: a small card in the
+    /// column has no use for them, and moving those of every card with each
+    /// move of the pointer would be work for nothing.
+    func place(
+        at placement: ThumbnailLayout.Placement,
+        movingViews: Bool = true,
+        grip: Bool = false,
+        clinging: Bool = false,
+        animated: Bool
+    ) {
+        var shown = shownPose
+        if movingViews {
+            setFrameOrigin(placement.frame.origin)
+        }
+        setHidden(placement.isHidden, animated: animated)
+        let place = Pose(
+            placement.frame.midX,
+            placement.frame.midY,
+            placement.angle,
+            placement.scale
+        )
+        if place == target, animated {
+            hasGrip = grip
             return
         }
-        // Where the photo shows now, seen from where the card is now.
-        let from = CATransform3DConcat(
-            shown,
-            CATransform3DMakeTranslation(oldOrigin.x - frame.minX, oldOrigin.y - frame.minY, 0)
+        if clinging, let target {
+            shown += place - target
+        }
+        hasGrip = grip
+        target = place
+        if animated, !ThumbnailMotion.isReduced {
+            show(shown)
+        } else {
+            finishMoving()
+        }
+    }
+
+    /// Where the photo's centre is in the superview (x and y), how far it is
+    /// turned, and how much it is scaled.
+    private typealias Pose = SIMD4<Double>
+
+    private var shownPose: Pose {
+        let shown = paper.transform
+        return Pose(
+            frame.midX + shown.m41,
+            frame.midY + shown.m42,
+            atan2(shown.m12, shown.m11),
+            hypot(shown.m11, shown.m12)
         )
-        guard !CATransform3DEqualToTransform(from, target) else { return }
-        paper.add(
-            ThumbnailMotion.spring(
-                keyPath: "transform",
-                from: NSValue(caTransform3D: from),
-                to: NSValue(caTransform3D: target)
-            ),
-            forKey: "place"
-        )
+    }
+
+    private func show(_ pose: Pose) {
+        var transform = CATransform3DMakeTranslation(pose[0] - frame.midX, pose[1] - frame.midY, 0)
+        transform = CATransform3DRotate(transform, pose[2], 0, 0, 1)
+        transform = CATransform3DScale(transform, pose[3], pose[3], 1)
+        CALayer.withoutAnimation { paper.transform = transform }
+    }
+
+    /// Lets the photo's spring pull it for `time` seconds. Returns whether
+    /// it is still on its way.
+    func advance(by time: TimeInterval) -> Bool {
+        guard let target else { return false }
+        // The spring is worked out in small steps, or it would overshoot
+        // when a frame comes late.
+        let stiffness = hasGrip ? Self.stiffness * 1.7 : Self.stiffness
+        let damping = hasGrip ? self.damping * 1.3 : self.damping
+        let steps = max(1, Int((time * 240).rounded(.up)))
+        let step = time / Double(steps)
+        var pose = shownPose
+        for _ in 0..<steps {
+            velocity += ((target - pose) * stiffness - velocity * damping) * step
+            pose += velocity * step
+        }
+        // A twentieth of a point, or what that is at the edge of the card.
+        let near = Pose(0.05, 0.05, 0.0004, 0.0004)
+        let left = target - pose
+        let hasArrived = (0..<4).allSatisfy {
+            abs(left[$0]) < near[$0] && abs(velocity[$0]) < near[$0] * 20
+        }
+        if hasArrived {
+            finishMoving()
+        } else {
+            show(pose)
+        }
+        return !hasArrived
+    }
+
+    /// Puts the photo where it is going at once.
+    func finishMoving() {
+        guard let target else { return }
+        velocity = .zero
+        damping = Self.calmDamping
+        show(target)
+    }
+
+    private func setHidden(_ hidden: Bool, animated: Bool) {
+        let opacity: Float = hidden ? 0 : 1
+        guard paper.opacity != opacity else { return }
+        let shown = paper.presentation()?.opacity ?? paper.opacity
+        CALayer.withoutAnimation { paper.opacity = opacity }
+        if animated {
+            paper.add(ThumbnailMotion.fade(from: shown, to: opacity, duration: 0.15), forKey: "fade")
+        }
     }
 
     /// For a new capture: the photo pops up from the corner of the screen
     /// with a little bounce.
     func popIn() {
         guard !ThumbnailMotion.isReduced else { return fadeIn() }
-        var from = CATransform3DMakeTranslation(-28, -44, 0)
-        from = CATransform3DRotate(from, -9 * .pi / 180, 0, 0, 1)
-        from = CATransform3DScale(from, 0.5, 0.5, 1)
-        paper.add(
-            ThumbnailMotion.spring(
-                keyPath: "transform",
-                from: NSValue(caTransform3D: from),
-                to: NSValue(caTransform3D: paper.transform),
-                bouncy: true
-            ),
-            forKey: "place"
-        )
+        var pose = shownPose
+        pose -= Pose(28, 44, 9 * .pi / 180, 0.5)
+        show(pose)
+        damping = 16
         paper.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.16), forKey: "fade")
     }
 
     func fadeIn() {
+        guard paper.opacity > 0 else { return }
         paper.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.2), forKey: "fade")
     }
 
@@ -543,7 +689,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         group.animations = [shrink, fade]
         group.duration = 0.18
         group.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        target.add(group, forKey: "place")
+        target.add(group, forKey: "leave")
         target.removeAnimation(forKey: "fade")
         CATransaction.commit()
     }
@@ -600,10 +746,16 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         buttons.append(ThumbnailButton(
             symbolName: "xmark",
             label: String(localized: "Close"),
+            isDiscarding: true,
             action: { [weak self] in self?.onClose?() }
         ))
 
         actionButtons = buttons
+        // Pulled by a button, the photo comes along. Not by Close: sliding
+        // off it is how one changes one's mind.
+        for button in buttons.dropLast() {
+            button.onPull = { [weak self] event in self?.previewView.beginDrag(with: event) ?? false }
+        }
         let buttonWidth = bounds.width / CGFloat(buttons.count)
         for (index, button) in buttons.enumerated() {
             let frame = CGRect(
@@ -630,12 +782,48 @@ final class ThumbnailButton: NSButton {
     private let highlight = CALayer()
     private let icon = CALayer()
     private let symbolName: String
+    private let label: String
+    /// Whether it throws the capture away, which cannot be undone.
+    private let isDiscarding: Bool
     private let handler: () -> Void
+    private var appearedAt = CACurrentMediaTime()
+    /// How long a button that discards has to show before it can be pressed:
+    /// it may come up right under a pointer about to click the photo.
+    static let discardingDelay: CFTimeInterval = 0.15
+    /// How clear an icon is on a quiet card: clearly more than a disabled
+    /// one, and at least 3:1 against the paper.
+    static let faintOpacity: Float = 0.65
+    /// Off for a small card in the column: its views are larger than the photo
+    /// that shows, so they must not light up or explain themselves there.
+    var isShown = true {
+        didSet {
+            toolTip = isShown ? label : nil
+            if isShown {
+                if !oldValue { appearedAt = CACurrentMediaTime() }
+                isHovered = isPointerOver
+            }
+            // Quick to come, as the pointer waits for it.
+            updateLook(animated: true, duration: isShown ? 0.08 : 0.12)
+        }
+    }
+    var isFaint = false {
+        didSet {
+            guard isFaint != oldValue else { return }
+            updateLook(animated: true)
+        }
+    }
+    /// Called with the mouse-down when the mouse then moves away with the
+    /// button pressed. Returns whether that began a drag.
+    var onPull: ((NSEvent) -> Bool)?
     private var isHovered = false
     private var isPressed = false
+    /// What the icon is drawn in now.
+    private(set) var iconInk: NSColor?
 
-    init(symbolName: String, label: String, action handler: @escaping () -> Void) {
+    init(symbolName: String, label: String, isDiscarding: Bool = false, action handler: @escaping () -> Void) {
         self.symbolName = symbolName
+        self.label = label
+        self.isDiscarding = isDiscarding
         self.handler = handler
         super.init(frame: .zero)
 
@@ -655,7 +843,7 @@ final class ThumbnailButton: NSButton {
             icon.contentsGravity = .resizeAspect
             look.addSublayer(icon)
         }
-        updateColors()
+        updateLook(animated: false)
         addTrackingArea(NSTrackingArea(
             rect: .zero,
             options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
@@ -702,12 +890,16 @@ final class ThumbnailButton: NSButton {
     }
 
     func refreshHover() {
-        guard let window else { return }
-        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
-        let hovered = bounds.contains(convert(point, from: nil))
+        let hovered = isPointerOver
         guard hovered != isHovered else { return }
         isHovered = hovered
         updateLook(animated: false)
+    }
+
+    private var isPointerOver: Bool {
+        guard let window else { return isHovered }
+        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        return bounds.contains(convert(point, from: nil))
     }
 
     /// Follows the mouse until it goes up, and acts if that is over the
@@ -723,10 +915,20 @@ final class ThumbnailButton: NSButton {
         // takes this one's place once it goes: Close would then throw away
         // a capture nobody meant to.
         guard isEnabled, event.clickCount < 2, let window else { return }
+        if isDiscarding, CACurrentMediaTime() - appearedAt < Self.discardingDelay {
+            return
+        }
         var isOver = true
         setPressed(true)
         while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
-            isOver = showsButton(at: Self.location(of: next, in: window))
+            let location = Self.location(of: next, in: window)
+            if next.type == .leftMouseDragged,
+               ThumbnailPreviewView.distance(event.locationInWindow, location) >= 8,
+               onPull?(event) == true {
+                setPressed(false)
+                return
+            }
+            isOver = showsButton(at: location)
             setPressed(isOver)
             if next.type == .leftMouseUp { break }
         }
@@ -764,35 +966,33 @@ final class ThumbnailButton: NSButton {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        updateColors()
-    }
-
-    /// The ink of the icon and its highlight, for the card's appearance.
-    private var ink: NSColor {
-        ThumbnailStyle.colors(for: effectiveAppearance).ink
-    }
-
-    private func updateColors() {
-        if let image = Self.icon(named: symbolName, in: ink) {
-            CALayer.withoutAnimation {
-                icon.contents = image.image
-                icon.bounds = CGRect(origin: .zero, size: image.size)
-            }
-        }
         updateLook(animated: false)
     }
 
-    private func updateLook(animated: Bool) {
+    private var isLit: Bool { isShown && isEnabled && (isHovered || isPressed) }
+
+    /// The ink of the icon and its highlight, for the card's appearance.
+    private var ink: NSColor {
+        let colors = ThumbnailStyle.colors(for: effectiveAppearance)
+        return isDiscarding && isLit ? colors.warning : colors.ink
+    }
+
+    private func updateLook(animated: Bool, duration: CFTimeInterval = 0.12) {
         CATransaction.begin()
         if animated {
-            CATransaction.setAnimationDuration(0.12)
+            CATransaction.setAnimationDuration(duration)
         } else {
             CATransaction.setDisableActions(true)
         }
-        let isLit = isEnabled && (isHovered || isPressed)
+        let ink = ink
+        if ink != iconInk, let image = Self.icon(named: symbolName, in: ink) {
+            iconInk = ink
+            icon.contents = image.image
+            icon.bounds = CGRect(origin: .zero, size: image.size)
+        }
         highlight.opacity = isLit ? 1 : 0
         highlight.backgroundColor = ink.withAlphaComponent(isPressed ? 0.2 : 0.1).cgColor
-        icon.opacity = isEnabled ? 1 : 0.35
+        icon.opacity = !isShown ? 0 : !isEnabled ? 0.35 : isFaint ? Self.faintOpacity : 1
         CATransaction.commit()
     }
 
