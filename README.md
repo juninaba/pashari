@@ -66,7 +66,7 @@ Assign or change shortcuts in [Settings](#settings).
 | Capture Window | ⇧⌘3 | Click a window to capture it on its own. |
 | Capture Fullscreen | ⇧⌘4 | Capture the display under the pointer. |
 | [Capture Scrolling Area](#scroll-capture) | — | Select a region and scroll to make one tall screenshot. |
-| [Capture Text](#text-capture) | — | Drag over text to copy it to the clipboard. |
+| [Capture Text](#text-capture) | — | Drag over text or a QR code to copy it to the clipboard. |
 | [Record Area](#recording) | — | Draw or adjust a frame, then click Record. |
 | [Record Window](#recording) | — | Click a window to start recording it. |
 | [Record Fullscreen](#recording) | — | Record the display under the pointer immediately. |
@@ -138,6 +138,11 @@ Pashari reads English and Japanese on your Mac and copies plain text.
   **Copy Text**. This also works for scroll captures and leaves the thumbnail open.
 
 A message at the top of the screen confirms the result. Paste with ⌘V.
+
+**Capture Text** also reads QR codes, such as one in a shared screen or a
+video. If the area contains any, Pashari copies what they hold instead of
+the text around them. When a single code holds a web address, the message
+shows it with an **Open** button. Pashari never opens a link by itself.
 
 ### Annotating screenshots
 

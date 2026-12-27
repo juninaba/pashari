@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld QR codes copied" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件のQRコードをコピーしました"
+          }
+        }
+      }
+    },
     "Annotate" : {
       "localizations" : {
         "ja" : {
@@ -681,6 +691,16 @@
         }
       }
     },
+    "Open" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開く"
+          }
+        }
+      }
+    },
     "Open Save Folder" : {
       "localizations" : {
         "ja" : {
@@ -817,6 +837,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前の被写体"
+          }
+        }
+      }
+    },
+    "QR code copied" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QRコードをコピーしました"
           }
         }
       }
