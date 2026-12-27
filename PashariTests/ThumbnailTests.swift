@@ -329,8 +329,8 @@ struct ThumbnailSpreadTests {
 
         // Having come to the top nearly level, it can still go on to the
         // last card, and does not turn to it on the way back.
-        var focus = spread.focus(on: 7)
-        var pointer = CGPoint(x: spread.front.minX + 20, y: focus.level)
+        var pointer = CGPoint(x: spread.front.minX + 20, y: spread.focus(on: 7).level + 25)
+        var focus = try #require(spread.focus(at: pointer))
         for (across, up, count) in [(3, 1, 70), (0, 1, 80), (0, -1, 70)] as [(CGFloat, CGFloat, Int)] {
             for _ in 0..<count {
                 let next = CGPoint(x: pointer.x + across, y: pointer.y + up)
