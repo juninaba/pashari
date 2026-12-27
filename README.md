@@ -155,10 +155,6 @@ For sensitive details, choose **Redact** (the filled rectangle between
 Blur and Crop) and drag over the entire name or address. Redact covers the
 area in solid black. **Blur** softens the pixels underneath.
 
-<p align="center">
-  <img src="docs/images/editor.png" width="760" alt="The editor with Redact selected. Black boxes cover a customer's name and email address. The phone number below them is blurred.">
-</p>
-
 - Use **Select** to move or delete marks, drag resize handles or double-click
   text to edit it. You can change the colour and size of most marks.
 - Hold Shift to snap arrows and lines in 45° steps or draw squares and
@@ -166,38 +162,25 @@ area in solid black. **Blur** softens the pixels underneath.
 - Use ⌘Z to undo and ⇧⌘Z to redo. The crop and marks become part of the
   image when you copy, save or pin it, or when you close the editor.
 
-#### Smart Redaction
+#### Redacting repeated text
 
-Choose **Redact** in the annotation editor. **Find Personal Info** looks for:
+Draw a black box over the text with **Redact**, or use **Select** to pick
+an earlier box. Click **Find Same Text** to look for other occurrences
+within the current crop. Pashari searches on your Mac, even in long scroll
+captures. It can match character variants such as 高橋 for 髙橋 and common
+misreadings such as "Ilinois" for "Illinois".
 
-- email addresses, phone numbers and postal addresses
-- payment cards, bank account, driver's licence and My Number details, and
-  birth dates
-- API keys, passwords, IP addresses and links that contain a token
-- people's names, on macOS 26 or later with Apple Intelligence turned on
-
-To hide a repeated name, draw a black box over it and click **Find Same
-Text**. You can also use **Select** to pick an earlier box and search from
-there. The search also finds other forms of a character, such as 高橋 for
-髙橋, and common misreadings, such as "Ilinois" for "Illinois".
-
-Pashari searches the current crop on your Mac, even in long scroll captures.
-All matches start selected. Click a highlight to include or exclude it.
-You can also move between matches with the left and right arrow keys and
-press Space to toggle the current one.
-
-<p align="center">
-  <img src="docs/images/smart-redaction.png" width="760" alt="Smart Redaction with the email address selected in blue. A dashed grey outline marks the phone number excluded from this batch.">
-</p>
+All matches start selected. Click a highlight to include or exclude it,
+or move between matches with the left and right arrow keys and press
+Space to toggle the current one.
 
 Click **Redact** or press Return to apply the selected boxes. Escape cancels
 the search. Once applied, ⌘Z removes the whole batch and leaves your
 original box in place.
 
 Check the result before sharing. Text recognition can miss a match or
-misjudge its edges. Names are the least reliable, and in very long captures
-or lists of names the search for them can stop before the end. You can
-resize a box with **Select** or draw another one with **Redact**.
+misjudge its edges. You can resize a box with **Select** or draw another
+one with **Redact**.
 
 ### Picking a colour
 

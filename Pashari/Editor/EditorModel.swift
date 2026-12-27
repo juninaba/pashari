@@ -240,8 +240,9 @@ final class EditorModel {
     }
 
     @discardableResult
-    func startSmartRedaction(_ search: SmartRedaction) -> Task<Void, Never>? {
-        guard canEdit else { return nil }
+    func startSmartRedaction() -> Task<Void, Never>? {
+        guard canEdit, let source = redactionSource else { return nil }
+        let search = SmartRedaction(source: source)
         let crop = visibleRect
         guard let image = screenshot.cropped(to: crop)?.image else { return nil }
         let existing = redactions

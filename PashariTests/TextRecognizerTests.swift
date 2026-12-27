@@ -184,8 +184,9 @@ struct TextRecognizerTests {
         let image = makeImage(rows: [["株式会社パシャリ"], ["発注先：株式会社パシャリです"]])
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()))
         let source = CGRect(x: 10, y: 10, width: 180, height: 30)
+        model.tool = .redact
         model.add(.redaction(source))
-        await model.startSmartRedaction(.sameText(under: source))?.value
+        await model.startSmartRedaction()?.value
 
         let boxes = try #require(model.redactionReview?.boxes)
         #expect(boxes.count == 1)
@@ -227,8 +228,9 @@ struct TextRecognizerTests {
         let screenshot = Screenshot(image: context.makeImage()!, scale: scale, capturedAt: Date())
         let model = EditorModel(screenshot: screenshot)
         let source = names[0].insetBy(dx: -8, dy: -6)
+        model.tool = .redact
         model.add(.redaction(source))
-        await model.startSmartRedaction(.sameText(under: source))?.value
+        await model.startSmartRedaction()?.value
 
         let boxes = try #require(model.redactionReview?.boxes)
         #expect(boxes.count == 5)
@@ -242,8 +244,9 @@ struct TextRecognizerTests {
         let image = makeImage(rows: [["Pashari team"], ["Pashari and Pashari"]])
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
         let source = CGRect(x: 25, y: 24, width: 143, height: 52)
+        model.tool = .redact
         model.add(.redaction(source))
-        await model.startSmartRedaction(.sameText(under: source))?.value
+        await model.startSmartRedaction()?.value
 
         let boxes = try #require(model.redactionReview?.boxes)
         #expect(boxes.count == 2)
@@ -256,8 +259,9 @@ struct TextRecognizerTests {
         let image = makeImage(rows: [["Naomi"], ["Contact: Naomi, VIP"]], height: 200, font: font)
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
         let source = CGRect(x: 20, y: 18, width: 137, height: 60)
+        model.tool = .redact
         model.add(.redaction(source))
-        await model.startSmartRedaction(.sameText(under: source))?.value
+        await model.startSmartRedaction()?.value
 
         let end = 30 + ("Contact: Naomi" as NSString).size(withAttributes: [.font: font]).width
         model.applySmartRedaction()
@@ -273,8 +277,9 @@ struct TextRecognizerTests {
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
         let width = ("Ann" as NSString).size(withAttributes: [.font: font]).width
         let source = CGRect(x: 25, y: 24, width: width + 5, height: 52)
+        model.tool = .redact
         model.add(.redaction(source))
-        await model.startSmartRedaction(.sameText(under: source))?.value
+        await model.startSmartRedaction()?.value
 
         let boxes = try #require(model.redactionReview?.boxes)
         #expect(boxes.count == 2)
@@ -290,129 +295,37 @@ struct TextRecognizerTests {
         #expect(TestImages.pixel(of: result, x: suffix, y: 245) == TestImages.pixel(of: image, x: suffix, y: 245))
     }
 
-    @Test func coversTheEmailPrefixAndTheStreetNumberInTheExport() async throws {
-        let image = makeImage(rows: [["james.o'brien＠example.com"], ["〒105-0011 東京都港区芝公園 4-2-8"]])
-        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
-        await model.startSmartRedaction(.personalInfo)?.value
-        model.applySmartRedaction()
-
-        let result = try model.flattened().image
-        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
-        #expect(TestImages.pixel(of: result, x: 45, y: 50) == black)
-        #expect(TestImages.pixel(of: result, x: 675, y: 115) == black)
-    }
-
-    @Test func keepsAnAddressAndPhoneIndependentlySelectableAndFindsAFullWidthEmail() async throws {
-        let image = makeImage(rows: [
-            ["〒100-0001 東京都千代田区千代田1-1／電話：090-1234-5678"],
-            ["info＠example.com"],
-        ], width: 1400)
-        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
-        await model.startSmartRedaction(.personalInfo)?.value
-
-        let boxes = try #require(model.redactionReview?.boxes)
-        #expect(boxes.count == 3)
-        let phone = CGPoint(x: 990, y: 50)
-        model.redactionReview?.toggle(at: phone)
-        #expect(model.redactionReview?.selected == [0, 2])
-        model.applySmartRedaction()
-        let redactions = model.document.annotations.map(\.bounds)
-        #expect(redactions.contains { $0.contains(CGPoint(x: 430, y: 50)) })
-        #expect(redactions.contains { $0.contains(CGPoint(x: 200, y: 115)) })
-        #expect(!redactions.contains { $0.contains(phone) })
-    }
-
-    @Test func keepsTheFirstDigitOfAnExcludedPhoneNumberVisible() async throws {
-        let postcode = "〒150-0041"
-        let font = NSFont.systemFont(ofSize: 42)
-        let image = makeImage(rows: [[postcode + " 0120-123-456"]], font: font)
-        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
-        await model.startSmartRedaction(.personalInfo)?.value
-
-        let boxes = try #require(model.redactionReview?.boxes)
-        #expect(boxes.count == 2)
-        let box = try #require(boxes.first)
-        // The right edge should fall in the space, not inside either number.
-        let end = 30 + (postcode as NSString).size(withAttributes: [.font: font]).width
-        let next = 30 + ((postcode + " ") as NSString).size(withAttributes: [.font: font]).width
-        #expect(box.maxX >= end - 1)
-        #expect(box.maxX <= next + 1)
-    }
-
-    @Test func locatesAnEmailInACroppedRetinaScrollCaptureOnlyOnce() async throws {
+    @Test func locatesRepeatedTextInACroppedRetinaScrollCaptureOnlyOnce() async throws {
         var rows = [[String]](repeating: [], count: 40)
-        rows[0] = ["outside@example.com"]
-        rows[36] = ["Email: hello@example.com"]
+        rows[0] = ["Pashari"] // Outside the crop.
+        rows[2] = ["Pashari"]
+        rows[36] = ["Project: Pashari"]
         let image = makeImage(rows: rows, height: 5000)
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()))
         model.crop(to: CGRect(x: 10, y: 50, width: 470, height: 2450))
-        await model.startSmartRedaction(.personalInfo)?.value
+        model.tool = .redact
+        model.add(.redaction(CGRect(x: 10, y: 75, width: 100, height: 30)))
+        await model.startSmartRedaction()?.value
 
         let boxes = try #require(model.redactionReview?.boxes)
         #expect(boxes.count == 1)
         let match = try #require(boxes.first)
-        #expect(match.contains(CGPoint(x: 150, y: 1195)))
+        #expect(match.contains(CGPoint(x: 120, y: 1195)))
         #expect(!match.contains(CGPoint(x: 30, y: 1195)))
         model.applySmartRedaction()
-        await model.startSmartRedaction(.personalInfo)?.value
+
+        model.tool = .select
+        #expect(model.select(at: CGPoint(x: 30, y: 90)))
+        await model.startSmartRedaction()?.value
         #expect(model.redactionReview?.boxes.isEmpty == true)
-    }
-
-    /// Runs the whole path from pixels to boxes: a range that is right in the
-    /// text can still leave part of the value visible.
-    @Test(arguments: [false, true])
-    func coversEveryPixelOfDetailsWithAFixedShape(monospaced: Bool) async throws {
-        let font = monospaced ? NSFont.monospacedSystemFont(ofSize: 26, weight: .regular) : .systemFont(ofSize: 26)
-        let cases: [(label: String, value: String)] = [
-            ("カード番号 ", "4111-1111-1111-1111"), ("CVC ", "123"),
-            ("", "ghp_16C7e42F292c6912E7710c838347Ae178B4a"), ("password: ", "hunter2!"),
-            ("サーバー ", "192.168.10.254"), ("生年月日 ", "1990年4月12日"),
-            ("口座番号 普通 ", "1234567"), ("免許証番号 ", "123456789012"),
-            ("", "https://example.com/reset?token=abc123XYZ"),
-            // These stay visible.
-            ("注文番号 1234567890", ""), ("在庫 100-2000件", ""),
-        ]
-        let image = makeImage(rows: cases.map { [$0.label + $0.value] }, height: 65 * cases.count + 40, font: font)
-        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
-        await model.startSmartRedaction(.personalInfo)?.value
-        #expect(model.redactionReview?.boxes.count == 9)
-        model.applySmartRedaction()
-        let pixel = TestImages.pixelReader(for: try model.flattened().image)
-
-        // Boxes are solid black, so the background must be gone as well.
-        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
-        for (row, (label, value)) in cases.enumerated() where !value.isEmpty {
-            let left = 30 + (label as NSString).size(withAttributes: [.font: font]).width
-            let right = left + (value as NSString).size(withAttributes: [.font: font]).width
-            let baseline = 65 + row * 65
-            for x in stride(from: Int(left) + 2, to: Int(right) - 2, by: 2) {
-                let covered = stride(from: baseline - 18, through: baseline + 4, by: 2).allSatisfy {
-                    pixel(x, $0) == black
-                }
-                #expect(covered, "\(value) shows at x \(x)")
-            }
-        }
-    }
-
-    /// Needs macOS 26 with Apple Intelligence turned on.
-    @Test(.enabled(if: PersonNameFinder.isAvailable))
-    func findsNamesWithTheLanguageModel() async throws {
-        let image = makeImage(rows: [["氏名 山田 太郎"], ["会社 株式会社サンプル"]])
-        let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
-        await model.startSmartRedaction(.personalInfo)?.value
-        let boxes = try #require(model.redactionReview?.boxes)
-        let font = NSFont.systemFont(ofSize: 42)
-        let left = 30 + ("氏名 " as NSString).size(withAttributes: [.font: font]).width
-        let right = 30 + ("氏名 山田 太郎" as NSString).size(withAttributes: [.font: font]).width
-        #expect(boxes.count == 1)
-        #expect(boxes.first.map { $0.minX <= left + 2 && $0.maxX >= right - 2 } == true)
+        #expect(model.redactionReview?.message == String(localized: "No new matches found. Check the image before sharing."))
     }
 
     private func makeImage(
-        rows: [[String]], width: Int = 1000, height: Int = 220, font: NSFont = .systemFont(ofSize: 42)
+        rows: [[String]], height: Int = 220, font: NSFont = .systemFont(ofSize: 42)
     ) -> CGImage {
         let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: 1000, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         )!
         context.setFillColor(CGColor(gray: 1, alpha: 1))
@@ -489,7 +402,7 @@ struct TextLayoutTests {
         #expect(fragments.map(\.text) == ["連絡先：satoshi@example.jp", "TEL=080-9934-9590"])
     }
 
-    /// Joined or misread, the second address or number would stay visible.
+    /// Keep separate values distinct when language detection joins them.
     @Test(arguments: [
         ("bob@acme.co.jpsales@acme.co.jp", "bob@acme.co.jp sales@acme.co.jp"),
         ("bob@acme.co.jp.sales@acme.co.jp", "bob@acme.co.jp、sales@acme.co.jp"),

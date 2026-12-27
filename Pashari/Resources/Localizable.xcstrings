@@ -471,26 +471,6 @@
         }
       }
     },
-    "Find email addresses, phone numbers and postal addresses on this Mac" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このMacでメールアドレス、電話番号、住所を探します"
-          }
-        }
-      }
-    },
-    "Find Personal Info" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "個人情報を探す"
-          }
-        }
-      }
-    },
     "Find Same Text" : {
       "localizations" : {
         "ja" : {

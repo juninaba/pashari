@@ -133,6 +133,8 @@ struct SubjectReviewTests {
         var sounds = 0
         let editor = makeEditor(playCutoutSound: { sounds += 1 })
         let model = editor.model
+        model.tool = .redact
+        model.add(.redaction(CGRect(x: 100, y: 50, width: 20, height: 10)))
         let before = model.document
         let search = try #require(editor.removeBackground(using: find { indices in
             #expect(indices == [1])
@@ -144,7 +146,8 @@ struct SubjectReviewTests {
         #expect(!model.isBusy && !model.screenshot.isCutout && sounds == 0)
         #expect(editor.window.firstResponder === editor.canvas)
         // Nothing else may start or change until the choice is made.
-        #expect(model.startSmartRedaction(.personalInfo) == nil)
+        #expect(model.redactionSource != nil)
+        #expect(model.startSmartRedaction() == nil)
         #expect(editor.removeBackground() == nil)
         model.undo()
         #expect(model.document == before)
@@ -157,7 +160,10 @@ struct SubjectReviewTests {
 
         #expect(model.screenshot.isCutout && sounds == 1)
         #expect(model.screenshot.pointSize == CGSize(width: 100, height: 50))
-        #expect(model.document.annotations.map(\.shape) == [.rectangle(CGRect(x: 10, y: 10, width: 20, height: 10))])
+        #expect(model.document.annotations.map(\.shape) == [
+            .rectangle(CGRect(x: 10, y: 10, width: 20, height: 10)),
+            .redaction(CGRect(x: 60, y: 30, width: 20, height: 10)),
+        ])
         model.undo()
         #expect(model.document == before && !model.screenshot.isCutout)
     }
