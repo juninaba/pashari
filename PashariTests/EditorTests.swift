@@ -70,6 +70,37 @@ struct EditorShortcutTests {
         #expect(receiver(of: #selector(AnnotationCanvasView.undo(_:)), in: editor.window) === editor.canvas)
     }
 
+    @Test func cancellingTheChoiceOfAFolderKeepsTheEditorToSaveAgain() async throws {
+        let destination = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        var chosen: URL?
+        let editor = AnnotationEditorWindowController(
+            model: EditorModel(screenshot: makeScreenshot()),
+            showError: { error, _ in Issue.record(error) },
+            saveDirectory: { chosen }
+        )
+        var closed = 0
+        editor.onClose = { result in
+            #expect(result == nil)
+            closed += 1
+        }
+        editor.model.add(.counter(1, center: CGPoint(x: 20, y: 20)))
+
+        editor.saveDocument(nil)
+        #expect(closed == 0)
+        #expect(editor.model.canEdit)
+        #expect(editor.model.document.annotations.count == 1)
+
+        chosen = destination
+        editor.saveDocument(nil)
+        for _ in 0..<200 where closed == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(closed == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).count == 1)
+    }
+
     @Test func undoOutsideTypingStepsThroughThePicture() {
         let harness = CanvasHarness()
         harness.model.add(.counter(1, center: CGPoint(x: 20, y: 20)))

@@ -123,6 +123,13 @@ struct SettingsView: View {
                     .fixedSize()
                 }
             }
+            if !model.isSaveDirectoryAvailable {
+                Text("This folder is not available. Reconnect its drive or choose another folder.")
+                    .font(.footnote)
+                    .foregroundStyle(Self.errorRed)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, SettingsRowStyle.verticalPadding)
+            }
 
             Divider()
 
@@ -270,19 +277,9 @@ struct SettingsView: View {
     }
 
     private func chooseSaveDirectory() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = model.saveDirectory
-        panel.prompt = String(localized: "Choose")
-        panel.message = String(localized: "Choose the folder Pashari saves screenshots and recordings to.")
-
-        if ModalPresentation.run({ panel.runModal() }) == .OK, let url = panel.url {
-            Preferences.setSaveDirectory(url)
-            model.saveDirectory = url
-        }
+        guard let folder = SaveFolder.choose(startingAt: model.saveDirectory) else { return }
+        // `SettingsWindowController` hears of the change and reloads the model.
+        Preferences.setSaveDirectory(folder)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

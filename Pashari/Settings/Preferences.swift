@@ -23,6 +23,10 @@ enum Preferences {
     /// an open Settings window stays in sync with the recording bar.
     static let recordingFormatDidChangeNotification = Notification.Name("Pashari.recordingFormatDidChange")
 
+    /// Posted when the app's standard save folder changes so an open Settings
+    /// window shows a folder picked while saving.
+    static let saveDirectoryDidChangeNotification = Notification.Name("Pashari.saveDirectoryDidChange")
+
     /// Recordings are MP4 until the user picks GIF, from the recording bar or Settings.
     static func recordingFormat(in defaults: UserDefaults = .standard) -> RecordingFormat {
         defaults.string(forKey: recordingFormatKey).flatMap(RecordingFormat.init(rawValue:)) ?? .mp4
@@ -138,22 +142,21 @@ enum Preferences {
         defaults.set(size.rawValue, forKey: annotationSizeKey)
     }
 
-    /// This is the Desktop until the user picks another folder. It is also
-    /// the Desktop when the chosen folder is gone, for example on a drive
-    /// that is no longer connected, so that saving keeps working.
+    /// This is the Desktop until the user picks another folder. The folder
+    /// may be gone, for example with the drive it is on: to save, get it from
+    /// `SaveFolder.resolve`.
     static func saveDirectory(in defaults: UserDefaults = .standard) -> URL {
         guard let path = defaults.string(forKey: saveDirectoryKey) else {
             return desktopDirectory
         }
-        var isDirectory: ObjCBool = false
-        let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
-        return exists && isDirectory.boolValue
-            ? URL(fileURLWithPath: path, isDirectory: true)
-            : desktopDirectory
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 
     static func setSaveDirectory(_ url: URL, in defaults: UserDefaults = .standard) {
         defaults.set(url.path, forKey: saveDirectoryKey)
+        if defaults === UserDefaults.standard {
+            NotificationCenter.default.post(name: saveDirectoryDidChangeNotification, object: nil)
+        }
     }
 
     static var desktopDirectory: URL {

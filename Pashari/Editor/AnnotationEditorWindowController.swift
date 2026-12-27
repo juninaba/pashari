@@ -14,6 +14,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private let printView: EditorPrintView
     private let showError: @MainActor (Error, String) -> Void
     private let playCutoutSound: @MainActor () -> Void
+    private let saveDirectory: @MainActor () -> URL?
     private let scrollView = NSScrollView()
     private lazy var toolbar = NSHostingView(
         rootView: EditorToolbarView(
@@ -51,11 +52,13 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         showError: @escaping @MainActor (Error, String) -> Void = ErrorAlert.show(_:title:),
         playCutoutSound: @escaping @MainActor () -> Void = {
             if Preferences.playsCutoutSound() { CutoutSound.play() }
-        }
+        },
+        saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() }
     ) {
         self.model = model
         self.showError = showError
         self.playCutoutSound = playCutoutSound
+        self.saveDirectory = saveDirectory
         canvas = AnnotationCanvasView(model: model)
         printView = EditorPrintView(canvas: canvas)
         let screen = NSScreen.underMouse ?? NSScreen.main
@@ -275,8 +278,9 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     private func saveToDisk() {
+        guard model.canEdit, window.attachedSheet == nil, let directory = saveDirectory() else { return }
         deliver(errorTitle: String(localized: "The screenshot could not be saved")) { screenshot in
-            _ = try await ScreenshotWriter.save(screenshot, in: Preferences.saveDirectory())
+            _ = try await ScreenshotWriter.save(screenshot, in: directory)
         }
     }
 

@@ -2,16 +2,16 @@ import Foundation
 import Observation
 
 /// The window is kept for the life of the app, and these values can change
-/// while it is closed: an external drive chosen as the save folder can be
-/// unplugged, which sends saves to the Desktop, the login item can be turned
-/// off in System Settings, and recording audio toggles can be changed from
-/// the recording bar. So they are read again each time Settings opens (see
-/// `SettingsWindowController.show`). Only Settings changes the appearance and
-/// the sounds, so they are read once.
+/// while it is closed: an external drive with the save folder on it can be
+/// unplugged, the login item can be turned off in System Settings, and
+/// recording audio toggles can be changed from the recording bar. So they are
+/// read again each time Settings opens (see `SettingsWindowController.show`).
+/// Only Settings changes the appearance and the sounds, so they are read once.
 @Observable
 final class SettingsModel {
     var launchAtLogin: Bool
-    var saveDirectory: URL
+    private(set) var saveDirectory: URL
+    private(set) var isSaveDirectoryAvailable: Bool
     var shutterSound = Preferences.shutterSound()
     var playsCutoutSound = Preferences.playsCutoutSound()
     var appearance = Preferences.appearance()
@@ -36,17 +36,24 @@ final class SettingsModel {
         self.readRecordingFormat = readRecordingFormat
         self.readRecordingAudio = readRecordingAudio
         launchAtLogin = readLaunchAtLogin()
-        saveDirectory = readSaveDirectory()
+        let saveDirectory = readSaveDirectory()
+        self.saveDirectory = saveDirectory
+        isSaveDirectoryAvailable = SaveFolder.isAvailable(saveDirectory)
         recordingFormat = readRecordingFormat()
         recordingAudio = readRecordingAudio()
     }
 
     func reload() {
         launchAtLogin = readLaunchAtLogin()
-        saveDirectory = readSaveDirectory()
+        reloadSaveDirectory()
         recordingFormat = readRecordingFormat()
         recordingAudio = readRecordingAudio()
         launchAtLoginError = nil
+    }
+
+    func reloadSaveDirectory() {
+        saveDirectory = readSaveDirectory()
+        isSaveDirectoryAvailable = SaveFolder.isAvailable(saveDirectory)
     }
 
     func reloadRecordingFormat() {

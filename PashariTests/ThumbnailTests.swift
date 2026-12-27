@@ -635,6 +635,43 @@ struct ThumbnailControllerTests {
         #expect(!panel.isVisible)
     }
 
+    @Test func cancellingTheChoiceOfAFolderKeepsTheCaptureToSaveAgain() async throws {
+        let storage = try TestStorage()
+        defer { storage.remove() }
+        let destination = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        var chosen: URL?
+        var requests = 0
+        let controller = ThumbnailController(
+            storage: storage.storage,
+            saveDirectory: { requests += 1; return chosen },
+            showError: { error, _ in Issue.record(error) }
+        )
+        controller.show(makeScreenshot())
+        let card = try #require(controller.cards.first)
+        defer { card.onClose?() }
+        let buttons = card.subviews.flatMap(\.subviews).compactMap { $0 as? NSButton }
+
+        card.onSave?()
+
+        #expect(requests == 1)
+        #expect(controller.pendingCount == 1)
+        #expect(!card.showsFeedback)
+        #expect(buttons.allSatisfy { $0.isEnabled })
+
+        chosen = destination
+        card.onSave?()
+        // Already saving: a second click must not ask for a folder again.
+        card.onSave?()
+        for _ in 0..<200 where controller.hasPendingCaptures {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(requests == 2)
+        #expect(!controller.hasPendingCaptures)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).count == 1)
+    }
+
     @Test func aFailedSaveReenablesActionsAndKeepsTheCapture() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

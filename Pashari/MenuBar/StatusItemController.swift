@@ -5,16 +5,19 @@ final class StatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private let captureCoordinator: CaptureCoordinator
     private let settingsWindowController: SettingsWindowController
+    private let saveDirectory: @MainActor () -> URL?
     private let openFolder: @MainActor (URL) -> Void
     private var menu: NSMenu?
 
     init(
         captureCoordinator: CaptureCoordinator,
         settingsWindowController: SettingsWindowController,
+        saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() },
         openFolder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
         self.captureCoordinator = captureCoordinator
         self.settingsWindowController = settingsWindowController
+        self.saveDirectory = saveDirectory
         self.openFolder = openFolder
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -151,9 +154,11 @@ final class StatusItemController: NSObject {
     }
 
     /// The folder Settings shows under Save to, read on each click so that
-    /// it follows a change there.
+    /// it follows a change there. When that folder is gone, this asks for
+    /// another one, as saving does.
     @objc private func openSaveFolder() {
-        openFolder(Preferences.saveDirectory())
+        guard let folder = saveDirectory() else { return }
+        openFolder(folder)
     }
 
     @objc private func showSettings() {

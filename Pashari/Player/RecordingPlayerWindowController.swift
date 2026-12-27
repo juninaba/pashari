@@ -22,7 +22,7 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
     private var history: TrimHistory
     private var result: Recording?
     private let storage: CaptureStorage
-    private let saveDirectory: @MainActor () -> URL
+    private let saveDirectory: @MainActor () -> URL?
     private let pasteboard: NSPasteboard
     private let showError: @MainActor (Error, String) -> Void
     private var statusObservation: NSKeyValueObservation?
@@ -33,7 +33,7 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
     init(
         recording: Recording,
         storage: CaptureStorage,
-        saveDirectory: @escaping @MainActor () -> URL = { Preferences.saveDirectory() },
+        saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() },
         pasteboard: NSPasteboard = .general,
         showError: @escaping @MainActor (Error, String) -> Void = { ErrorAlert.show($0, title: $1) }
     ) {
@@ -235,6 +235,7 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
     }
 
     @objc func saveDocument(_ sender: Any?) {
+        guard !model.isBusy, let directory = saveDirectory() else { return }
         deliver(errorTitle: String(localized: "The recording could not be saved")) { [self] in
             let folder = recording.url.deletingLastPathComponent()
             switch model.format {
@@ -245,14 +246,14 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
                     model.exportKind = .trimming
                     model.isExporting = true
                     defer { model.isExporting = false }
-                    try await RecordingFiles.trim(recording.url, to: history.current, into: saveDirectory())
+                    try await RecordingFiles.trim(recording.url, to: history.current, into: directory)
                 } else {
-                    _ = try await RecordingFiles.move(recording.url, into: saveDirectory())
+                    _ = try await RecordingFiles.move(recording.url, into: directory)
                 }
             case .gif:
                 let gifURL = recording.gifURL
                 if !history.isTrimmed, FileManager.default.fileExists(atPath: gifURL.path) {
-                    _ = try await RecordingFiles.move(gifURL, into: saveDirectory())
+                    _ = try await RecordingFiles.move(gifURL, into: directory)
                 } else {
                     let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
                     CaptureStorage.setPendingGIF(true, in: folder)
@@ -263,7 +264,7 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
                         _ = try await RecordingFiles.exportGIF(
                             recording.url,
                             range: history.isTrimmed ? history.current : nil,
-                            into: saveDirectory()
+                            into: directory
                         )
                     } catch {
                         if !hadPendingMarker {

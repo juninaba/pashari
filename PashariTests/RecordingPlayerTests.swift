@@ -464,21 +464,31 @@ struct RecordingPlayerTests {
         #expect(!FileManager.default.fileExists(atPath: sample.recording.url.deletingLastPathComponent().path))
     }
 
-    @Test func savingATrimmedRecordingCutsItStraightIntoTheFolder() async throws {
+    @Test func savingATrimmedRecordingCutsItStraightIntoTheFolderEvenAfterCancelling() async throws {
         let sample = try await SampleRecording()
         defer { sample.remove() }
         let destination = sample.root.appending(path: "saved")
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        var chosen: URL?
         let player = RecordingPlayerWindowController(
             recording: sample.recording,
             storage: sample.storage,
-            saveDirectory: { destination },
+            saveDirectory: { chosen },
             showError: { error, _ in Issue.record(error) }
         )
         let results = Results()
         player.onClose = { results.values.append($0) }
 
         player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
+
+        // No folder to save to, and the user cancels choosing one.
+        player.saveDocument(nil)
+        #expect(!player.model.isBusy)
+        #expect(player.model.canUndo)
+        #expect(results.values.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
+
+        chosen = destination
         player.saveDocument(nil)
         try await results.waitForOne()
 
