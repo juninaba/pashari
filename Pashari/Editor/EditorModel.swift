@@ -70,8 +70,9 @@ final class EditorModel {
 
     var canEdit: Bool { !isBusy && redactionReview == nil && subjectReview == nil }
 
-    /// The mark picked with the select tool. Not part of the undo history:
-    /// selecting something is not a change to the picture.
+    /// The mark picked with the select tool, or the one just drawn. Not part
+    /// of the undo history: selecting something is not a change to the
+    /// picture.
     private(set) var selectedID: UUID?
 
     private struct TextEditingState: Equatable {
@@ -87,12 +88,19 @@ final class EditorModel {
 
     var editingTextID: UUID? { editingText?.id }
 
+    /// The mark the toolbar's colours and sizes are for. While drawing they
+    /// are for the next mark, although the last one is still selected:
+    /// someone who draws on in blue should not turn it blue as well.
+    private var styledAnnotation: Annotation? {
+        tool == .select ? selectedAnnotation : nil
+    }
+
     /// The colour and size shown as active in the toolbar: the mark being
     /// edited or selected (nil when it has no colour or size, such as a blur),
     /// or the default style for new marks.
     var displayedColor: AnnotationColor? {
         if let editingText { return editingText.color }
-        if let selected = selectedAnnotation {
+        if let selected = styledAnnotation {
             return selected.supportsStyle ? selected.color : nil
         }
         return color
@@ -100,7 +108,7 @@ final class EditorModel {
 
     var displayedSize: StrokeSize? {
         if let editingText { return editingText.size }
-        if let selected = selectedAnnotation {
+        if let selected = styledAnnotation {
             return selected.supportsStyle ? selected.size : nil
         }
         return size
@@ -108,7 +116,7 @@ final class EditorModel {
 
     var canEditStyle: Bool {
         if editingText != nil { return true }
-        return selectedAnnotation?.supportsStyle ?? true
+        return styledAnnotation?.supportsStyle ?? true
     }
 
     private struct TypingUndoState: Equatable {
@@ -172,9 +180,15 @@ final class EditorModel {
         document.cropRect ?? imageBounds
     }
 
-    func add(_ shape: Annotation.Shape) {
+    /// `selecting` keeps hold of the new mark, to be corrected right away.
+    func add(_ shape: Annotation.Shape, selecting: Bool = false) {
+        guard canEdit else { return }
+        let annotation = Annotation(shape: shape, color: color, size: size)
         var document = self.document
-        document.annotations.append(Annotation(shape: shape, color: color, size: size))
+        document.annotations.append(annotation)
+        if selecting {
+            selectedID = annotation.id
+        }
         apply(document)
     }
 
@@ -299,32 +313,32 @@ final class EditorModel {
         setSelection(nil)
     }
 
-    /// Applies a colour picked from the toolbar: restyles the selected mark
-    /// (when it has a colour) or the text being edited, and becomes the
-    /// default for new marks.
+    /// Applies a colour picked from the toolbar: restyles the mark picked with
+    /// the select tool (when it has a colour) or the text being edited, and
+    /// becomes the default for new marks.
     func chooseColor(_ newColor: AnnotationColor) {
         guard canEdit else { return }
         if editingText != nil {
             color = newColor
             return
         }
-        if let selected = selectedAnnotation {
+        if let selected = styledAnnotation {
             guard selected.supportsStyle else { return }
             updateSelected { $0.color = newColor }
         }
         color = newColor
     }
 
-    /// Applies a size picked from the toolbar: restyles the selected mark
-    /// (when it has a size) or the text being edited, and becomes the default
-    /// for new marks.
+    /// Applies a size picked from the toolbar: restyles the mark picked with
+    /// the select tool (when it has a size) or the text being edited, and
+    /// becomes the default for new marks.
     func chooseSize(_ newSize: StrokeSize) {
         guard canEdit else { return }
         if editingText != nil {
             size = newSize
             return
         }
-        if let selected = selectedAnnotation {
+        if let selected = styledAnnotation {
             guard selected.supportsStyle else { return }
             updateSelected { $0.size = newSize }
         }

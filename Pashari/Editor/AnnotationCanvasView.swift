@@ -15,11 +15,24 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private var cropDraft: CGRect?
     private var dragStart: CGPoint?
 
-    /// While the selected annotation is being dragged with the select tool:
-    /// where the drag began, and how far it has gone. The document is only
-    /// changed when the mouse is released, so a whole drag is one undo step.
+    /// While the selected annotation is being dragged: where the drag began,
+    /// and how far it has gone. The document is only changed when the mouse
+    /// is released, so a whole drag is one undo step.
     private var moveStart: CGPoint?
     private var moveOffset = CGSize.zero
+
+    /// The press on the text or number placed last could still be a click,
+    /// which places the next one there.
+    private var isPossiblyClick = false
+    /// How far the pointer may slip during a click, on screen.
+    private static let clickSlop: CGFloat = 3
+
+    /// The frame around a pen stroke only shows after a pause. While someone
+    /// is writing, it would blink around every stroke.
+    static let penFrameDelay: Duration = .milliseconds(700)
+    private var penFrameTask: Task<Void, Never>? {
+        didSet { oldValue?.cancel() }
+    }
 
     /// While one of the selected annotation's resize handles is being dragged.
     private struct ResizeDrag {
@@ -179,7 +192,11 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         } else if model.editingTextID == nil,
                   let selected = annotations.first(where: { $0.id == model.selectedID })
         {
-            drawSelection(for: selected, in: context)
+            if model.tool == .select {
+                drawSelection(for: selected, in: context)
+            } else {
+                drawGrips(of: selected, in: context)
+            }
         }
 
         if let cropDraft {
@@ -273,6 +290,19 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         }
     }
 
+    /// While drawing, the mark just drawn is selected. A dashed line along a
+    /// box would hide how it turned out, so its dots alone show that.
+    private func drawGrips(of annotation: Annotation, in context: CGContext) {
+        if case .pen = annotation.shape, penFrameTask != nil { return }
+        let scale = zoomScale
+        let grips = annotation.grips(magnification: scale, within: model.visibleRect)
+        if grips.isEmpty {
+            drawSelectionOutline(frame: annotation.bounds.insetBy(dx: -4 / scale, dy: -4 / scale), scale: scale, in: context)
+        }
+        drawHandles(grips.filter { $0.grip != .move }.map(\.point), scale: scale, in: context)
+        drawHandles(grips.filter { $0.grip == .move }.map(\.point), filled: true, scale: scale, in: context)
+    }
+
     /// A dashed frame around the selected annotation. Drawn in white first
     /// and the accent colour on top, so it shows on any background.
     private func drawSelectionOutline(frame: CGRect, scale: CGFloat, in context: CGContext) {
@@ -286,8 +316,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         context.restoreGState()
     }
 
-    private func drawHandles(_ points: [CGPoint], scale: CGFloat, in context: CGContext) {
+    /// `filled` ones move the mark, the others one of its ends.
+    private func drawHandles(_ points: [CGPoint], filled: Bool = false, scale: CGFloat, in context: CGContext) {
         let diameter = Annotation.handleDiameter / scale
+        let accent = NSColor.controlAccentColor.cgColor
         context.saveGState()
         context.setLineWidth(1.5 / scale)
         for point in points {
@@ -297,9 +329,9 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                 width: diameter,
                 height: diameter
             )
-            context.setFillColor(NSColor.white.cgColor)
+            context.setFillColor(filled ? accent : NSColor.white.cgColor)
             context.fillEllipse(in: circle)
-            context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+            context.setStrokeColor(filled ? NSColor.white.cgColor : accent)
             context.strokeEllipse(in: circle)
         }
         context.restoreGState()
@@ -324,22 +356,19 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             model.subjectReview?.toggle(at: point)
             return
         }
+        if model.tool != .select {
+            if pickUpDrawnMark(at: point, with: event) {
+                updateCursor(at: point)
+                return
+            }
+            model.deselect()
+        }
         switch model.tool {
         case .select:
-            let rawPoint = unclampedImagePoint(of: event)
             if let selected = model.selectedAnnotation,
                let handle = selected.handle(at: point, magnification: zoomScale),
-               let handleOrigin = selected.handles(magnification: zoomScale)
-                   .first(where: { $0.handle == handle })?.point
+               beginResize(of: selected, by: handle, with: event)
             {
-                activeResize = ResizeDrag(
-                    original: selected,
-                    handle: handle,
-                    handleOrigin: handleOrigin,
-                    pressPoint: rawPoint,
-                    lastPoint: rawPoint,
-                    current: selected
-                )
                 updateCursor(at: point)
                 return
             }
@@ -353,16 +382,59 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                     moveStart = point
                 }
             }
-        case .text:
-            beginText(at: point)
-        case .counter:
-            model.add(.counter(model.document.nextCounterNumber, center: point))
+        case .text, .counter:
+            place(at: point)
         case .pen:
             draft = makeDraft(.pen([point]))
         case .arrow, .line, .rectangle, .ellipse, .blur, .redact, .crop:
             dragStart = point
         case .eyedropper:
             eyedropper.mouseDown(with: event)
+        }
+    }
+
+    /// Takes hold of the mark just drawn, when the press is on one of its
+    /// dots or on the text or number itself. Any other press draws.
+    private func pickUpDrawnMark(at point: CGPoint, with event: NSEvent) -> Bool {
+        guard let mark = model.selectedAnnotation else { return false }
+        switch mark.grip(at: point, magnification: zoomScale, within: model.visibleRect) {
+        case .move:
+            moveStart = point
+            return true
+        case .resize(let handle):
+            return beginResize(of: mark, by: handle, with: event)
+        case nil:
+            guard mark.isInside(point) else { return false }
+            // These tools work by clicking, so a drag can only mean the mark
+            // that is there. A click still places the next one.
+            moveStart = point
+            isPossiblyClick = true
+            return true
+        }
+    }
+
+    private func beginResize(of mark: Annotation, by handle: Annotation.Handle, with event: NSEvent) -> Bool {
+        guard let origin = mark.handles(magnification: zoomScale).first(where: { $0.handle == handle })?.point else {
+            return false
+        }
+        let pressPoint = unclampedImagePoint(of: event)
+        activeResize = ResizeDrag(
+            original: mark,
+            handle: handle,
+            handleOrigin: origin,
+            pressPoint: pressPoint,
+            lastPoint: pressPoint,
+            current: mark
+        )
+        return true
+    }
+
+    /// What a click does with the text and number tools.
+    private func place(at point: CGPoint) {
+        switch model.tool {
+        case .text: beginText(at: point)
+        case .counter: model.add(.counter(model.document.nextCounterNumber, center: point), selecting: true)
+        default: break
         }
     }
 
@@ -379,7 +451,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             activeResize?.didDrag = true
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         } else if let moveStart {
-            moveOffset = CGSize(width: point.x - moveStart.x, height: point.y - moveStart.y)
+            let offset = CGSize(width: point.x - moveStart.x, height: point.y - moveStart.y)
+            if isPossiblyClick, hypot(offset.width, offset.height) * zoomScale < Self.clickSlop { return }
+            isPossiblyClick = false
+            moveOffset = offset
         } else if let dragStart {
             if model.tool == .crop {
                 cropDraft = CGRect(corner: dragStart, oppositeCorner: point)
@@ -400,7 +475,12 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
+        let clickPoint = isPossiblyClick ? moveStart : nil
         finishDrag()
+        if let clickPoint {
+            model.deselect()
+            place(at: clickPoint)
+        }
 
         let viewPoint = convert(event.locationInWindow, from: nil)
         if visibleRect.contains(viewPoint) {
@@ -422,6 +502,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         dragStart = nil
         moveStart = nil
         moveOffset = .zero
+        isPossiblyClick = false
         activeResize = nil
 
         if let finishedResize, finishedResize.didDrag {
@@ -436,9 +517,23 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                 model.crop(to: finishedCrop)
             }
         } else if let finishedDraft, Self.isLargeEnough(finishedDraft.shape) {
-            model.add(finishedDraft.shape)
+            if case .pen = finishedDraft.shape { delayPenFrame() }
+            model.add(finishedDraft.shape, selecting: true)
         }
 
+        needsDisplay = true
+    }
+
+    private func delayPenFrame() {
+        penFrameTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.penFrameDelay)
+            guard !Task.isCancelled else { return }
+            self?.showPenFrame()
+        }
+    }
+
+    private func showPenFrame() {
+        penFrameTask = nil
         needsDisplay = true
     }
 
@@ -600,6 +695,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         activeResize = nil
         moveStart = nil
         moveOffset = .zero
+        isPossiblyClick = false
         needsDisplay = true
         updateCursorForCurrentPointer()
     }
@@ -793,7 +889,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let editingID {
             model.finishEditingText(id: editingID, text: text)
         } else if !text.isEmpty {
-            model.add(.text(text, origin: origin))
+            // Choosing another tool ends the typing too. Its presses are for
+            // marks of its own.
+            let keepsHold = model.tool == .text || model.tool == .select
+            model.add(.text(text, origin: origin), selecting: keepsHold)
         }
         window?.makeFirstResponder(self)
     }
@@ -956,6 +1055,16 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         }
         if let activeResize {
             return Self.cursor(for: activeResize.handle)
+        }
+        if model.tool != .select, moveStart != nil, !isPossiblyClick { return .closedHand }
+        if model.tool != .select, let mark = model.selectedAnnotation {
+            switch mark.grip(at: point, magnification: zoomScale, within: model.visibleRect) {
+            case .move: return .openHand
+            // The crosshair would look like drawing on.
+            case .resize(.start), .resize(.end): return .openHand
+            case .resize(let handle): return Self.cursor(for: handle)
+            case nil: if mark.isInside(point) { return .openHand }
+            }
         }
         switch model.tool {
         case .select:
