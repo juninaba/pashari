@@ -125,15 +125,26 @@ final class EditorModel {
     @ObservationIgnored var onToolChange: (() -> Void)?
     @ObservationIgnored var onStyleChange: (() -> Void)?
 
+    /// For the Pick Color tool. It reads the finished picture, so it cannot
+    /// give away what a mark covers.
+    @ObservationIgnored private(set) lazy var eyedropper = Eyedropper(defaults: colorDefaults) { [weak self] in
+        guard let self else { throw CaptureError.cannotApplyEdits }
+        return try flattened().image
+    }
+
+    @ObservationIgnored private let colorDefaults: UserDefaults
+
     @ObservationIgnored private var blurSource: CGImage?
     @ObservationIgnored private var cachedBlurredImage: CGImage?
 
     init(
         screenshot: Screenshot,
-        renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:)
+        renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:),
+        colorDefaults: UserDefaults = .standard
     ) {
         history = History(State(screenshot: screenshot, document: AnnotationDocument()))
         self.renderBlur = renderBlur
+        self.colorDefaults = colorDefaults
     }
 
     // MARK: - Document

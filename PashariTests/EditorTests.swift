@@ -154,7 +154,7 @@ struct EditorToolTests {
     }
 
     @Test func otherToolsDoNotMakeAShapeFromADrag() {
-        for tool in [EditorTool.select, .pen, .text, .counter, .crop, .measure] {
+        for tool in [EditorTool.select, .pen, .text, .counter, .crop, .eyedropper, .measure] {
             #expect(tool.shape(from: start, to: end) == nil)
         }
     }

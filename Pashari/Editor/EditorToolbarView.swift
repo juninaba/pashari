@@ -60,6 +60,10 @@ struct EditorToolbarView: View {
             .buttonStyle(PillButtonStyle(isProminent: false))
             .disabled(model.redactionSource == nil)
             .help(String(localized: "Draw or select a black box to find the same text elsewhere"))
+        } else if model.tool == .eyedropper {
+            group {
+                EyedropperControls(eyedropper: model.eyedropper)
+            }
         } else {
             group {
                 ForEach(AnnotationColor.allCases) { color in

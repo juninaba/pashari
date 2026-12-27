@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld QR codes copied" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld件のQRコードをコピーしました"
+          }
+        }
+      }
+    },
     "Annotate" : {
       "localizations" : {
         "ja" : {
@@ -47,6 +57,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIFでは音声を録音できません"
+          }
+        }
+      }
+    },
+    "Average of %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の平均色"
           }
         }
       }
@@ -191,6 +211,26 @@
         }
       }
     },
+    "Click the picture to copy a color" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像をクリックして色をコピー"
+          }
+        }
+      }
+    },
+    "Click to copy, drag for the average.\nHold ⌥ for the darkest color." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリックでコピー、ドラッグで平均色\n⌥ キーで最も暗い色"
+          }
+        }
+      }
+    },
     "Click to toggle matches. Check for missed text." : {
       "localizations" : {
         "ja" : {
@@ -207,6 +247,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "閉じる"
+          }
+        }
+      }
+    },
+    "Colors could not be read" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色を読み取れませんでした"
           }
         }
       }
@@ -231,12 +281,32 @@
         }
       }
     },
+    "Copied %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ をコピーしました"
+          }
+        }
+      }
+    },
     "Copy" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "コピー"
+          }
+        }
+      }
+    },
+    "Copy Again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度コピー"
           }
         }
       }
@@ -297,6 +367,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ダーク"
+          }
+        }
+      }
+    },
+    "Darkest in %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ の最も暗い色"
+          }
+        }
+      }
+    },
+    "Darkest Nearby" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "周辺の最も暗い色"
           }
         }
       }
@@ -621,6 +711,16 @@
         }
       }
     },
+    "No opaque pixels" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不透明なピクセルがありません"
+          }
+        }
+      }
+    },
     "No text found under the redaction" : {
       "localizations" : {
         "ja" : {
@@ -697,6 +797,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "オンなのに撮れないときは、Pashariを終了して開き直すか、「−」で消してもう一度撮影"
+          }
+        }
+      }
+    },
+    "Open" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開く"
           }
         }
       }
@@ -781,6 +891,16 @@
         }
       }
     },
+    "Pick Color" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色を取得"
+          }
+        }
+      }
+    },
     "Pin to Screen" : {
       "localizations" : {
         "ja" : {
@@ -797,6 +917,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ピン留めしたスクリーンショット"
+          }
+        }
+      }
+    },
+    "Pixel Color" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピクセルの色"
           }
         }
       }
@@ -837,6 +967,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "前の被写体"
+          }
+        }
+      }
+    },
+    "QR code copied" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QRコードをコピーしました"
           }
         }
       }
@@ -997,6 +1137,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "やり直す"
+          }
+        }
+      }
+    },
+    "Release to copy" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボタンを離すとコピー"
           }
         }
       }
@@ -1477,6 +1627,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このショートカットは Pashari の別の操作に割り当てられています。"
+          }
+        }
+      }
+    },
+    "Transparent" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透明"
           }
         }
       }

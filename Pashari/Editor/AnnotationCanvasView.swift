@@ -9,6 +9,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     /// Return was pressed while choosing the subjects to keep.
     var onKeepSubjects: (() -> Void)?
 
+    private(set) lazy var eyedropper = EyedropperController(model: model, canvas: self)
     let ruler: PixelRuler
     /// Where the pointer is, in window coordinates.
     var pointerLocation: (() -> CGPoint?)?
@@ -88,6 +89,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         setFrameSize(model.visibleRect.size)
         needsDisplay = true
         updateCursorForCurrentPointer()
+        eyedropper.pictureDidChange()
     }
 
     private func revealRedaction(_ box: CGRect) {
@@ -100,6 +102,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         commitText()
         ruler.clear()
         updateCursorForCurrentPointer()
+        eyedropper.toolDidChange()
     }
 
     private func observeZoomChanges() {
@@ -370,12 +373,18 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             draft = makeDraft(.pen([point]))
         case .arrow, .line, .rectangle, .ellipse, .blur, .redact, .crop:
             dragStart = point
+        case .eyedropper:
+            eyedropper.mouseDown(with: event)
         case .measure:
             ruler.mouseDown(at: point, zoom: zoomScale, shown: shownImageRect)
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if model.tool == .eyedropper {
+            eyedropper.mouseDragged(with: event)
+            return
+        }
         let point = imagePoint(of: event)
 
         if ruler.isDragging {
@@ -403,6 +412,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
+        eyedropper.mouseUp(with: event)
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
@@ -560,6 +570,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             updateResize(to: resize.lastPoint, constrained: event.modifierFlags.contains(.shift))
             needsDisplay = true
         }
+        eyedropper.flagsChanged(with: event)
         super.flagsChanged(with: event)
     }
 
@@ -591,6 +602,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             return
         }
+        if eyedropper.keyDown(with: event) { return }
         if model.tool == .measure, model.canEdit,
            ruler.keyDown(with: event, pointer: pointerInImage, zoom: zoomScale)
         {
@@ -792,6 +804,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         commitText()
         ruler.clear()
         finishDrag()
+        eyedropper.cancelDrag()
     }
 
     private func commitText() {
@@ -929,9 +942,11 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     override func mouseMoved(with event: NSEvent) {
         updateCursor(at: imagePoint(of: event))
+        eyedropper.mouseMoved(with: event)
     }
 
     override func mouseExited(with event: NSEvent) {
+        eyedropper.mouseExited()
         if window?.isKeyWindow == true,
            activeResize == nil, moveStart == nil, dragStart == nil, draft == nil, !ruler.isDragging
         {
