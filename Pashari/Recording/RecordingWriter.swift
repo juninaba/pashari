@@ -122,7 +122,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     /// Adds PCM audio from `source`, truncating at `endTime` when provided.
     /// Audio arriving before the first video frame or when no audio track was
     /// configured is ignored. Never blocks on audio backpressure; unemitted
-    /// chunks remain queued in `AudioMixer` for `drainAudio()` or `finish(at:)`.
+    /// chunks remain queued in `AudioMixer` for `drainAudio(upTo:)` or `finish(at:)`.
     func appendAudio(
         _ sampleBuffer: CMSampleBuffer,
         from source: AudioMixer.Source,
@@ -138,7 +138,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
 
     /// Drains queued audio chunks without blocking; used by offline trimming
     /// when a large decoded buffer produced more than one chunk.
-    func drainAudio(upTo endTime: CMTime? = nil) throws {
+    func drainAudio(upTo endTime: CMTime) throws {
         guard let audioInput, let audioMixer, let startTime, !isAudioFinished, writer.status == .writing else { return }
         try audioMixer.drainReady(startTime: startTime, upTo: endTime) { chunk in
             try writeAudioChunk(chunk, to: audioInput, waitSeconds: 0)
