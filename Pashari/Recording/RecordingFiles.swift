@@ -23,12 +23,25 @@ enum RecordingFiles {
         return destination
     }
 
+    nonisolated private static func trimTempURL(beside url: URL) -> URL {
+        url.deletingLastPathComponent().appending(path: "trimming-\(UUID().uuidString).mp4")
+    }
+
+    /// Whether a trim made the file with this name: the cut itself, or the
+    /// media AVFoundation keeps next to it until the cut is whole, as in
+    /// "trimming-<UUID>.mp4.sb-0b220e3e-St5Ded".
+    nonisolated static func isTrimTempFile(named name: String) -> Bool {
+        name.wholeMatch(
+            of: /trimming-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\.mp4(\.sb-[0-9A-Za-z-]+)?/
+        ) != nil
+    }
+
     /// Cuts the recording at `url` down to `range`, in place.
     @concurrent
     static func trim(_ url: URL, to range: CMTimeRange) async throws {
         // Next to the recording, in its own folder, and not named like one,
         // so that it is never taken for a recording to restore.
-        let trimmed = url.deletingLastPathComponent().appending(path: "trimming-\(UUID().uuidString).mp4")
+        let trimmed = trimTempURL(beside: url)
         do {
             try await export(url, range, to: trimmed)
             _ = try FileManager.default.replaceItemAt(url, withItemAt: trimmed)
@@ -47,7 +60,7 @@ enum RecordingFiles {
     /// that took the name meanwhile is not written over.
     @concurrent
     static func trim(_ url: URL, to range: CMTimeRange, into directory: URL) async throws {
-        let cut = url.deletingLastPathComponent().appending(path: "trimming-\(UUID().uuidString).mp4")
+        let cut = trimTempURL(beside: url)
         do {
             try await export(url, range, to: cut)
             _ = try await move(cut, into: directory, named: url.lastPathComponent)

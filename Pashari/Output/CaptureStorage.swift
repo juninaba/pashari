@@ -97,7 +97,7 @@ final class CaptureStorage {
 
         if file.pathExtension == "gif" {
             let oldRun = capture.deletingLastPathComponent()
-            removeInterruptedEncodingTempFiles(in: capture)
+            removeInterruptedTempFiles(in: capture)
             let siblingMP4 = file.deletingPathExtension().appendingPathExtension("mp4")
             let hasValidSiblingMP4 = isRegularFile(siblingMP4) && RecordingFileInfo(contentsOf: siblingMP4) != nil
             if hasValidSiblingMP4 {
@@ -316,7 +316,7 @@ final class CaptureStorage {
         var pending: [URL] = []
         var hasDrop = false
         for capture in try captureDirectories(in: run) {
-            removeInterruptedEncodingTempFiles(in: capture)
+            removeInterruptedTempFiles(in: capture)
             guard var files = try? captureFiles(in: capture) else { continue }
             let validGIFBaseNames = Set(
                 files
@@ -525,17 +525,28 @@ final class CaptureStorage {
         }
     }
 
-    private func removeInterruptedEncodingTempFiles(in capture: URL) {
+    /// Cleans up what a GIF conversion or a trim that was cut short left
+    /// beside the recording. Only call this while holding the run's lock.
+    private func removeInterruptedTempFiles(in capture: URL) {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: capture, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
         ) else { return }
-        for file in entries
-        where file.lastPathComponent.hasPrefix("encoding-")
-            && file.pathExtension == "gif"
-            && isRegularFile(file)
-        {
-            try? FileManager.default.removeItem(at: file)
+        let tempFiles = entries.filter { file in
+            let name = file.lastPathComponent
+            return ((name.hasPrefix("encoding-") && file.pathExtension == "gif")
+                || RecordingFiles.isTrimTempFile(named: name))
+                && isRegularFile(file)
         }
+        guard !tempFiles.isEmpty else { return }
+        for file in tempFiles {
+            do {
+                try FileManager.default.removeItem(at: file)
+            } catch {
+                Log.thumbnail.error("Could not clean up an interrupted conversion or trim")
+            }
+        }
+        // Earlier builds discarded the recording but left its trim behind.
+        removeEmptyCaptureDirectory(capture)
     }
 
     private func removeEmptyCaptureDirectory(_ capture: URL) {
