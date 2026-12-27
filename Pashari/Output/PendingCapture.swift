@@ -308,7 +308,7 @@ final class PendingCapture {
 
     /// Reads the first frame of the finished GIF file as a thumbnail fallback
     /// when extracting the first frame from the source MP4 failed.
-    func gifThumbnail(of part: CGRect? = nil, maxPixelSize: Int) async throws -> CGImage {
+    func gifThumbnail(of part: CGRect?, maxPixelSize: Int) async throws -> CGImage {
         let frame = try await Self.readImage(from: fileURL(), maxPixelSize: part == nil ? maxPixelSize : nil)
         return try await croppedThumbnail(of: frame, part: part, maxPixelSize: maxPixelSize)
     }

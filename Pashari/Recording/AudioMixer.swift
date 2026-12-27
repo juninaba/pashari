@@ -277,7 +277,7 @@ nonisolated final class AudioMixer {
     /// `emit` returns `false`.
     func drainReady(
         startTime: CMTime,
-        upTo endTime: CMTime? = nil,
+        upTo endTime: CMTime,
         emit: (CMSampleBuffer) throws -> Bool
     ) throws {
         guard hasReceivedAudio, startTime.isNumeric else { return }

@@ -16,7 +16,7 @@ nonisolated final class MicrophoneCapture: NSObject, AVCaptureAudioDataOutputSam
     init(
         device: AVCaptureDevice,
         sampleQueue: DispatchQueue,
-        targetClock: CMClock = CMClockGetHostTimeClock(),
+        targetClock: CMClock,
         onSample: @escaping @Sendable (CMSampleBuffer, CMTime) -> Void
     ) throws {
         self.targetClock = targetClock

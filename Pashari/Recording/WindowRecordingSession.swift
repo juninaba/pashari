@@ -121,7 +121,8 @@ final class WindowRecordingSession: RecordingSession {
 
     /// The display holding the largest part of `rect`, or the current screen
     /// when `rect` does not intersect any display.
-    static func screen(for rect: CGRect, in screens: [NSScreen] = NSScreen.screens) -> NSScreen? {
+    static func screen(for rect: CGRect) -> NSScreen? {
+        let screens = NSScreen.screens
         let overlapping = screens.compactMap { screen -> (NSScreen, CGFloat)? in
             let overlap = screen.frame.intersection(rect)
             guard !overlap.isNull, !overlap.isEmpty else { return nil }

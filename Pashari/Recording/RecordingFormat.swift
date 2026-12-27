@@ -1,5 +1,3 @@
-import Foundation
-
 /// Output format for screen recordings: an H.264 MP4 video or an animated GIF.
 nonisolated enum RecordingFormat: String, CaseIterable, Identifiable, Equatable, Sendable {
     case mp4
