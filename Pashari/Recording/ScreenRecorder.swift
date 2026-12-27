@@ -251,7 +251,7 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
                         try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue)
                     } catch {
                         Log.capture.warning(
-                            "Microphone output could not be added; continuing without microphone: \(error.localizedDescription, privacy: .public)"
+                            "Microphone output could not be added; continuing without microphone: \(error.logCode, privacy: .public)"
                         )
                         try await restartStreamWithoutMicrophone()
                         return
@@ -265,7 +265,7 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
             } catch {
                 if #available(macOS 15.0, *), audio.microphone, Self.isMicrophoneStartError(error) {
                     Log.capture.warning(
-                        "Microphone capture failed to start; continuing without microphone: \(error.localizedDescription, privacy: .public)"
+                        "Microphone capture failed to start; continuing without microphone: \(error.logCode, privacy: .public)"
                     )
                     try await restartStreamWithoutMicrophone()
                 } else {
@@ -300,7 +300,7 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
             microphoneCapture = capture
         } catch {
             Log.capture.warning(
-                "Microphone capture failed to start; continuing without microphone: \(error.localizedDescription, privacy: .public)"
+                "Microphone capture failed to start; continuing without microphone: \(error.logCode, privacy: .public)"
             )
             audio.microphone = false
             queue.sync { self.writer.disableAudioSource(.microphone) }
@@ -396,7 +396,7 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
             }
         } catch {
             hasFailed = true
-            Log.capture.error("Recording could not be written: \(error.localizedDescription, privacy: .public)")
+            Log.capture.error("Recording could not be written: \(error.logCode, privacy: .public)")
             onFailure(error)
         }
     }
@@ -413,7 +413,7 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
             try writer.appendAudio(sampleBuffer, from: source, at: pts, upTo: endTime)
         } catch {
             hasFailed = true
-            Log.capture.error("Recording audio could not be written: \(error.localizedDescription, privacy: .public)")
+            Log.capture.error("Recording audio could not be written: \(error.logCode, privacy: .public)")
             onFailure(error)
         }
     }
@@ -425,7 +425,7 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         queue.async {
             guard streamID == self.activeStreamID, !self.hasFailed else { return }
             self.hasFailed = true
-            Log.capture.error("Recording stopped: \(error.localizedDescription, privacy: .public)")
+            Log.capture.error("Recording stopped: \(error.logCode, privacy: .public)")
             self.onFailure(error)
         }
     }

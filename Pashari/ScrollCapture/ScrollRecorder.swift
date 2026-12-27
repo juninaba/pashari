@@ -249,7 +249,7 @@ nonisolated final class ScrollRecorder: NSObject, SCStreamOutput, SCStreamDelega
     // MARK: - SCStreamDelegate
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        Log.capture.error("Scroll recording stopped: \(error.localizedDescription, privacy: .public)")
+        Log.capture.error("Scroll recording stopped: \(error.logCode, privacy: .public)")
         onFailure(error)
     }
 

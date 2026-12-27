@@ -273,7 +273,7 @@ final class ThumbnailController {
                     entries.contains(where: { $0.capture === capture }),
                     isCurrentClipboardRequest(request)
                 else { return }
-                Log.thumbnail.error("Could not load screenshot for text recognition: \(error.localizedDescription, privacy: .public)")
+                Log.thumbnail.error("Could not load screenshot for text recognition: \(error.logCode, privacy: .public)")
                 showError(error, String(localized: "The screenshot could not be opened"))
                 return
             }
@@ -289,7 +289,7 @@ final class ThumbnailController {
                     entries.contains(where: { $0.capture === capture }),
                     isCurrentClipboardRequest(request)
                 else { return }
-                Log.thumbnail.error("Text recognition failed: \(error.localizedDescription, privacy: .public)")
+                Log.thumbnail.error("Text recognition failed: \(error.logCode, privacy: .public)")
                 showTextFeedback(.recognitionFailed)
                 return
             }
