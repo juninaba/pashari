@@ -9,7 +9,9 @@ drag it straight into a message.
 
 **[Download Pashari][release]** · macOS 14 or later · [Installing](#installing) · [Shortcuts](#capture-shortcuts) · [Building from source](#building)
 
-https://github.com/user-attachments/assets/e0bbf582-82b8-4aab-82d1-4ecfc54320e0
+https://github.com/user-attachments/assets/fd2ff423-c7e3-42b2-bc27-dd2f647c5f37
+
+
 
 
 [Capture a long page](#scroll-capture) in one PNG, [copy text](#text-capture)
