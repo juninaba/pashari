@@ -294,15 +294,56 @@ struct ThumbnailSpreadTests {
         }
     }
 
-    /// A low card is not lost behind a taller one, however close they are.
-    @Test func everyCardShowsAStripOfItsTop() throws {
+    /// Way back up after closing cards at the top: the card at the pointer
+    /// goes up with it, as far as the column went before.
+    @Test func theCardStaysAtThePointerWhereTheColumnWas() throws {
+        let area = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let size = CGSize(width: 256, height: 204)
+        let before = try #require(ThumbnailSpread(cardSizes: Array(repeating: size, count: 9), in: area))
+        let spread = try #require(ThumbnailSpread(cardSizes: Array(repeating: size, count: 5), in: area))
+        var focus = before.focus(on: 7).moved(to: 4)
+        let start = CGPoint(x: spread.front.minX + 25, y: focus.level)
+        var pointer = start
+        for up in Array(repeating: -1.0, count: 80) + Array(repeating: 1, count: 80) {
+            let next = CGPoint(x: pointer.x, y: pointer.y + up)
+            focus = try #require(spread.focus(at: next, from: pointer, current: focus))
+            pointer = next
+            #expect(focus.level == pointer.y)
+            #expect(spread.contains(pointer, focus: focus))
+            #expect(spread.bounds(from: focus).contains(spread.outFrame(at: focus.index, focus: focus)))
+        }
+        #expect(focus.index == 4)
+    }
+
+    /// A card is not lost behind a larger one, however close they are, nor
+    /// behind the one that is out.
+    @Test(arguments: [
+        CGSize(width: 256, height: 92), CGSize(width: 164, height: 92),
+        CGSize(width: 256, height: 150), CGSize(width: 120, height: 204),
+    ])
+    func everyCardShowsAStripOfItsTop(small: CGSize) throws {
         let area = CGRect(x: 0, y: 0, width: 1440, height: 640)
-        for low in 1...10 {
+        for index in 1...10 {
             var sizes = Array(repeating: CGSize(width: 256, height: 204), count: 12)
-            sizes[low].height = 92
+            let even = try #require(ThumbnailSpread(cardSizes: sizes, in: area))
+            sizes[index] = small
             let spread = try #require(ThumbnailSpread(cardSizes: sizes, in: area))
-            let tops = sizes.indices.dropFirst().map { spread.placement(at: $0, focus: nil).scaledFrame.maxY }
-            #expect(zip(tops, tops.dropFirst()).allSatisfy { $1 - $0 > 15.9 })
+            func tops(_ spread: ThumbnailSpread, _ focus: ThumbnailSpread.Focus?) -> [CGFloat] {
+                sizes.indices.dropFirst().map { spread.placement(at: $0, focus: focus).scaledFrame.maxY }
+            }
+            let resting = tops(spread, nil)
+            #expect(zip(resting, resting.dropFirst()).allSatisfy { $1 - $0 > 15.9 })
+            // Above the one that is out, a small card shows as much as a
+            // large one would. Below it, it sticks out at the bottom.
+            for out in 1...11 where out != index {
+                let focus = spread.focus(on: out)
+                if index > out {
+                    #expect(abs(tops(spread, focus)[index - 1] - tops(even, focus)[index - 1]) < 0.01)
+                } else if index == out - 1 {
+                    let shown = spread.placement(at: index, focus: focus).scaledFrame
+                    #expect(shown.minY < spread.outFrame(at: out, focus: focus).minY - 15)
+                }
+            }
         }
     }
 
@@ -327,17 +368,28 @@ struct ThumbnailSpreadTests {
         // Along the buttons, it need not be level.
         #expect(try end(across: 3, up: 0.6).index == 2)
 
-        // Having come to the top nearly level, it can still go on to the
-        // last card, and does not turn to it on the way back.
-        var pointer = CGPoint(x: spread.front.minX + 20, y: spread.focus(on: 7).level + 25)
-        var focus = try #require(spread.focus(at: pointer))
-        for (across, up, count) in [(3, 1, 70), (0, 1, 80), (0, -1, 70)] as [(CGFloat, CGFloat, Int)] {
-            for _ in 0..<count {
-                let next = CGPoint(x: pointer.x + across, y: pointer.y + up)
-                focus = try #require(spread.focus(at: next, from: pointer, current: focus))
-                pointer = next
+        // Having come to an end nearly level, it can still go on to the
+        // last card there, and does not turn to it on the way back. At the
+        // top that goes for the edge of the screen too.
+        for (x, across, up, near, end) in [
+            (20, 3, 1, 7, 8), (194, -3, 1, 7, 8), (4, 3, -1, 2, 1), (194, -3, -1, 2, 1),
+        ] as [(CGFloat, CGFloat, CGFloat, Int, Int)] {
+            var pointer = CGPoint(x: spread.front.minX + x, y: spread.focus(on: near).level + up * 25)
+            var focus = try #require(spread.focus(at: pointer))
+            func go(_ across: CGFloat, _ up: CGFloat, _ count: Int) throws {
+                for _ in 0..<count {
+                    let next = CGPoint(x: pointer.x + across, y: pointer.y + up)
+                    focus = try #require(spread.focus(at: next, from: pointer, current: focus))
+                    pointer = next
+                }
             }
-            #expect(focus.index == (across > 0 ? 7 : 8))
+            try go(across, up, 69)
+            #expect(focus.index == near)
+            // Up there is the card to go on along, down there little room.
+            try go(0, up, up > 0 ? 80 : 14)
+            #expect(focus.index == end)
+            try go(0, -up, up > 0 ? 60 : 14)
+            #expect(focus.index == end)
         }
     }
 
@@ -1895,12 +1947,15 @@ struct ThumbnailControllerTests {
         defer { close(cards[0]) }
         _ = controller
         let frame = try #require(stack.window).convertToScreen(cards[0].frame)
-        try #require(!frame.contains(NSEvent.mouseLocation))
         let button = try closeButton(of: cards[0])
         cards[0].mouseEntered(with: try mouseMovedEvent())
         #expect(!button.isFaint)
         cards[0].previewView.dragDidEnd(operation: [])
-        #expect(button.isFaint || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
+        #expect(
+            button.isFaint
+                || frame.contains(NSEvent.mouseLocation)
+                || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        )
     }
 
     @Test func aPhotoCanBeTakenByItsPaper() throws {

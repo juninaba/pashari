@@ -171,7 +171,7 @@ final class ThumbnailStackView: NSView {
         let sizes = cards.map(\.frame.size)
         let shown = cards.map { $0.shownFrame.offsetBy(dx: origin.x, dy: origin.y) }
         let covered = (
-            [ThumbnailSpread(cardSizes: sizes, in: area)?.bounds ?? .null]
+            [ThumbnailSpread(cardSizes: sizes, in: area)?.bounds(from: focus) ?? .null]
                 + ThumbnailLayout.pilePlacements(for: sizes, in: area).map(\.frame)
                 + shown
         ).reduce(CGRect.null) { $0.union($1) }
@@ -295,7 +295,7 @@ final class ThumbnailStackView: NSView {
             setPointerInside(false)
             return
         }
-        let onScreen = spread?.bounds ?? pileBounds
+        let onScreen = spread?.bounds(from: focus) ?? pileBounds
         // The column can also be reached along the edge of the screen.
         let reach = onScreen.union(CGRect(x: area.minX, y: area.minY, width: 0, height: onScreen.height))
         let rect = reach.insetBy(dx: -6, dy: -6).offsetBy(dx: -origin.x, dy: -origin.y)

@@ -20,6 +20,10 @@ struct ThumbnailSpread {
         /// The card that is out, counted from the newest card, which is 0
         /// and not in the column.
         var index: Int
+        /// How high the column went when the pointer came. It still counts
+        /// as the column after cards at the top have gone, so that the one
+        /// at the pointer stays with it.
+        fileprivate var ceiling: CGFloat
 
         /// How far the pointer is from the middle of the card that is out,
         /// in cards: about half a card at most.
@@ -27,7 +31,7 @@ struct ThumbnailSpread {
 
         /// The same place on another card.
         func moved(to index: Int) -> Focus {
-            Focus(position: position + CGFloat(index - self.index), level: level, index: index)
+            Focus(position: position + CGFloat(index - self.index), level: level, index: index, ceiling: ceiling)
         }
     }
 
@@ -59,6 +63,8 @@ struct ThumbnailSpread {
 
     private static let fullSize = ThumbnailLayout.cardSize(for: ThumbnailLayout.maximumPreviewSize)
     private static let tileSize = CGSize(width: fullSize.width * restingScale, height: fullSize.height * restingScale)
+    /// From the level of the pointer to the middle of a full-size card.
+    private static let outLift = (fullSize.height - ThumbnailLayout.toolbarHeight) / 2
     /// From the level of the pointer to the top of the card that is out.
     private static let outHeight = fullSize.height - ThumbnailLayout.toolbarHeight / 2
 
@@ -107,10 +113,10 @@ struct ThumbnailSpread {
             && point.y >= front.maxY - Self.slack && point.y <= top
     }
 
-    /// Everything the cards may cover, wherever the pointer is.
-    var bounds: CGRect {
+    /// Everything the cards may cover, wherever the pointer goes from `focus`.
+    func bounds(from focus: Focus?) -> CGRect {
         guard olderCount > 0 else { return front }
-        let highest = min(top + Self.outHeight + Self.tileSize.height, area.maxY - ThumbnailLayout.margin)
+        let highest = min(max(top, focus?.ceiling ?? top) + Self.outHeight + Self.tileSize.height, area.maxY - ThumbnailLayout.margin)
         return front.union(CGRect(
             x: front.minX,
             y: front.minY,
@@ -118,6 +124,8 @@ struct ThumbnailSpread {
             height: max(highest - front.minY, 0)
         ))
     }
+
+    var bounds: CGRect { bounds(from: nil) }
 
     // MARK: - Cards
 
@@ -131,15 +139,20 @@ struct ThumbnailSpread {
         // Small cards need not shrink as much as large ones.
         let resting = min(Self.tileSize.width / size.width, Self.tileSize.height / size.height, 1)
         var scale = resting
-        // The tops are evenly apart, or a taller card would cover a low one.
-        func lift(at scale: CGFloat) -> CGFloat { (Self.fullSize.height - size.height) * scale / 2 }
-        var level = restingLevel(at: CGFloat(index - 1)) + lift(at: resting)
+        // The tops are where those of full-size cards would be, or a larger
+        // card would cover a small one.
+        var level = restingLevel(at: CGFloat(index - 1)) + (Self.tileSize.height - size.height * resting) / 2
         if let focus {
             let distance = CGFloat(index) - 0.5 - focus.position
             let swelling = pow(Self.swelling(at: distance), 1.5)
-            scale = max(resting, min(resting + (1 - resting) * swelling, Self.largestScale))
-            level = focus.level + distance * strip
-                + shift(at: distance, ofCardOfHeight: size.height, lift: lift(at: scale))
+            func swollen(_ resting: CGFloat) -> CGFloat {
+                max(resting, min(resting + (1 - resting) * swelling, Self.largestScale))
+            }
+            scale = swollen(resting)
+            let spare = (Self.fullSize.height * swollen(Self.restingScale) - size.height * scale) / 2
+            // Right below the card that is out, a card shows at its bottom.
+            let side = distance > 0 ? 1 : 1 - 2 * min(Self.nearness(at: distance) * 1.6, 1)
+            level = focus.level + distance * strip + shift(at: distance) + spare * side
         }
         let shown = CGSize(width: size.width * scale, height: size.height * scale)
         level = min(level, area.maxY - ThumbnailLayout.margin - shown.height / 2)
@@ -165,12 +178,16 @@ struct ThumbnailSpread {
     /// is where the card that is out is, so that cards take turns there
     /// without a leap; farther away it makes way for that card, of which
     /// there is more above the pointer than below.
-    private func shift(at distance: CGFloat, ofCardOfHeight height: CGFloat, lift: CGFloat) -> CGFloat {
-        let outLift = (height - ThumbnailLayout.toolbarHeight) / 2
+    private func shift(at distance: CGFloat) -> CGFloat {
         let up = Self.outHeight + Self.tileSize.height / 4 - strip * 2
         let down = max(0, (60 - strip) * 1.2)
-        let near = (1 + cos(.pi * min(abs(distance) / 2.2, 1))) / 2
-        return outLift * near + ((distance > 0 ? up : -down) + lift) * (1 - near)
+        let near = Self.nearness(at: distance)
+        return Self.outLift * near + (distance > 0 ? up : -down) * (1 - near)
+    }
+
+    /// 1 at the pointer, falling smoothly to 0 a little over two cards away.
+    private static func nearness(at distance: CGFloat) -> CGFloat {
+        (1 + cos(.pi * min(abs(distance) / 2.2, 1))) / 2
     }
 
     /// The card at `index` at its full size, its buttons at the pointer. It
@@ -190,7 +207,7 @@ struct ThumbnailSpread {
     /// The middle of the card at `index` in the column, for a pointer there.
     func focus(on index: Int) -> Focus {
         let position = CGFloat(index - 1)
-        return Focus(position: position + 0.5, level: restingLevel(at: position), index: index)
+        return Focus(position: position + 0.5, level: restingLevel(at: position), index: index, ceiling: top)
     }
 
     // MARK: - Pointer
@@ -208,7 +225,7 @@ struct ThumbnailSpread {
     /// are left would not fit into the way that is left.
     func focus(at point: CGPoint, from previous: CGPoint? = nil, current: Focus? = nil) -> Focus? {
         guard olderCount > 0 else { return nil }
-        let highest = max(top, current?.level ?? top)
+        let highest = max(top, current?.ceiling ?? top)
         let level = min(point.y, highest)
         let base = restingLevel(at: -0.5)
         let last = CGFloat(olderCount)
@@ -216,20 +233,19 @@ struct ThumbnailSpread {
         var position: CGFloat
         if let current {
             position = current.position
-            let from = max(current.level, base)
-            let to = max(level, base)
-            if to < from {
-                position = min(position - (from - to) / strip, position * (to - base) / (from - base))
-            } else if from < top {
-                let to = min(to, top)
-                position = max(
-                    position + (to - from) / strip,
-                    last - (last - position) * (top - to) / (top - from)
-                )
-            }
-            // Above the column, the pointer can still go on to the last card.
-            if let previous, point.y > highest {
-                position += max(point.y - max(previous.y, highest), 0) / strip
+            // Past either end of the column there is a little room to go on
+            // to the last card there, if the pointer is not at it yet.
+            let floor = front.maxY - Self.slack
+            let summit = highest + base - floor
+            let from = current.level < highest ? current.level : max(previous?.y ?? highest, highest)
+            if level < current.level {
+                let left = max(level - floor, 0) / max(current.level - floor, 1)
+                position = min(position - (max(current.level, base) - max(level, base)) / strip, position * left)
+            } else if point.y > from {
+                let from = max(from, base)
+                let to = max(point.y, base)
+                let left = max(summit - to, 0) / max(summit - from, 1)
+                position = max(position + (to - from) / strip, last - (last - position) * left)
             }
             position = current.position
                 + (position - current.position) * Self.steepness(from: previous ?? point, to: point)
@@ -247,16 +263,20 @@ struct ThumbnailSpread {
                 index = current.index
             }
         }
-        let focus = Focus(position: position, level: level, index: index)
+        let focus = Focus(position: position, level: level, index: index, ceiling: highest)
         guard
             isInColumn(point, upTo: highest) || point.y > highest && isOnCard(point, focus: focus)
         else { return nil }
         return focus
     }
 
-    /// Whether `point` is on the card that is out.
+    /// Whether `point` is on the card that is out, or between it and the
+    /// edge of the screen.
     func isOnCard(_ point: CGPoint, focus: Focus) -> Bool {
-        outFrame(at: focus.index, focus: focus).insetBy(dx: -Self.slack, dy: -Self.slack).contains(point)
+        var card = outFrame(at: focus.index, focus: focus).insetBy(dx: -Self.slack, dy: -Self.slack)
+        card.size.width = card.maxX - area.minX
+        card.origin.x = area.minX
+        return card.contains(point)
     }
 
     /// Whether `point` is on any of the cards, or in the column. The corner
@@ -264,7 +284,7 @@ struct ThumbnailSpread {
     func contains(_ point: CGPoint, focus: Focus?) -> Bool {
         let corner = CGRect(x: area.minX, y: area.minY, width: front.maxX - area.minX, height: front.maxY - area.minY)
         return corner.insetBy(dx: -Self.slack, dy: -Self.slack).contains(point)
-            || isInColumn(point, upTo: max(top, focus?.level ?? top))
+            || isInColumn(point, upTo: max(top, focus?.ceiling ?? top))
             || focus.map { isOnCard(point, focus: $0) } == true
     }
 
