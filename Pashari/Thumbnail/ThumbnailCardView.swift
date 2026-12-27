@@ -76,7 +76,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         CALayer.withoutAnimation {
             setUpPaper(previewFrame: previewFrame)
             if let duration, let effectiveFormat {
-                setUpDurationTag(duration, format: effectiveFormat, in: previewFrame)
+                setUpDurationTag(duration, format: effectiveFormat)
             }
             setUpBadge()
         }
@@ -306,7 +306,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     /// A play mark (or "GIF") and the recording's length, in the bottom-right
     /// corner of the picture, as videos have in Photos.
-    private func setUpDurationTag(_ duration: TimeInterval, format: RecordingFormat, in pictureFrame: CGRect) {
+    private func setUpDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
         let tag = CALayer()
         tag.backgroundColor = CGColor(gray: 0, alpha: 0.6)
         tag.cornerRadius = 5

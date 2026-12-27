@@ -42,12 +42,6 @@ enum Preferences {
         )
     }
 
-    static func setRecordingAudio(_ audio: RecordingAudio, in defaults: UserDefaults = .standard) {
-        defaults.set(audio.systemAudio, forKey: recordSystemAudioKey)
-        defaults.set(audio.microphone, forKey: recordMicrophoneKey)
-        notifyRecordingAudioChanged(in: defaults)
-    }
-
     static func setRecordSystemAudio(_ enabled: Bool, in defaults: UserDefaults = .standard) {
         defaults.set(enabled, forKey: recordSystemAudioKey)
         notifyRecordingAudioChanged(in: defaults)
