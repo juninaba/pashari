@@ -300,26 +300,32 @@ extension TextRecognizerTests {
     }
 
     /// A match in the wrong place would leave the text readable.
-    @Test func redactsPersonalInfoOnEveryColumnCut() async throws {
-        let values = ["tanaka.ichiro@mail.example.co.jp", "090-1234-5678", "suzuki@example.com"]
-        let (image, spans) = makeWideImage(values) { index, width in
-            // Across the first cut, across the second one, and in the last column.
-            [CGFloat(Self.cut + 120) - width / 2, CGFloat(Self.wideWidth - Self.cut - 120) - width / 2, 2700][index]
+    @Test func redactsRepeatedTextOnEveryColumnCut() async throws {
+        let lines = Array(repeating: "Quarterly project report", count: 4)
+        let (image, spans) = makeWideImage(lines) { index, width in
+            // Source, first cut, second cut, last column.
+            [200, CGFloat(Self.cut + 120) - width / 2, CGFloat(Self.wideWidth - Self.cut - 120) - width / 2, 2500][index]
         }
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()))
-        await model.startSmartRedaction(.personalInfo)?.value
+        let first = spans[0]
+        let source = CGRect(
+            x: first.lowerBound / 2 - 5, y: 10, width: (first.upperBound - first.lowerBound) / 2 + 10, height: 30
+        )
+        model.tool = .redact
+        model.add(.redaction(source))
+        await model.startSmartRedaction()?.value
         #expect(model.redactionReview?.boxes.count == 3)
         model.applySmartRedaction()
 
-        let result = try model.flattened().image
+        let pixel = TestImages.pixelReader(for: try model.flattened().image)
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
         for (index, span) in spans.enumerated() {
             let y = 60 + index * 80 - 9
             for x in stride(from: Int(span.lowerBound) + 2, to: Int(span.upperBound) - 2, by: 5) {
-                #expect(TestImages.pixel(of: result, x: x, y: y) == black)
+                #expect(pixel(x, y) == black)
             }
             for x in [Int(span.lowerBound) - 30, Int(span.upperBound) + 30] {
-                #expect(TestImages.pixel(of: result, x: x, y: y) == TestImages.pixel(of: image, x: x, y: y))
+                #expect(pixel(x, y) == TestImages.pixel(of: image, x: x, y: y))
             }
         }
     }
@@ -331,8 +337,9 @@ extension TextRecognizerTests {
         }
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
         let source = CGRect(x: spans[0].lowerBound - 5, y: 15, width: spans[0].upperBound - spans[0].lowerBound + 10, height: 60)
+        model.tool = .redact
         model.add(.redaction(source))
-        await model.startSmartRedaction(.sameText(under: source))?.value
+        await model.startSmartRedaction()?.value
 
         let boxes = try #require(model.redactionReview?.boxes)
         let prefix = try #require(boxes.first)

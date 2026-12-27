@@ -26,11 +26,11 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             onRedo: { [weak self] in self?.canvas.redo(nil) },
             onRemoveBackground: { [weak self] in self?.removeBackground() },
             onKeepSubjects: { [weak self] in self?.keepSelectedSubjects() },
-            onSmartRedaction: { [weak self] search in
+            onFindSameText: { [weak self] in
                 guard let self else { return }
                 canvas.finishEditing()
                 window.makeFirstResponder(canvas)
-                model.startSmartRedaction(search)
+                model.startSmartRedaction()
             },
             onPin: { [weak self] in self?.pinToScreen() },
             onCopy: { [weak self] in self?.copyToClipboard() },

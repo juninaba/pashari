@@ -1,11 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// A search runs on the original pixels inside the current crop. Only the
-/// proposed rectangles, in editor coordinates, leave the recognition task.
-nonisolated enum SmartRedaction {
-    case personalInfo
-    case sameText(under: CGRect)
+/// Find other occurrences of the text under a redaction, using the original
+/// pixels in the current crop. Only rectangles leave the recognition task.
+nonisolated struct SmartRedaction {
+    let source: CGRect
 
     enum SearchError: Error {
         case noSourceText
@@ -14,11 +13,7 @@ nonisolated enum SmartRedaction {
     @concurrent
     func find(in image: CGImage, visibleRect: CGRect, excluding redactions: [CGRect]) async throws -> [CGRect] {
         let fragments = try TextRecognizer.fragments(in: image)
-        var names: [String] = []
-        if case .personalInfo = self {
-            names = await PersonNameFinder.names(in: TextRecognizer.assemble(fragments) ?? "")
-        }
-        return try boxes(in: fragments, visibleRect: visibleRect, excluding: redactions, image: image, names: names) {
+        return try boxes(in: fragments, visibleRect: visibleRect, excluding: redactions) {
             TextRecognizer.characterBoxes(for: $0, in: image)
         }
     }
@@ -27,42 +22,23 @@ nonisolated enum SmartRedaction {
         in fragments: [TextRecognizer.Fragment],
         visibleRect: CGRect,
         excluding redactions: [CGRect],
-        image: CGImage? = nil,
-        names: [String] = [],
         characterBoxes: (TextRecognizer.Fragment) -> [CGRect]? = { _ in nil }
     ) throws -> [CGRect] {
         let groups = TextRecognizer.rows(in: fragments).flatMap { self.groups(in: $0, crop: visibleRect) }
         let lines = try groups.map { group in
             try Task.checkCancellation()
-            return SearchText(group, for: self, crop: visibleRect, characterBoxes: characterBoxes)
+            return SearchText(group, source: source, crop: visibleRect, characterBoxes: characterBoxes)
         }
-        let found: [[SameTextSearch.Match]]
-        switch self {
-        case .personalInfo:
-            let texts = lines.map { (String($0.characters), $0.frame) }
-            found = try zip(texts, PersonalInfoDetector().ranges(in: texts, names: names)).map { line, matches in
-                let text = line.0
-                return matches.map {
-                    let start = text.distance(from: text.startIndex, to: $0.lowerBound)
-                    return .init(range: start..<start + text.distance(from: $0.lowerBound, to: $0.upperBound))
-                }
-            }
-        case .sameText:
-            let terms = Set(lines.compactMap(\.sourceText))
-            guard !terms.isEmpty else { throw SearchError.noSourceText }
-            let searches = terms.map(SameTextSearch.init)
-            found = try lines.map { line in
-                try Task.checkCancellation()
-                return SameTextSearch.merged(searches.flatMap { $0.matches(in: line.characters) })
-            }
-        }
+        let terms = Set(lines.compactMap(\.sourceText))
+        guard !terms.isEmpty else { throw SearchError.noSourceText }
+        let searches = terms.map(SameTextSearch.init)
 
         var results: [CGRect] = []
-        for (var line, matches) in zip(lines, found) {
+        for var line in lines {
             try Task.checkCancellation()
+            let matches = SameTextSearch.merged(searches.flatMap { $0.matches(in: line.characters) })
             for reading in matches {
-                guard let match = line.match(for: reading.range, search: self, image: image, characterBoxes: characterBoxes)
-                else { continue }
+                guard let match = line.match(for: reading.range, characterBoxes: characterBoxes) else { continue }
                 var rect = Self.imageRect(match.bounds, in: visibleRect)
                 let letterWidth = rect.height * 0.25
                 rect.origin.x -= CGFloat(reading.lostBefore) * letterWidth
@@ -86,10 +62,8 @@ nonisolated enum SmartRedaction {
     }
 
     private func groups(in row: [TextRecognizer.Fragment], crop: CGRect) -> [[TextRecognizer.Fragment]] {
-        let maxGap: CGFloat = switch self {
-        case .personalInfo: 3
-        case .sameText: 8 // First and last names can occupy separate fields.
-        }
+        // First and last names can occupy separate fields.
+        let maxGap: CGFloat = 8
         var groups: [[TextRecognizer.Fragment]] = []
         for fragment in row {
             if let previous = groups.last?.last, Self.gap(from: previous, to: fragment, in: crop) <= maxGap {
@@ -116,34 +90,24 @@ nonisolated enum SmartRedaction {
 /// the original text so Vision can locate the first and last characters.
 private nonisolated struct SearchText {
     private(set) var characters: [Character] = []
-    let frame: CGRect
     private let fragments: [TextRecognizer.Fragment]
     private var positions: [(fragment: Int, index: String.Index)] = []
     private var sourceRange: Range<Int>?
     private var cachedBoxes: [Int: [CGRect]] = [:]
 
     init(
-        _ fragments: [TextRecognizer.Fragment], for search: SmartRedaction, crop: CGRect,
+        _ fragments: [TextRecognizer.Fragment], source: CGRect, crop: CGRect,
         characterBoxes: (TextRecognizer.Fragment) -> [CGRect]?
     ) {
         self.fragments = fragments
-        frame = SmartRedaction.imageRect(fragments[0].bounds, in: crop)
         var previous: Character?
         for (number, fragment) in fragments.enumerated() {
             let part = fragment.text
-            let covered: Range<String.Index>?
-            if case .sameText(let source) = search {
-                covered = fragment.range(under: source, in: crop) {
-                    boxes(for: number, using: characterBoxes)
-                }
-            } else {
-                covered = nil
+            let covered = fragment.range(under: source, in: crop) {
+                boxes(for: number, using: characterBoxes)
             }
             // Vision splits a phrase at gaps of up to about one line height.
-            var isColumn = false
-            if case .sameText = search, number > 0 {
-                isColumn = SmartRedaction.gap(from: fragments[number - 1], to: fragment, in: crop) > 1.5
-            }
+            let isColumn = number > 0 && SmartRedaction.gap(from: fragments[number - 1], to: fragment, in: crop) > 1.5
             var separated = true
             for index in part.indices {
                 let character = part[index]
@@ -154,7 +118,7 @@ private nonisolated struct SearchText {
                 // Keep boundaries between English words. Vision may insert
                 // spaces where a Japanese name switches scripts, or split an email.
                 let startsColumn = isColumn && positions.last?.fragment != number
-                if case .sameText = search, separated, let previous {
+                if separated, let previous {
                     let left = startsColumn ? SameTextSearch.fold(previous) : previous
                     let right = startsColumn ? SameTextSearch.fold(character) : character
                     separated = left.isASCII && right.isASCII && !"@.".contains(left) && !"@.".contains(right)
@@ -166,11 +130,7 @@ private nonisolated struct SearchText {
                 if covered?.contains(index) == true {
                     sourceRange = (sourceRange?.lowerBound ?? positions.count)..<(positions.count + 1)
                 }
-                if case .sameText = search {
-                    characters.append(SameTextSearch.fold(character))
-                } else {
-                    characters.append(character)
-                }
+                characters.append(SameTextSearch.fold(character))
                 positions.append((number, index))
                 previous = character
                 separated = false
@@ -198,67 +158,6 @@ private nonisolated struct SearchText {
         var startsInsideWord = false
         var endsInsideWord = false
 
-        /// Find vertical strips of background between adjacent characters.
-        private func gaps(
-            in image: CGImage, from left: CGFloat, to right: CGFloat, aboveComma: Bool = false
-        ) -> [Range<Int>] {
-            let height = CGFloat(image.height)
-            let area = CGRect(
-                x: left, y: (1 - bounds.maxY) * height,
-                width: right - left, height: bounds.height * height * (aboveComma ? 0.5 : 1)
-            ).integral
-            guard let strip = image.cropping(to: area),
-                  let context = CGContext(
-                    data: nil, width: strip.width, height: strip.height, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                  ), let pixels = context.data?.assumingMemoryBound(to: UInt8.self)
-            else { return [] }
-            context.draw(strip, in: CGRect(x: 0, y: 0, width: strip.width, height: strip.height))
-            let stride = context.bytesPerRow
-            let origin = max(0, Int(area.minX))
-            return withExtendedLifetime(context) {
-                (0..<strip.width).split { x in
-                    // Compare adjacent rows so a gentle background gradient
-                    // doesn't look like a stroke of text.
-                    (1..<strip.height).contains { y in
-                        let offset = y * stride + x * 4
-                        return (offset..<offset + 4).contains { abs(Int(pixels[$0]) - Int(pixels[$0 - stride])) > 4 }
-                    }
-                }.map { (origin + $0.startIndex)..<(origin + $0.endIndex) }
-            }
-        }
-
-        /// After a comma the normal padding can obscure the previous
-        /// field. Stop at the gap before the first digit.
-        mutating func alignLeftEdge(before firstCharacter: CGRect, in image: CGImage) {
-            let width = CGFloat(image.width)
-            let lineHeight = bounds.height * CGFloat(image.height)
-            let left = bounds.minX * width
-            let right = min(firstCharacter.midX * width, left + lineHeight * 0.25)
-            let start = left - lineHeight * 0.75
-            // The blank area above the comma is wider than the narrow
-            // gaps between digits, even in small type.
-            let spaces = gaps(in: image, from: start, to: right, aboveComma: true)
-            guard let gap = spaces.max(by: { $0.count < $1.count }) else { return }
-            let edge = CGFloat(gap.lowerBound + gap.upperBound) / 2 / width
-            bounds.size.width = bounds.maxX - edge
-            bounds.origin.x = edge
-            startsInsideWord = true
-        }
-
-        mutating func alignRightEdge(after lastCharacter: CGRect, in image: CGImage) {
-            let width = CGFloat(image.width)
-            let lineHeight = bounds.height * CGFloat(image.height)
-            let right = bounds.maxX * width
-            let left = max(lastCharacter.midX * width, right - lineHeight * 0.4)
-            let gaps = gaps(in: image, from: left, to: right + lineHeight * 0.3)
-            guard let gap = gaps.max(by: { $0.count < $1.count }),
-                  CGFloat(gap.count) >= max(2, lineHeight * 0.12) else { return }
-            let edge = CGFloat(gap.lowerBound + gap.upperBound) / 2
-            bounds.size.width = edge / width - bounds.minX
-            endsInsideWord = true
-        }
-
         /// Leave room for imprecise OCR without padding over the next character.
         func padded(_ rect: CGRect) -> CGRect {
             let dx = max(2, rect.height * 0.25)
@@ -270,8 +169,7 @@ private nonisolated struct SearchText {
     }
 
     mutating func match(
-        for range: Range<Int>, search: SmartRedaction, image: CGImage?,
-        characterBoxes: (TextRecognizer.Fragment) -> [CGRect]?
+        for range: Range<Int>, characterBoxes: (TextRecognizer.Fragment) -> [CGRect]?
     ) -> Match? {
         // A word's midpoint can lie outside the source when only a prefix
         // is covered. Exclude that occurrence by its text position.
@@ -286,7 +184,7 @@ private nonisolated struct SearchText {
             let end = index == last.fragment ? text.index(after: last.index) : text.endIndex
             let partialStart = text[..<start].last.map { $0.isLetter || $0.isNumber } ?? false
             let partialEnd = text[end...].first.map { $0.isLetter || $0.isNumber } ?? false
-            if case .sameText = search, partialStart || partialEnd {
+            if partialStart || partialEnd {
                 if partialStart { match.startsInsideWord = true }
                 if partialEnd { match.endsInsideWord = true }
                 let characters = boxes(for: index, using: characterBoxes)
@@ -298,14 +196,6 @@ private nonisolated struct SearchText {
             } else {
                 guard let part = fragment.bounds(for: start..<end) else { return nil }
                 match.bounds = match.bounds.union(part)
-                if case .personalInfo = search, let image, text[..<start].last == ",", text[start].isNumber,
-                   let digit = fragment.bounds(for: start..<text.index(after: start)) {
-                    match.alignLeftEdge(before: digit, in: image)
-                }
-                if case .personalInfo = search, end < text.endIndex, let image,
-                   let lastCharacter = fragment.bounds(for: text.index(before: end)..<end) {
-                    match.alignRightEdge(after: lastCharacter, in: image)
-                }
             }
         }
         return match

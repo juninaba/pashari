@@ -8,7 +8,7 @@ struct EditorToolbarView: View {
     let onRedo: () -> Void
     let onRemoveBackground: () -> Void
     let onKeepSubjects: () -> Void
-    let onSmartRedaction: (SmartRedaction) -> Void
+    let onFindSameText: () -> Void
     let onPin: () -> Void
     let onCopy: () -> Void
     let onSave: () -> Void
@@ -45,21 +45,10 @@ struct EditorToolbarView: View {
             }
         }
         if model.tool == .redact || model.redactionSource != nil {
-            Button {
-                onSmartRedaction(.personalInfo)
-            } label: {
-                Label(String(localized: "Find Personal Info"), systemImage: "sparkles")
-            }
-            .buttonStyle(PillButtonStyle(isProminent: false))
-            .help(String(localized: "Find email addresses, phone numbers and postal addresses on this Mac"))
-            Button(String(localized: "Find Same Text")) {
-                if let source = model.redactionSource {
-                    onSmartRedaction(.sameText(under: source))
-                }
-            }
-            .buttonStyle(PillButtonStyle(isProminent: false))
-            .disabled(model.redactionSource == nil)
-            .help(String(localized: "Draw or select a black box to find the same text elsewhere"))
+            Button(String(localized: "Find Same Text"), action: onFindSameText)
+                .buttonStyle(PillButtonStyle(isProminent: false))
+                .disabled(model.redactionSource == nil)
+                .help(String(localized: "Draw or select a black box to find the same text elsewhere"))
         } else if model.tool == .eyedropper {
             group {
                 EyedropperControls(eyedropper: model.eyedropper)
