@@ -117,13 +117,9 @@ struct ThumbnailDoubleClickTests {
         try pile.spread(at: 1)
         // The views of the card that is out have arrived; its photo is still
         // on its way, over the newest card.
-        let out = pile.cards[1]
-        CALayer.withoutAnimation {
-            out.paper.transform = CATransform3DMakeTranslation(0, pile.cards[0].frame.minY - out.frame.minY, 0)
-        }
-        CATransaction.flush()
+        pile.showOutCardOverTheNewest()
         let photo = pile.point(on: pile.cards[0])
-        #expect(pile.hit(photo) === out.previewView)
+        #expect(pile.hit(photo) === pile.cards[1].previewView)
 
         try pile.click(at: photo, count: 1)
         try pile.click(at: photo, count: 2)
@@ -255,6 +251,7 @@ struct ThumbnailDoubleClickTests {
     }
 
     @Test func aPhotoThatFadesAwayDoesNotOpenNorDoesTheOneUnderIt() async throws {
+        guard !ThumbnailMotion.isReduced else { return }
         let pile = try Pile(of: 2)
         defer { pile.clear() }
         let photo = pile.point(on: pile.cards[0])
@@ -269,6 +266,26 @@ struct ThumbnailDoubleClickTests {
 
         #expect(try await pile.opened().isEmpty)
         #expect(pile.controller.cards.count == 1)
+    }
+
+    /// Closed on its way, a photo fades where it shows, not where it was
+    /// going.
+    @Test func nothingOpensUnderAPhotoThatFadesAwayOnItsWay() async throws {
+        guard !ThumbnailMotion.isReduced else { return }
+        let pile = try Pile(of: 3)
+        defer { pile.clear() }
+        try pile.spread(at: 1)
+        pile.showOutCardOverTheNewest()
+        // Near the edge, which the fading photo shrinks away from.
+        let edge = pile.point(at: CGPoint(x: 0.03, y: 0.6), on: pile.cards[0])
+        #expect(pile.hit(edge) === pile.cards[1].previewView)
+        pile.cards[1].onClose?()
+        #expect(pile.hit(edge) === pile.cards[0].previewView)
+
+        try pile.click(at: edge, count: 1)
+        try pile.click(at: edge, count: 2)
+
+        #expect(try await pile.opened().isEmpty)
     }
 }
 
@@ -342,6 +359,13 @@ private final class Pile {
         settle()
         try #require(stack.outCard === cards[index])
         return panel.convertPoint(fromScreen: point)
+    }
+
+    /// Holds the photo of the second card, as if on its way, over the first.
+    func showOutCardOverTheNewest() {
+        let height = cards[0].frame.minY - cards[1].frame.minY
+        CALayer.withoutAnimation { cards[1].paper.transform = CATransform3DMakeTranslation(0, height, 0) }
+        CATransaction.flush()
     }
 
     func movePointer(to point: CGPoint) throws {

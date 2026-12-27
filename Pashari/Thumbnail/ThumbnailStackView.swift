@@ -172,8 +172,9 @@ final class ThumbnailStackView: NSView {
     /// the window. None does where a card is fading away: that is the one
     /// the user sees there, not the card coming up under it.
     private func photo(at location: NSPoint) -> ThumbnailCardView? {
+        let point = convert(location, from: nil)
         let isOnLeavingCard = subviews.contains {
-            ($0 as? ThumbnailCardView)?.isLeaving == true && $0.frame.contains(convert(location, from: nil))
+            ($0 as? ThumbnailCardView)?.leavingFrame?.contains(point) == true
         }
         guard !isOnLeavingCard, let hit = hitTest(superview?.convert(location, from: nil) ?? location) else {
             return nil
