@@ -61,8 +61,6 @@ struct ThumbnailSpread {
     private static let tileSize = CGSize(width: fullSize.width * restingScale, height: fullSize.height * restingScale)
     /// From the level of the pointer to the top of the card that is out.
     private static let outHeight = fullSize.height - ThumbnailLayout.toolbarHeight / 2
-    /// From the level of the pointer to the middle of the card that is out.
-    private static let outLift = outHeight - fullSize.height / 2
 
     /// The height there is for the column.
     private static func room(aboveCardOfHeight height: CGFloat, in area: CGRect) -> CGFloat {
@@ -133,12 +131,15 @@ struct ThumbnailSpread {
         // Small cards need not shrink as much as large ones.
         let resting = min(Self.tileSize.width / size.width, Self.tileSize.height / size.height, 1)
         var scale = resting
-        var level = restingLevel(at: CGFloat(index - 1))
+        // The tops are evenly apart, or a taller card would cover a low one.
+        func lift(at scale: CGFloat) -> CGFloat { (Self.fullSize.height - size.height) * scale / 2 }
+        var level = restingLevel(at: CGFloat(index - 1)) + lift(at: resting)
         if let focus {
             let distance = CGFloat(index) - 0.5 - focus.position
             let swelling = pow(Self.swelling(at: distance), 1.5)
             scale = max(resting, min(resting + (1 - resting) * swelling, Self.largestScale))
-            level = focus.level + distance * strip + shift(at: distance)
+            level = focus.level + distance * strip
+                + shift(at: distance, ofCardOfHeight: size.height, lift: lift(at: scale))
         }
         let shown = CGSize(width: size.width * scale, height: size.height * scale)
         level = min(level, area.maxY - ThumbnailLayout.margin - shown.height / 2)
@@ -164,11 +165,12 @@ struct ThumbnailSpread {
     /// is where the card that is out is, so that cards take turns there
     /// without a leap; farther away it makes way for that card, of which
     /// there is more above the pointer than below.
-    private func shift(at distance: CGFloat) -> CGFloat {
+    private func shift(at distance: CGFloat, ofCardOfHeight height: CGFloat, lift: CGFloat) -> CGFloat {
+        let outLift = (height - ThumbnailLayout.toolbarHeight) / 2
         let up = Self.outHeight + Self.tileSize.height / 4 - strip * 2
         let down = max(0, (60 - strip) * 1.2)
         let near = (1 + cos(.pi * min(abs(distance) / 2.2, 1))) / 2
-        return Self.outLift * near + (distance > 0 ? up : -down) * (1 - near)
+        return outLift * near + ((distance > 0 ? up : -down) + lift) * (1 - near)
     }
 
     /// The card at `index` at its full size, its buttons at the pointer. It
@@ -200,31 +202,39 @@ struct ThumbnailSpread {
     /// through the cards as it moves up and down, wherever it is on them and
     /// however slowly. Sideways, along the buttons, it stays at the card.
     ///
-    /// When cards have come or gone, the one at the pointer may be another
-    /// than the one that belongs there. It stays, and the column catches up
-    /// little by little as the pointer moves.
+    /// The one at the pointer need not be the one that belongs there: cards
+    /// may have come or gone, or the pointer came at a slant. The next one
+    /// is never farther away than usual then, and closer if the cards that
+    /// are left would not fit into the way that is left.
     func focus(at point: CGPoint, from previous: CGPoint? = nil, current: Focus? = nil) -> Focus? {
         guard olderCount > 0 else { return nil }
         let highest = max(top, current?.level ?? top)
         let level = min(point.y, highest)
-        func evenPosition(at level: CGFloat) -> CGFloat { (level - restingLevel(at: -0.5)) / strip }
-
+        let base = restingLevel(at: -0.5)
         let last = CGFloat(olderCount)
-        let even = evenPosition(at: level)
-        var position = even
+
+        var position: CGFloat
         if let current {
-            if level == current.level {
-                position = current.position
-            } else {
-                let drift = current.position - evenPosition(at: current.level)
-                let caughtUp = 0.6 * abs(level - current.level) / strip
-                position += drift > 0 ? max(drift - caughtUp, 0) : min(drift + caughtUp, 0)
-                // Both ends can be reached all the same.
-                position = max(position, last - 2.5 * max(last - even, 0))
-                position = min(position, 2.5 * max(even, 0))
-                position = current.position
-                    + (position - current.position) * Self.steepness(from: previous ?? point, to: point)
+            position = current.position
+            let from = max(current.level, base)
+            let to = max(level, base)
+            if to < from {
+                position = min(position - (from - to) / strip, position * (to - base) / (from - base))
+            } else if from < top {
+                let to = min(to, top)
+                position = max(
+                    position + (to - from) / strip,
+                    last - (last - position) * (top - to) / (top - from)
+                )
             }
+            // Above the column, the pointer can still go on to the last card.
+            if let previous, point.y > highest {
+                position += max(point.y - max(previous.y, highest), 0) / strip
+            }
+            position = current.position
+                + (position - current.position) * Self.steepness(from: previous ?? point, to: point)
+        } else {
+            position = (level - base) / strip
         }
         position = min(max(position, 0), last)
 

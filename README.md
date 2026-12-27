@@ -86,7 +86,7 @@ Shortcuts → Screenshots**.
 Hover over the pile to spread it out. The newest thumbnail stays where it
 is, and the older ones line up above it. Run the pointer up the column and
 it swells like the Dock: each capture grows to full size as you pass. Stop
-at one and its buttons appear, with **Copy** right under the pointer.
+at one and its buttons appear, level with the pointer.
 
 Up to 24 captures spread out, fewer on a small screen. The badge counts the
 whole pile. As you dismiss thumbnails, older ones come into view.

@@ -263,28 +263,46 @@ struct ThumbnailSpreadTests {
     }
 
     /// Cards that have come or gone leave the column out of step with the
-    /// pointer. It catches up without ever going against the pointer.
-    @Test func theColumnCatchesUpWithThePointerAndNeverRunsAgainstIt() throws {
+    /// pointer. The next card is no farther away for that, and both ends
+    /// can still be reached.
+    @Test(arguments: [(9, 4, 3), (9, 4, 5), (9, 4, 8), (9, 4, 1), (5, 7, 4), (3, 7, 1)])
+    func theColumnCatchesUpWithThePointerAndNeverRunsAgainstIt(count: Int, level: Int, index: Int) throws {
         let area = CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let sizes = Array(repeating: CGSize(width: 256, height: 204), count: 9)
-        let spread = try #require(ThumbnailSpread(cardSizes: sizes, in: area))
+        let size = CGSize(width: 256, height: 204)
+        let spread = try #require(ThumbnailSpread(cardSizes: Array(repeating: size, count: count), in: area))
+        let before = try #require(ThumbnailSpread(cardSizes: Array(repeating: size, count: 9), in: area))
         let x = spread.front.minX + 200
+        let start = before.focus(on: level).moved(to: index)
 
-        for (moved, direction) in [(3, 1.0), (5, 1.0), (3, -1.0), (5, -1.0)] {
-            var focus = spread.focus(on: 4).moved(to: moved)
+        for direction in [1.0, -1.0] as [CGFloat] {
+            var focus = start
             var pointer = CGPoint(x: x, y: focus.level)
             // Nothing happens until the pointer moves.
             #expect(spread.focus(at: pointer, from: pointer, current: focus) == focus)
+            var travel: CGFloat = 0
             while true {
                 let next = CGPoint(x: x, y: pointer.y + direction)
-                guard next.y > spread.front.maxY, next.y < spread.focus(on: 8).level else { break }
-                let nextFocus = try #require(spread.focus(at: next, from: pointer, current: focus))
-                let isAtEnd = nextFocus.position == 0
-                #expect((nextFocus.position - focus.position) * direction > 0 || isAtEnd)
-                #expect(abs(nextFocus.position - focus.position) < 0.1)
+                guard next.y > spread.front.maxY,
+                      let nextFocus = spread.focus(at: next, from: pointer, current: focus)
+                else { break }
+                #expect((nextFocus.position - focus.position) * direction >= 0)
+                travel = nextFocus.index == focus.index ? travel + 1 : 0
+                #expect(travel <= 66 || nextFocus.index == (direction > 0 ? count - 1 : 1))
                 (pointer, focus) = (next, nextFocus)
             }
-            #expect(focus.index == (direction > 0 ? 8 : 1))
+            #expect(focus.index == (direction > 0 ? count - 1 : 1))
+        }
+    }
+
+    /// A low card is not lost behind a taller one, however close they are.
+    @Test func everyCardShowsAStripOfItsTop() throws {
+        let area = CGRect(x: 0, y: 0, width: 1440, height: 640)
+        for low in 1...10 {
+            var sizes = Array(repeating: CGSize(width: 256, height: 204), count: 12)
+            sizes[low].height = 92
+            let spread = try #require(ThumbnailSpread(cardSizes: sizes, in: area))
+            let tops = sizes.indices.dropFirst().map { spread.placement(at: $0, focus: nil).scaledFrame.maxY }
+            #expect(zip(tops, tops.dropFirst()).allSatisfy { $1 - $0 > 15.9 })
         }
     }
 
@@ -308,6 +326,19 @@ struct ThumbnailSpreadTests {
         #expect(try end(across: 3, up: 3).position == straight)
         // Along the buttons, it need not be level.
         #expect(try end(across: 3, up: 0.6).index == 2)
+
+        // Having come to the top nearly level, it can still go on to the
+        // last card, and does not turn to it on the way back.
+        var focus = spread.focus(on: 7)
+        var pointer = CGPoint(x: spread.front.minX + 20, y: focus.level)
+        for (across, up, count) in [(3, 1, 70), (0, 1, 80), (0, -1, 70)] as [(CGFloat, CGFloat, Int)] {
+            for _ in 0..<count {
+                let next = CGPoint(x: pointer.x + across, y: pointer.y + up)
+                focus = try #require(spread.focus(at: next, from: pointer, current: focus))
+                pointer = next
+            }
+            #expect(focus.index == (across > 0 ? 7 : 8))
+        }
     }
 
     @Test func cardsSwellTowardsThePointerAndStillShowPastTheOneThatIsOut() throws {
@@ -1080,6 +1111,8 @@ struct ThumbnailControllerTests {
         let stack = try #require(cards[0].superview as? ThumbnailStackView)
         let panel = try #require(stack.window)
         stack.pointerLocation = { CGPoint(x: -10_000, y: -10_000) }
+        // Long enough for Close to take a click.
+        try await Task.sleep(for: .seconds(ThumbnailButton.discardingDelay + 0.05))
         cards.forEach { $0.finishMoving() }
         CATransaction.flush()
         let frontClose = try #require(
@@ -1114,7 +1147,6 @@ struct ThumbnailControllerTests {
         let target = try #require(stack.superview).convert(point, from: nil)
         let nextClose = try #require(stack.hitTest(target) as? ThumbnailButton)
         #expect(nextClose !== frontClose)
-        // Long enough for Close to take a click of its own.
         try await Task.sleep(for: .seconds(ThumbnailButton.discardingDelay + 0.05))
         NSApp.postEvent(try mouse(.leftMouseUp, clickCount: 2), atStart: false)
         nextClose.mouseDown(with: try mouse(.leftMouseDown, clickCount: 2))
@@ -1702,7 +1734,8 @@ struct ThumbnailControllerTests {
         settle(cards)
         let start = stack.pointerLocation()
         #expect(!cards[2].showsButtons)
-        // A click there is one on the photo.
+        // A click there is one on the photo, and VoiceOver finds no buttons.
+        #expect(try closeButton(of: cards[2]).isHiddenOrHasHiddenAncestor)
         #expect(hit(start, in: stack) === cards[2].previewView)
 
         try await waitForButtons(of: cards[2])
@@ -1761,10 +1794,10 @@ struct ThumbnailControllerTests {
         settle(cards)
         try await waitForButtons(of: cards[2])
         let closeButton = try closeButton(of: cards[2])
-        let point = stack.pointerLocation()
+        var point = stack.pointerLocation()
         #expect(hit(point, in: stack) === closeButton)
 
-        func click() throws {
+        func click(_ button: ThumbnailButton) throws {
             func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
                 try #require(NSEvent.mouseEvent(
                     with: type,
@@ -1779,19 +1812,31 @@ struct ThumbnailControllerTests {
                 ))
             }
             NSApp.postEvent(try mouse(.leftMouseUp), atStart: false)
-            closeButton.mouseDown(with: try mouse(.leftMouseDown))
+            button.mouseDown(with: try mouse(.leftMouseDown))
             // That of an ignored click is still waiting.
             _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .default, dequeue: true)
         }
         // As if it had just come up, however long the test took to get here.
         cards[2].showsButtons = false
         cards[2].showsButtons = true
-        try click()
+        settle(cards)
+        try click(closeButton)
         #expect(controller.cards.contains { $0 === cards[2] })
 
         try await Task.sleep(for: .seconds(ThumbnailButton.discardingDelay + 0.05))
-        try click()
+        try click(closeButton)
         #expect(!controller.cards.contains { $0 === cards[2] })
+
+        // Nor on a new capture that comes up under the pointer.
+        controller.show(largeScreenshot())
+        let newest = try #require(controller.cards.first)
+        settle(controller.cards)
+        let frame = panel.convertToScreen(newest.frame)
+        point = CGPoint(x: frame.minX + 235, y: frame.minY + 18)
+        let newClose = try self.closeButton(of: newest)
+        #expect(hit(point, in: stack) === newClose)
+        try click(newClose)
+        #expect(controller.cards.first === newest)
     }
 
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
@@ -1831,6 +1876,31 @@ struct ThumbnailControllerTests {
             #expect(try contrast(colors.ink, opacity: CGFloat(ThumbnailButton.faintOpacity), on: colors.paper) >= 3)
             #expect(try contrast(colors.warning, opacity: 1, on: colors.paper) >= 3)
         }
+    }
+
+    @Test func aHiddenCardShowsOnceItHasRisenInThePile() throws {
+        let (controller, stack, cards) = try makeStack(of: 6)
+        defer {
+            while let card = controller.cards.first { close(card) }
+        }
+        _ = stack
+        #expect(cards.map(\.paper.opacity) == [1, 1, 1, 1, 1, 0])
+        close(cards[0])
+        #expect(cards[5].paper.opacity == 1)
+    }
+
+    /// No exit comes for the pointer while it drags the picture away.
+    @Test func theButtonsAreFaintAgainAfterADrag() throws {
+        let (controller, stack, cards) = try makeStack(of: 1)
+        defer { close(cards[0]) }
+        _ = controller
+        let frame = try #require(stack.window).convertToScreen(cards[0].frame)
+        try #require(!frame.contains(NSEvent.mouseLocation))
+        let button = try closeButton(of: cards[0])
+        cards[0].mouseEntered(with: try mouseMovedEvent())
+        #expect(!button.isFaint)
+        cards[0].previewView.dragDidEnd(operation: [])
+        #expect(button.isFaint || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
     }
 
     @Test func aPhotoCanBeTakenByItsPaper() throws {

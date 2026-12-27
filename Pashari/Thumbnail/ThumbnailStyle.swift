@@ -71,15 +71,14 @@ enum ThumbnailMotion {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
-    /// A spring that settles quickly. `bouncy` makes it overshoot a little
-    /// more, for a new card popping up.
-    static func spring(keyPath: String, from: Any?, to: Any?, bouncy: Bool = false) -> CASpringAnimation {
+    /// A spring that overshoots a little, for something popping up.
+    static func spring(keyPath: String, from: Any?, to: Any?) -> CASpringAnimation {
         let animation = CASpringAnimation(keyPath: keyPath)
         animation.fromValue = from
         animation.toValue = to
         animation.mass = 1
-        animation.stiffness = bouncy ? 260 : 230
-        animation.damping = bouncy ? 15 : 24
+        animation.stiffness = 260
+        animation.damping = 15
         animation.duration = animation.settlingDuration
         return animation
     }

@@ -88,7 +88,10 @@ final class ThumbnailStackView: NSView {
         for card in arriving {
             // The pointer may have left during the drag without a word: no
             // exit comes while the mouse button is down.
-            card.previewView.onDragEnd = { [weak self] in self?.updateHoverTracking() }
+            card.previewView.onDragEnd = { [weak self, weak card] in
+                card?.refreshHover()
+                self?.updateHoverTracking()
+            }
             card.onMenuEnd = { [weak self] in self?.updateHoverTracking() }
         }
         // Newer cards lie on top of older ones.

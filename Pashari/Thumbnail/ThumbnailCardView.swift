@@ -65,6 +65,8 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     var showsButtons = true {
         didSet {
             guard showsButtons != oldValue else { return }
+            // Hidden, they are out of reach for clicks and VoiceOver.
+            toolbar.isHidden = !showsButtons || showsFeedback
             actionButtons.forEach { $0.isShown = showsButtons }
             updatePreviewToolTip()
         }
@@ -75,14 +77,20 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     var isQuiet = false {
         didSet {
             guard isQuiet != oldValue else { return }
-            if isQuiet, let window {
-                let pointer = window.convertPoint(fromScreen: NSEvent.mouseLocation)
-                isPointerInside = bounds.contains(convert(pointer, from: nil))
-            }
-            updateQuiet()
+            refreshHover()
         }
     }
     private var isPointerInside = false
+
+    /// Dragging and menus can skip the pointer's exit.
+    func refreshHover() {
+        if let window {
+            let pointer = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+            isPointerInside = bounds.contains(convert(pointer, from: nil))
+        }
+        updateQuiet()
+        actionButtons.forEach { $0.refreshHover() }
+    }
 
     private func updateQuiet() {
         let isFaint = isQuiet && !isPointerInside
@@ -202,10 +210,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard !isLeaving, !showsFeedback, let hit = super.hitTest(point) else { return nil }
         // The photo can be taken by its paper too.
-        if hit === self || !showsButtons && hit is ThumbnailButton {
-            return previewView
-        }
-        return hit
+        return hit === self ? previewView : hit
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -260,7 +265,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             activeMenu = nil
         }
         isShowingMenu = false
-        actionButtons.forEach { $0.refreshHover() }
+        refreshHover()
         onMenuEnd?()
     }
 
@@ -503,8 +508,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
                 ThumbnailMotion.spring(
                     keyPath: "transform.scale",
                     from: 0.4,
-                    to: 1,
-                    bouncy: true
+                    to: 1
                 ),
                 forKey: "pop"
             )
@@ -540,6 +544,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         if movingViews {
             setFrameOrigin(placement.frame.origin)
         }
+        setHidden(placement.isHidden, animated: animated)
         let place = Pose(
             placement.frame.midX,
             placement.frame.midY,
@@ -555,7 +560,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         }
         hasGrip = grip
         target = place
-        setHidden(placement.isHidden, animated: animated)
         if animated, !ThumbnailMotion.isReduced {
             show(shown)
         } else {
@@ -782,7 +786,7 @@ final class ThumbnailButton: NSButton {
     /// Whether it throws the capture away, which cannot be undone.
     private let isDiscarding: Bool
     private let handler: () -> Void
-    private var appearedAt: CFTimeInterval?
+    private var appearedAt = CACurrentMediaTime()
     /// How long a button that discards has to show before it can be pressed:
     /// it may come up right under a pointer about to click the photo.
     static let discardingDelay: CFTimeInterval = 0.15
@@ -911,7 +915,7 @@ final class ThumbnailButton: NSButton {
         // takes this one's place once it goes: Close would then throw away
         // a capture nobody meant to.
         guard isEnabled, event.clickCount < 2, let window else { return }
-        if isDiscarding, let appearedAt, CACurrentMediaTime() - appearedAt < Self.discardingDelay {
+        if isDiscarding, CACurrentMediaTime() - appearedAt < Self.discardingDelay {
             return
         }
         var isOver = true
