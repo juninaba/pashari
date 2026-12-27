@@ -50,6 +50,8 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     /// Set while the card fades away; it takes no more clicks by then.
     private(set) var isLeaving = false
+    /// Where the photo showed, in the superview, when it began to fade away.
+    private(set) var leavingFrame: CGRect?
     /// Where the photo is gliding to, and how fast it does now.
     private var target: Pose?
     private var velocity = Pose.zero
@@ -287,6 +289,20 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     @objc private func performAnnotate() {
         guard actionsEnabled, !isLeaving, !showsFeedback else { return }
         onAnnotate?()
+    }
+
+    private func performPlay() {
+        guard actionsEnabled, !isLeaving, !showsFeedback, canPlay else { return }
+        onPlay?()
+    }
+
+    /// Does what the card's Annotate or Play button does.
+    func open() {
+        if duration == nil {
+            performAnnotate()
+        } else {
+            performPlay()
+        }
     }
 
     @objc private func performRemoveBackground() {
@@ -655,6 +671,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     func fadeOut(completion: @escaping () -> Void) {
         activeMenu?.cancelTracking()
         isLeaving = true
+        leavingFrame = shownFrame
         setBadgeCount(nil, animated: false)
         // Feedback sits above `paper` as its own view, so hiding it here
         // would uncover the thumbnail picture while the card fades out.

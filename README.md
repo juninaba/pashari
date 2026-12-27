@@ -97,6 +97,9 @@ captured. Recordings appear on the display under the pointer when you stop.
 - **Copy** puts a full-resolution PNG or the recording file on the clipboard.
   Paste a copied recording before quitting Pashari.
 - **Save** writes to the Desktop or the [folder you choose](#settings).
+- **Double-click** the photo to annotate a screenshot or play a recording.
+  In the middle of the column the pointer is on the buttons, so click
+  **Annotate** or **Play** there.
 - **Drag** a capture into another app to share it directly. Take it by the
   picture, its border or any button but Close.
 
