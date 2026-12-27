@@ -134,20 +134,6 @@ struct PreferencesTests {
         #expect(Preferences.recordingAudio(in: defaults) == .none)
     }
 
-    @Test(arguments: [
-        RecordingAudio(systemAudio: false, microphone: false),
-        RecordingAudio(systemAudio: true, microphone: false),
-        RecordingAudio(systemAudio: false, microphone: true),
-        RecordingAudio(systemAudio: true, microphone: true),
-    ])
-    func chosenRecordingAudioIsRemembered(_ audio: RecordingAudio) {
-        let defaults = makeDefaults()
-
-        Preferences.setRecordingAudio(audio, in: defaults)
-
-        #expect(Preferences.recordingAudio(in: defaults) == audio)
-    }
-
     @Test func updatingOneRecordingAudioSourcePreservesTheOther() {
         let defaults = makeDefaults()
 

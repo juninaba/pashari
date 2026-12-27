@@ -1,6 +1,5 @@
 import AppKit
 import AVFoundation
-import ScreenCaptureKit
 
 /// The area to record: in points, with the origin at the top-left corner
 /// of `screen`.

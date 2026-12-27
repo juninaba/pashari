@@ -14,20 +14,6 @@ struct Recording {
     let capturedAt: Date
     let format: RecordingFormat
 
-    init(
-        url: URL,
-        pointSize: CGSize,
-        duration: TimeInterval,
-        capturedAt: Date,
-        format: RecordingFormat = .mp4
-    ) {
-        self.url = url
-        self.pointSize = pointSize
-        self.duration = duration
-        self.capturedAt = capturedAt
-        self.format = format
-    }
-
     var gifURL: URL {
         RecordingFiles.gifURL(for: url)
     }

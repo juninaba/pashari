@@ -219,15 +219,9 @@ nonisolated enum GIFEncoder {
         range: CMTimeRange,
         pixelSize: CGSize,
         maximumSide: Int = maximumSide,
-        maxFramesPerSecond: Double = maxFramesPerSecond,
-        maximumFrameCount: Int = maximumFrameCount,
-        maximumTotalPixels: Int = maximumTotalPixels
+        maximumFrameCount: Int = maximumFrameCount
     ) -> (frames: [PlannedFrame], size: (width: Int, height: Int)) {
-        var frames = planFrames(
-            timestamps: timestamps,
-            range: range,
-            maxFramesPerSecond: maxFramesPerSecond
-        )
+        var frames = planFrames(timestamps: timestamps, range: range)
         let frameCap = max(1, maximumFrameCount)
         if frames.count > frameCap, range.duration.isNumeric, range.duration.seconds > 0 {
             let budgetFPS = min(maxFramesPerSecond, Double(max(1, frameCap - 1)) / range.duration.seconds)
@@ -239,7 +233,7 @@ nonisolated enum GIFEncoder {
             frames = collapseToFrameCap(frames, cap: frameCap)
         }
         var size = outputSize(for: pixelSize, maximumSide: maximumSide)
-        let pixelCap = Double(max(1, maximumTotalPixels))
+        let pixelCap = Double(maximumTotalPixels)
         let totalPixels = Double(max(frames.count, 1)) * Double(size.width) * Double(size.height)
         if totalPixels > pixelCap {
             let scale = sqrt(pixelCap / totalPixels)
@@ -314,8 +308,7 @@ nonisolated enum GIFEncoder {
         from url: URL,
         range: CMTimeRange? = nil,
         to destination: URL,
-        maximumSide: Int = maximumSide,
-        maxFramesPerSecond: Double = maxFramesPerSecond
+        maximumSide: Int = maximumSide
     ) async throws {
         do {
             try Task.checkCancellation()
@@ -352,8 +345,7 @@ nonisolated enum GIFEncoder {
                 timestamps: timestamps,
                 range: exportRange,
                 pixelSize: naturalSize,
-                maximumSide: maximumSide,
-                maxFramesPerSecond: maxFramesPerSecond
+                maximumSide: maximumSide
             )
             guard !schedule.isEmpty else {
                 throw CaptureError.cannotEncodeGIF

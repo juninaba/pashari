@@ -126,9 +126,6 @@ enum AnnotationRenderer {
                 attributes: attributes,
                 in: context
             )
-
-        case .dimension(let dimension):
-            dimension.draw(color: annotation.color, size: annotation.size, in: context)
         }
     }
 
@@ -226,7 +223,7 @@ enum AnnotationRenderer {
         context.draw(image, in: CGRect(origin: .zero, size: rect.size))
     }
 
-    static func drawText(
+    private static func drawText(
         _ string: String,
         at origin: CGPoint,
         attributes: [NSAttributedString.Key: Any],

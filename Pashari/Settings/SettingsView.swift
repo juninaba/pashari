@@ -9,8 +9,8 @@ struct SettingsView: View {
     /// Deep enough to read on the paper (5.1:1). The system red reaches only
     /// 3.3:1 there.
     private static let errorRed = Color(red: 196 / 255, green: 52 / 255, blue: 40 / 255)
-    /// For the folder's name: quieter than the labels, yet as readable on the
-    /// paper (5.7:1) as on the old dark form. The system grey reaches 3.9:1.
+    /// For the folder's name: quieter than the labels, yet readable on the
+    /// paper (5.7:1). The system grey reaches only 3.9:1.
     private static let quietText = Color.black.opacity(0.6)
     /// Such as 0.5.0. Updates are installed by hand, so the header shows
     /// which version is running.
