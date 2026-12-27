@@ -10,6 +10,7 @@ extension Annotation {
     static let hitSlop: CGFloat = 4
     /// Visual diameter of a resize handle on screen, in points.
     static let handleDiameter: CGFloat = 9
+    static let handleLineWidth: CGFloat = 1.5
     /// Hit radius around a resize handle's centre on screen, in points.
     static let handleHitRadius: CGFloat = 7
     /// Minimum edge length on screen before side handles are shown, leaving

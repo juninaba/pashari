@@ -139,7 +139,8 @@ struct DrawnMarkTests {
         CGPoint(x: 16, y: 28),
         CGPoint(x: 32, y: 30),  // on the shaft
         CGPoint(x: 58, y: 31),
-        CGPoint(x: 45, y: 38),  // beside its middle
+        CGPoint(x: 52, y: 30),  // right beside the grip in its middle
+        CGPoint(x: 45, y: 38),
     ])
     func anArrowStartedOnOrNearTheLastOneIsANewArrow(start: CGPoint) {
         let harness = drawnArrow()
@@ -221,6 +222,16 @@ struct DrawnMarkTests {
         #expect(harness.shapes == [.counter(1, center: CGPoint(x: 40, y: 30))])
         harness.model.undo()
         #expect(harness.shapes == [.counter(1, center: CGPoint(x: 20, y: 20))])
+    }
+
+    /// The mark cannot follow the pointer past the edge, but it was a drag.
+    @Test func draggingANumberAgainstTheEdgePlacesNoOther() {
+        let harness = harness(.counter)
+        harness.click(at: CGPoint(x: 1, y: 20))
+
+        harness.drag(from: CGPoint(x: 1, y: 20), to: CGPoint(x: -9, y: 20))
+
+        #expect(harness.shapes == [.counter(1, center: CGPoint(x: 0, y: 20))])
     }
 
     @Test func draggingTheLastTextMovesItAndAClickStillStartsANewOne() throws {
@@ -329,24 +340,38 @@ struct DrawnMarkTests {
         #expect(harness.model.redactionSource == nil)
     }
 
+    /// As before: the search goes on from the last box, not from the one
+    /// that was searched for.
+    @Test func theLastFoundBoxIsTheNextSourceUnlessOneWasPickedWithSelect() {
+        let drawn = CGRect(x: 10, y: 5, width: 50, height: 15)
+        let found = CGRect(x: 10, y: 30, width: 20, height: 15)
+        for picksWithSelect in [false, true] {
+            let harness = harness(.redact)
+            harness.drag(from: CGPoint(x: 10, y: 5), to: CGPoint(x: 60, y: 20))
+            if picksWithSelect { harness.model.tool = .select }
+            harness.model.redactionReview = RedactionReview(boxes: [found])
+
+            harness.model.applySmartRedaction()
+
+            #expect(harness.model.redactionSource == (picksWithSelect ? drawn : found))
+        }
+    }
+
     // MARK: - Output
 
-    /// What Copy, Save, Pin and Close hand on.
-    @Test(arguments: [EditorTool.arrow, .line, .rectangle, .ellipse, .pen, .text, .counter, .blur, .redact])
-    func theGripsAreOnlyOnScreen(tool: EditorTool) async throws {
+    /// What Copy, Save, Pin and Close hand on: a mark with dots, and one with
+    /// a frame.
+    @Test(arguments: [
+        Annotation.Shape.arrow(from: CGPoint(x: 20, y: 30), to: CGPoint(x: 70, y: 30)),
+        .counter(1, center: CGPoint(x: 50, y: 30)),
+    ])
+    func theGripsAreOnlyOnScreen(shape: Annotation.Shape) async throws {
         let editor = AnnotationEditorWindowController(model: makeModel())
         let model = editor.model
-        switch tool {
-        case .text: model.add(.text("Hello", origin: CGPoint(x: 20, y: 15)), selecting: true)
-        case .counter: model.add(.counter(1, center: CGPoint(x: 50, y: 30)), selecting: true)
-        case .pen: model.add(.pen([CGPoint(x: 20, y: 18), CGPoint(x: 70, y: 42)]), selecting: true)
-        default:
-            let shape = try #require(tool.shape(from: CGPoint(x: 20, y: 18), to: CGPoint(x: 70, y: 42)))
-            model.add(shape, selecting: true)
-        }
+        model.add(shape, selecting: true)
         #expect(model.selectedID != nil)
         let plain = makeModel()
-        plain.add(model.document.annotations[0].shape)
+        plain.add(shape)
         let expected = try await ScreenshotWriter.pngData(for: plain.flattened())
 
         // Copy and Save write this.

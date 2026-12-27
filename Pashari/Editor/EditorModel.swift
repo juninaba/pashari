@@ -297,6 +297,9 @@ final class EditorModel {
         for index in review.boxes.indices where review.selected.contains(index) {
             document.annotations.append(Annotation(shape: .redaction(review.boxes[index]), color: color, size: size))
         }
+        // The next search goes on from the last box, unless the user picked
+        // one with Select.
+        if tool == .redact { selectedID = nil }
         cancelSmartRedaction()
         apply(document)
     }
@@ -375,12 +378,15 @@ final class EditorModel {
     /// The mark stops before it is out of sight, where it could not be
     /// picked up again.
     func nudgeSelected(by offset: CGSize, isRepeat: Bool) {
+        // Also when the edge stops the mark: what follows is not the step
+        // before this press.
+        if !isRepeat { nudged = nil }
         guard canEdit, let selected = selectedAnnotation else { return }
         let moved = selected.translated(by: offset)
         guard moved.bounds.intersects(visibleRect) || !selected.bounds.intersects(visibleRect) else { return }
 
         // Another change in between, such as an undo, keeps a step of its own.
-        if isRepeat, history.current == nudged {
+        if history.current == nudged {
             var document = self.document
             document.annotations = document.annotations.map { $0.id == moved.id ? moved : $0 }
             history.amend(State(screenshot: screenshot, document: document))

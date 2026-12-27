@@ -105,6 +105,9 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     private func toolDidChange() {
         commitText()
+        // The select tool shows a selected mark differently. macOS 26 notices
+        // that by itself, earlier versions do not.
+        needsDisplay = true
         updateCursorForCurrentPointer()
         eyedropper.toolDidChange()
     }
@@ -299,8 +302,9 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if grips.isEmpty {
             drawSelectionOutline(frame: annotation.bounds.insetBy(dx: -4 / scale, dy: -4 / scale), scale: scale, in: context)
         }
-        drawHandles(grips.filter { $0.grip != .move }.map(\.point), scale: scale, in: context)
-        drawHandles(grips.filter { $0.grip == .move }.map(\.point), filled: true, scale: scale, in: context)
+        for (grip, point) in grips {
+            drawHandles([point], diameter: Annotation.gripDiameter, filled: grip == .move, scale: scale, in: context)
+        }
     }
 
     /// A dashed frame around the selected annotation. Drawn in white first
@@ -317,11 +321,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     /// `filled` ones move the mark, the others one of its ends.
-    private func drawHandles(_ points: [CGPoint], filled: Bool = false, scale: CGFloat, in context: CGContext) {
-        let diameter = Annotation.handleDiameter / scale
+    private func drawHandles(
+        _ points: [CGPoint],
+        diameter: CGFloat = Annotation.handleDiameter,
+        filled: Bool = false,
+        scale: CGFloat,
+        in context: CGContext
+    ) {
+        let diameter = diameter / scale
         let accent = NSColor.controlAccentColor.cgColor
         context.saveGState()
-        context.setLineWidth(1.5 / scale)
+        context.setLineWidth(Annotation.handleLineWidth / scale)
         for point in points {
             let circle = CGRect(
                 x: point.x - diameter / 2,
@@ -451,10 +461,13 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             activeResize?.didDrag = true
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         } else if let moveStart {
-            let offset = CGSize(width: point.x - moveStart.x, height: point.y - moveStart.y)
-            if isPossiblyClick, hypot(offset.width, offset.height) * zoomScale < Self.clickSlop { return }
+            // Where the pointer really is: the mark stops at the edge.
+            let pointer = unclampedImagePoint(of: event)
+            if isPossiblyClick, hypot(pointer.x - moveStart.x, pointer.y - moveStart.y) * zoomScale < Self.clickSlop {
+                return
+            }
             isPossiblyClick = false
-            moveOffset = offset
+            moveOffset = CGSize(width: point.x - moveStart.x, height: point.y - moveStart.y)
         } else if let dragStart {
             if model.tool == .crop {
                 cropDraft = CGRect(corner: dragStart, oppositeCorner: point)
@@ -475,6 +488,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
+        // The last bit of the way can come with the release.
+        if isPossiblyClick { mouseDragged(with: event) }
         let clickPoint = isPossiblyClick ? moveStart : nil
         finishDrag()
         if let clickPoint {

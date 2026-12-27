@@ -86,6 +86,22 @@ struct NudgeTests {
         #expect(harness.model.selectedAnnotation?.color == .red)
     }
 
+    /// Letting go of Shift while the key stays down goes on with a repeat.
+    @Test func aPressTheEdgeStoppedDoesNotJoinTheStepBefore() {
+        let harness = CanvasHarness()
+        harness.model.tool = .counter
+        harness.click(at: CGPoint(x: 5, y: 30))
+        harness.press(keyCode: kVK_LeftArrow, modifiers: .shift)
+        #expect(center(harness) == CGPoint(x: -5, y: 30))
+
+        harness.press(keyCode: kVK_LeftArrow, modifiers: .shift)
+        harness.press(keyCode: kVK_LeftArrow, isRepeat: true)
+        #expect(center(harness) == CGPoint(x: -6, y: 30))
+
+        harness.model.undo()
+        #expect(center(harness) == CGPoint(x: -5, y: 30))
+    }
+
     @Test func aMarkCannotBeLostPastTheEdge() {
         let harness = placedNumber()
         harness.press(keyCode: kVK_LeftArrow, modifiers: .shift)

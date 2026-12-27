@@ -16,6 +16,10 @@ enum MarkGrip: Equatable {
 extension Annotation {
     /// From the end of a mark to the dot that moves that end, on screen.
     static let gripDistance: CGFloat = 18
+    static let gripDiameter: CGFloat = 11
+    /// Out to the edge of the ring around a dot and no further, so that a
+    /// press beside a dot draws.
+    static let gripHitRadius = (gripDiameter + handleLineWidth) / 2
     /// A shorter mark has no dot in its middle, on screen. It would leave no
     /// room to draw from the mark itself.
     static let minimumLengthForMoveGrip: CGFloat = 40
@@ -69,7 +73,7 @@ extension Annotation {
     }
 
     func grip(at point: CGPoint, magnification: CGFloat = 1, within visible: CGRect) -> MarkGrip? {
-        let radius = Self.handleHitRadius / max(magnification, 0.01)
+        let radius = Self.gripHitRadius / max(magnification, 0.01)
         return grips(magnification: magnification, within: visible)
             .first { hypot(point.x - $0.point.x, point.y - $0.point.y) <= radius }?
             .grip
