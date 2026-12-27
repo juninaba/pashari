@@ -102,6 +102,23 @@ struct NudgeTests {
         #expect(center(harness) == CGPoint(x: -5, y: 30))
     }
 
+    /// The first press does nothing while the mouse has the mark; its
+    /// repeats move the mark once the button is up.
+    @Test func aPressTheMouseHeldUpDoesNotJoinTheStepBefore() {
+        let harness = placedNumber()
+        harness.model.tool = .select
+        harness.press(keyCode: kVK_RightArrow)
+
+        harness.mouseDown(at: CGPoint(x: 51, y: 30))
+        harness.press(keyCode: kVK_DownArrow)
+        harness.mouseUp(at: CGPoint(x: 51, y: 30))
+        harness.press(keyCode: kVK_DownArrow, isRepeat: true)
+        #expect(center(harness) == CGPoint(x: 51, y: 31))
+
+        harness.model.undo()
+        #expect(center(harness) == CGPoint(x: 51, y: 30))
+    }
+
     @Test func aMarkCannotBeLostPastTheEdge() {
         let harness = placedNumber()
         harness.press(keyCode: kVK_LeftArrow, modifiers: .shift)

@@ -372,15 +372,17 @@ final class EditorModel {
         updateSelected { $0 = $0.translated(by: offset) }
     }
 
-    /// Moves the selected mark by an arrow key. `isRepeat` is true while the
-    /// key is held down: the whole way is one undo step then.
+    /// A new press of an arrow key is an undo step of its own.
+    func beginNudge() {
+        nudged = nil
+    }
+
+    /// Moves the selected mark by an arrow key. While the key is held down,
+    /// from one `beginNudge()` to the next, the whole way is one undo step.
     ///
     /// The mark stops before it is out of sight, where it could not be
     /// picked up again.
-    func nudgeSelected(by offset: CGSize, isRepeat: Bool) {
-        // Also when the edge stops the mark: what follows is not the step
-        // before this press.
-        if !isRepeat { nudged = nil }
+    func nudgeSelected(by offset: CGSize) {
         guard canEdit, let selected = selectedAnnotation else { return }
         let moved = selected.translated(by: offset)
         guard moved.bounds.intersects(visibleRect) || !selected.bounds.intersects(visibleRect) else { return }

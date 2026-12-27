@@ -736,10 +736,12 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         case kVK_DownArrow: offset = CGSize(width: 0, height: step)
         default: return false
         }
+        // Also when nothing moves now: the repeats of this press may.
+        if !event.isARepeat { model.beginNudge() }
         // The mouse has the mark while its button is down.
         guard activeResize == nil, moveStart == nil else { return true }
         showPenFrame()
-        model.nudgeSelected(by: offset, isRepeat: event.isARepeat)
+        model.nudgeSelected(by: offset)
         return true
     }
 
