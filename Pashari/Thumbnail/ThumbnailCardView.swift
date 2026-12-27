@@ -60,13 +60,44 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     private static let stiffness: Double = 330
 
     /// Whether the card shows its buttons: the newest one does, and the one
-    /// at the pointer.
+    /// at the pointer while they may be needed. Otherwise a click there is
+    /// one on the photo.
     var showsButtons = true {
         didSet {
             guard showsButtons != oldValue else { return }
             actionButtons.forEach { $0.isShown = showsButtons }
             updatePreviewToolTip()
         }
+    }
+
+    /// The buttons of a quiet card are faint until the pointer is on it, so
+    /// that the photo is what one sees.
+    var isQuiet = false {
+        didSet {
+            guard isQuiet != oldValue else { return }
+            if isQuiet, let window {
+                let pointer = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+                isPointerInside = bounds.contains(convert(pointer, from: nil))
+            }
+            updateQuiet()
+        }
+    }
+    private var isPointerInside = false
+
+    private func updateQuiet() {
+        let isFaint = isQuiet && !isPointerInside
+            && !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        actionButtons.forEach { $0.isFaint = isFaint }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isPointerInside = true
+        updateQuiet()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isPointerInside = false
+        updateQuiet()
     }
 
     /// `duration` is given for a recording, and nil for a screenshot.
@@ -102,6 +133,11 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         addSubview(previewView)
         addSubview(toolbar)
         makeButtons()
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self
+        ))
     }
 
     @available(*, unavailable)
@@ -164,7 +200,12 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        isLeaving || showsFeedback ? nil : super.hitTest(point)
+        guard !isLeaving, !showsFeedback, let hit = super.hitTest(point) else { return nil }
+        // The photo can be taken by its paper too.
+        if hit === self || !showsButtons && hit is ThumbnailButton {
+            return previewView
+        }
+        return hit
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -705,6 +746,11 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         ))
 
         actionButtons = buttons
+        // Pulled by a button, the photo comes along. Not by Close: sliding
+        // off it is how one changes one's mind.
+        for button in buttons.dropLast() {
+            button.onPull = { [weak self] event in self?.previewView.beginDrag(with: event) ?? false }
+        }
         let buttonWidth = bounds.width / CGFloat(buttons.count)
         for (index, button) in buttons.enumerated() {
             let frame = CGRect(
@@ -742,6 +788,15 @@ final class ThumbnailButton: NSButton {
             updateLook(animated: true)
         }
     }
+    var isFaint = false {
+        didSet {
+            guard isFaint != oldValue else { return }
+            updateLook(animated: true)
+        }
+    }
+    /// Called with the mouse-down when the mouse then moves away with the
+    /// button pressed. Returns whether that began a drag.
+    var onPull: ((NSEvent) -> Bool)?
     private var isHovered = false
     private var isPressed = false
 
@@ -838,7 +893,14 @@ final class ThumbnailButton: NSButton {
         var isOver = true
         setPressed(true)
         while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
-            isOver = showsButton(at: Self.location(of: next, in: window))
+            let location = Self.location(of: next, in: window)
+            if next.type == .leftMouseDragged,
+               ThumbnailPreviewView.distance(event.locationInWindow, location) >= 8,
+               onPull?(event) == true {
+                setPressed(false)
+                return
+            }
+            isOver = showsButton(at: location)
             setPressed(isOver)
             if next.type == .leftMouseUp { break }
         }
@@ -904,7 +966,7 @@ final class ThumbnailButton: NSButton {
         let isLit = isShown && isEnabled && (isHovered || isPressed)
         highlight.opacity = isLit ? 1 : 0
         highlight.backgroundColor = ink.withAlphaComponent(isPressed ? 0.2 : 0.1).cgColor
-        icon.opacity = !isShown ? 0 : isEnabled ? 1 : 0.35
+        icon.opacity = !isShown ? 0 : !isEnabled ? 0.35 : isFaint ? 0.5 : 1
         CATransaction.commit()
     }
 

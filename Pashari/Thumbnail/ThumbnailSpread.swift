@@ -17,40 +17,31 @@ struct ThumbnailSpread {
         var position: CGFloat
         /// How high the pointer is.
         var level: CGFloat
-
         /// The card that is out, counted from the newest card, which is 0
         /// and not in the column.
-        var index: Int { Int(position) + 1 }
-        /// How far the pointer is from the card's middle, from -0.5 to 0.5.
-        fileprivate var offset: CGFloat { position - position.rounded(.down) - 0.5 }
-        /// The place in the column that swells most. It lingers at the
-        /// middle of a card and hurries from one to the next, so that cards
-        /// seem to cling to the pointer.
-        fileprivate var crest: CGFloat { position.rounded(.down) + offset / 2 + 2 * offset * offset * offset }
+        var index: Int
+
+        /// How far the pointer is from the middle of the card that is out,
+        /// in cards: about half a card at most.
+        fileprivate var offset: CGFloat { position + 0.5 - CGFloat(index) }
 
         /// The same place on another card.
         func moved(to index: Int) -> Focus {
-            Focus(position: CGFloat(index - 1) + position - position.rounded(.down), level: level)
+            Focus(position: position + CGFloat(index - self.index), level: level, index: index)
         }
     }
 
     /// How large the cards in the column are at rest, compared to a full one.
     private static let restingScale: CGFloat = 0.34
     /// Next to the card that is out, the others get no larger than this.
-    private static let largestScale: CGFloat = 0.8
+    private static let largestScale: CGFloat = 0.86
     /// How far the wave reaches, in cards.
     private static let reach: CGFloat = 2.6
     /// How much of a card shows at rest: at most, and at least, however many
     /// there are.
     private static let strips: ClosedRange<CGFloat> = 16...58
-    /// How far past its edge a card holds on to the pointer, in cards.
-    private static let stickiness: CGFloat = 0.18
     /// The pointer counts as on something this far around it.
     static let slack: CGFloat = 6
-    /// Moving up and down goes through the cards over this part of their
-    /// width. Farther right, the pointer can move freely on the one that is
-    /// out.
-    private static let laneWidth: CGFloat = 104
 
     let front: CGRect
     private let sizes: [CGSize]
@@ -70,6 +61,8 @@ struct ThumbnailSpread {
     private static let tileSize = CGSize(width: fullSize.width * restingScale, height: fullSize.height * restingScale)
     /// From the level of the pointer to the top of the card that is out.
     private static let outHeight = fullSize.height - ThumbnailLayout.toolbarHeight / 2
+    /// From the level of the pointer to the middle of the card that is out.
+    private static let outLift = outHeight - fullSize.height / 2
 
     /// The height there is for the column.
     private static func room(aboveCardOfHeight height: CGFloat, in area: CGRect) -> CGFloat {
@@ -105,16 +98,15 @@ struct ThumbnailSpread {
     /// The top of the part of the column where the pointer changes the card.
     private var top: CGFloat { restingLevel(at: CGFloat(olderCount) - 0.5) }
 
-    /// Where the pointer goes through the cards, with the edge of the screen
-    /// next to it: along the edge is the easiest way.
-    private var column: CGRect {
-        guard olderCount > 0 else { return .null }
-        return CGRect(
-            x: area.minX,
-            y: front.maxY,
-            width: front.minX + Self.fullSize.width + Self.slack - area.minX,
-            height: top - front.maxY
-        )
+    /// Whether `point` is where the pointer goes through the cards: over
+    /// their whole width, and to the edge of the screen next to them, where
+    /// it is easiest. The first card starts a little below the top of the
+    /// newest one, so that a hand that is not quite still there does not
+    /// send it in and out.
+    private func isInColumn(_ point: CGPoint, upTo top: CGFloat) -> Bool {
+        olderCount > 0
+            && point.x >= area.minX && point.x <= front.minX + Self.fullSize.width + Self.slack
+            && point.y >= front.maxY - Self.slack && point.y <= top
     }
 
     /// Everything the cards may cover, wherever the pointer is.
@@ -143,10 +135,10 @@ struct ThumbnailSpread {
         var scale = resting
         var level = restingLevel(at: CGFloat(index - 1))
         if let focus {
-            let distance = CGFloat(index - 1) - focus.crest
+            let distance = CGFloat(index) - 0.5 - focus.position
             let swelling = pow(Self.swelling(at: distance), 1.5)
             scale = max(resting, min(resting + (1 - resting) * swelling, Self.largestScale))
-            level = focus.level + distance * strip + push(at: distance)
+            level = focus.level + distance * strip + shift(at: distance)
         }
         let shown = CGSize(width: size.width * scale, height: size.height * scale)
         level = min(level, area.maxY - ThumbnailLayout.margin - shown.height / 2)
@@ -168,14 +160,15 @@ struct ThumbnailSpread {
         return (1 + cos(.pi * distance / reach)) / 2
     }
 
-    /// How far a card makes way for the one that is out. That one stands on
-    /// the pointer's level, so there is more of it above than below.
-    private func push(at distance: CGFloat) -> CGFloat {
+    /// How far a card is from its place in an even column. At the pointer it
+    /// is where the card that is out is, so that cards take turns there
+    /// without a leap; farther away it makes way for that card, of which
+    /// there is more above the pointer than below.
+    private func shift(at distance: CGFloat) -> CGFloat {
         let up = Self.outHeight + Self.tileSize.height / 4 - strip * 2
         let down = max(0, (60 - strip) * 1.2)
-        let near = max(0, 1 - abs(distance) / 2.2)
-        let share = 1 - near * near * near
-        return distance > 0 ? up * share : -down * share
+        let near = (1 + cos(.pi * min(abs(distance) / 2.2, 1))) / 2
+        return Self.outLift * near + (distance > 0 ? up : -down) * (1 - near)
     }
 
     /// The card at `index` at its full size, its buttons at the pointer. It
@@ -186,7 +179,7 @@ struct ThumbnailSpread {
         let highest = area.maxY - ThumbnailLayout.margin - size.height
         return CGRect(
             x: front.minX,
-            y: max(min(y, highest), front.maxY + Self.slack),
+            y: min(y, highest),
             width: size.width,
             height: size.height
         )
@@ -195,7 +188,7 @@ struct ThumbnailSpread {
     /// The middle of the card at `index` in the column, for a pointer there.
     func focus(on index: Int) -> Focus {
         let position = CGFloat(index - 1)
-        return Focus(position: position + 0.5, level: restingLevel(at: position))
+        return Focus(position: position + 0.5, level: restingLevel(at: position), index: index)
     }
 
     // MARK: - Pointer
@@ -203,28 +196,52 @@ struct ThumbnailSpread {
     /// What `point` is at in the column. Above it, but still on the last
     /// card at its full size, that is the last card.
     ///
-    /// The `current` card holds on a little past its edge: a hand that is not
-    /// quite still there must not make two cards take turns.
-    func focus(at point: CGPoint, current: Focus? = nil) -> Focus? {
+    /// Coming from `previous`, where it was at `current`, the pointer goes
+    /// through the cards as it moves up and down, wherever it is on them and
+    /// however slowly. Sideways, along the buttons, it stays at the card.
+    ///
+    /// When cards have come or gone, the one at the pointer may be another
+    /// than the one that belongs there. It stays, and the column catches up
+    /// little by little as the pointer moves.
+    func focus(at point: CGPoint, from previous: CGPoint? = nil, current: Focus? = nil) -> Focus? {
         guard olderCount > 0 else { return nil }
-        var position = (point.y - restingLevel(at: -0.5)) / strip
+        let highest = max(top, current?.level ?? top)
+        let level = min(point.y, highest)
+        func evenPosition(at level: CGFloat) -> CGFloat { (level - restingLevel(at: -0.5)) / strip }
+
+        let last = CGFloat(olderCount)
+        let even = evenPosition(at: level)
+        var position = even
         if let current {
-            let first = CGFloat(current.index - 1)
-            if position > first - Self.stickiness, position < first + 1 + Self.stickiness {
-                position = min(max(position, first), first + 0.999)
+            if level == current.level {
+                position = current.position
+            } else {
+                let drift = current.position - evenPosition(at: current.level)
+                let caughtUp = 0.6 * abs(level - current.level) / strip
+                position += drift > 0 ? max(drift - caughtUp, 0) : min(drift + caughtUp, 0)
+                // Both ends can be reached all the same.
+                position = max(position, last - 2.5 * max(last - even, 0))
+                position = min(position, 2.5 * max(even, 0))
+                position = current.position
+                    + (position - current.position) * Self.steepness(from: previous ?? point, to: point)
             }
         }
-        let focus = Focus(
-            position: min(max(position, 0), CGFloat(olderCount) - 0.001),
-            level: min(point.y, top)
-        )
-        guard column.contains(point) || point.y >= top && isOnCard(point, focus: focus) else { return nil }
-        return focus
-    }
+        position = min(max(position, 0), last)
 
-    /// Whether `point` is where moving up and down goes through the cards.
-    func isInLane(_ point: CGPoint) -> Bool {
-        point.x < front.minX + Self.laneWidth
+        var index = min(Int(position), olderCount - 1) + 1
+        if let current, current.index <= olderCount {
+            // A hand that is not quite still at the edge of a card must not
+            // make two of them take turns.
+            let slack = max(0.1, 3 / strip)
+            if position > CGFloat(current.index - 1) - slack, position < CGFloat(current.index) + slack {
+                index = current.index
+            }
+        }
+        let focus = Focus(position: position, level: level, index: index)
+        guard
+            isInColumn(point, upTo: highest) || point.y > highest && isOnCard(point, focus: focus)
+        else { return nil }
+        return focus
     }
 
     /// Whether `point` is on the card that is out.
@@ -232,19 +249,22 @@ struct ThumbnailSpread {
         outFrame(at: focus.index, focus: focus).insetBy(dx: -Self.slack, dy: -Self.slack).contains(point)
     }
 
-    /// Whether `point` is level with the buttons of the card that is out.
-    func isAtButtons(_ point: CGPoint, focus: Focus) -> Bool {
-        let bottom = outFrame(at: focus.index, focus: focus).minY
-        return point.y >= bottom - Self.slack && point.y <= bottom + ThumbnailLayout.toolbarHeight
-    }
-
-    /// Whether `point` is on any of the cards, or in the column.
-    /// The corner of the screen around the newest card belongs to it.
+    /// Whether `point` is on any of the cards, or in the column. The corner
+    /// of the screen around the newest card belongs to it.
     func contains(_ point: CGPoint, focus: Focus?) -> Bool {
         let corner = CGRect(x: area.minX, y: area.minY, width: front.maxX - area.minX, height: front.maxY - area.minY)
         return corner.insetBy(dx: -Self.slack, dy: -Self.slack).contains(point)
-            || column.contains(point)
+            || isInColumn(point, upTo: max(top, focus?.level ?? top))
             || focus.map { isOnCard(point, focus: $0) } == true
+    }
+
+    /// How much of a move counts as one along the column: none of it when it
+    /// is nearly level, all of it when it is steep, and a part in between,
+    /// so that a slanted one is not held up.
+    private static func steepness(from start: CGPoint, to end: CGPoint) -> CGFloat {
+        let across = abs(end.x - start.x)
+        guard across > 0 else { return 1 }
+        return min(max((abs(end.y - start.y) / across - 0.35) / 0.45, 0), 1)
     }
 
     /// Whether the pointer moves sideways rather than along the column.

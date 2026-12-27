@@ -29,13 +29,17 @@ final class ThumbnailStackView: NSView {
     /// The card at the pointer, at its full size in the column.
     private(set) weak var outCard: ThumbnailCardView?
     private var focus: ThumbnailSpread.Focus?
-    /// The card at the pointer stays, and the pointer can move on it, instead
-    /// of going through the others.
-    private(set) var isHolding = false
-    private var holdTimer: Timer?
-    /// How long the pointer has to rest on the right of a card to hold it.
-    static let holdDelay: TimeInterval = 0.2
-    private var sidewaysTravel: CGFloat = 0
+    /// Whether the card at the pointer shows its buttons: once the pointer
+    /// has come to rest there or goes along them. While it runs through the
+    /// cards, only the photos show.
+    private var areButtonsShown = false
+    private var buttonsTimer: Timer?
+    /// How long the pointer has to rest until the buttons show.
+    static let buttonsDelay: TimeInterval = 0.08
+    /// How high the pointer was when the buttons came.
+    private var buttonsLevel: CGFloat = 0
+    /// How far it has gone sideways without a turn.
+    private var travelAcross: CGFloat = 0
     private var lastPointer: CGPoint?
     /// Where cards with a note such as "Copied" stay until they go.
     private var noteFrames: [ObjectIdentifier: CGRect] = [:]
@@ -105,7 +109,7 @@ final class ThumbnailStackView: NSView {
         } else if cards.count < 2 {
             isSpread = false
         }
-        holdCard()
+        keepFocus()
         layoutCards(animated: isSameArea && window?.isVisible == true, arriving: arriving)
 
         if !cards.isEmpty {
@@ -225,7 +229,8 @@ final class ThumbnailStackView: NSView {
             if isArriving, !card.showsFeedback {
                 if index == 0 { card.popIn() } else { card.fadeIn() }
             }
-            card.showsButtons = index == 0 || isOut
+            card.showsButtons = index == 0 || isOut && areButtonsShown
+            card.isQuiet = index == 0
             let showsCount = index == 0 && !isSpread && pendingCount > 1
             card.setBadgeCount(showsCount ? pendingCount : nil, animated: animated)
         }
@@ -334,55 +339,52 @@ final class ThumbnailStackView: NSView {
         // open.
         if let outCard, outCard.previewView.isDragging || outCard.isShowingMenu { return }
 
-        if isHolding, let focus {
-            // A card that only says "Copied" by now has nothing to go to
-            // but the buttons of the next one, which come where its own were.
-            let isPassing = spread.isInLane(pointer) || outCard?.showsFeedback == true
-            guard
-                !spread.isOnCard(pointer, focus: focus)
-                    || isPassing && !spread.isAtButtons(pointer, focus: focus)
-            else { return }
-        }
-        isHolding = false
-        if spread.front.contains(pointer) {
+        // The newest card's edge gives a little, as those in the column do.
+        let front = focus == nil ? spread.front : spread.front.insetBy(dx: 0, dy: ThumbnailSpread.slack)
+        if front.contains(pointer) {
             setFocus(nil)
-        } else if let next = spread.focus(at: pointer, current: focus) {
-            // On the way to its buttons the card stays, even if the pointer
-            // does not move quite straight.
-            let isSideways = ThumbnailSpread.isSideways(from: previous, to: pointer)
-            if focus == nil || !isSideways {
-                setFocus(next)
-            }
-            updateHold(from: previous, to: pointer, isSideways: isSideways, in: spread)
+        } else if let next = spread.focus(at: pointer, from: previous, current: focus) {
+            updateButtons(from: previous, to: pointer, isNewCard: next.index != focus?.index)
+            setFocus(next)
         }
     }
 
-    /// Holds the card at the pointer once the pointer turns to it: when it
-    /// moves sideways, or rests, on the right of the card. Merely passing up
-    /// or down there goes through the cards.
-    private func updateHold(from previous: CGPoint, to pointer: CGPoint, isSideways: Bool, in spread: ThumbnailSpread) {
-        sidewaysTravel = isSideways ? sidewaysTravel + abs(pointer.x - previous.x) : 0
-        guard !spread.isInLane(pointer) else {
-            holdTimer?.invalidate()
-            return
+    /// Hides the buttons while the pointer runs up or down, and shows them
+    /// when it rests or turns to them.
+    private func updateButtons(from previous: CGPoint, to pointer: CGPoint, isNewCard: Bool) {
+        let isSideways = ThumbnailSpread.isSideways(from: previous, to: pointer)
+        travelAcross = isSideways ? travelAcross + abs(pointer.x - previous.x) : 0
+        if isSideways {
+            // The way along the buttons need not be quite level.
+            buttonsLevel += pointer.y - previous.y
         }
-        if sidewaysTravel >= 16 {
-            hold()
-            return
+        if isNewCard || areButtonsShown && abs(pointer.y - buttonsLevel) > ThumbnailSpread.slack {
+            areButtonsShown = false
+            outCard?.showsButtons = false
+            showButtonsSoon()
+        } else if !areButtonsShown {
+            if travelAcross >= 8 {
+                showButtons()
+            } else if !isSideways, pointer.y != previous.y {
+                showButtonsSoon()
+            }
         }
-        guard pointer != previous || holdTimer?.isValid != true else { return }
-        holdTimer?.invalidate()
-        let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.hold() }
+    }
+
+    private func showButtonsSoon() {
+        buttonsTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.buttonsDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showButtons() }
         }
         RunLoop.main.add(timer, forMode: .common)
-        holdTimer = timer
+        buttonsTimer = timer
     }
 
-    private func hold() {
-        holdTimer?.invalidate()
-        sidewaysTravel = 0
-        isHolding = focus != nil
+    private func showButtons() {
+        buttonsTimer?.invalidate()
+        buttonsLevel = lastPointer?.y ?? 0
+        areButtonsShown = true
+        outCard?.showsButtons = true
     }
 
     private func setFocus(_ newFocus: ThumbnailSpread.Focus?) {
@@ -390,28 +392,22 @@ final class ThumbnailStackView: NSView {
         let previous = outCard
         focus = newFocus
         outCard = newFocus.map { cards[$0.index] }
-        if let outCard, outCard !== previous {
-            // A little tick under the finger, on trackpads that can.
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)
-        }
         placeCards(animated: true, clinging: outCard === previous)
     }
 
     /// Keeps the card at the pointer there when cards come or go. If that
     /// very card has gone, the next one takes its place, its buttons in the
     /// same spot: one click after the other clears the column.
-    private func holdCard() {
+    private func keepFocus() {
         guard let focus else { return }
         let index = outIndex ?? min(focus.index, cards.count - 1)
         guard isSpread, index > 0 else {
             self.focus = nil
             outCard = nil
-            isHolding = false
             return
         }
         self.focus = focus.moved(to: index)
         outCard = cards[index]
-        isHolding = true
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -469,8 +465,7 @@ final class ThumbnailStackView: NSView {
         if !spread {
             focus = nil
             outCard = nil
-            isHolding = false
-            holdTimer?.invalidate()
+            buttonsTimer?.invalidate()
         }
         layoutCards(animated: true)
     }
