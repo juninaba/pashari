@@ -1651,6 +1651,22 @@ struct ThumbnailControllerTests {
         #expect(stack.isSpread)
     }
 
+    /// With the Dock at the bottom of the screen, AppKit would push the
+    /// window of a high column down from under the menu bar, and the cards
+    /// with it.
+    @Test func theWindowMayReachUnderTheMenuBar() throws {
+        let screen = try #require(NSScreen.main)
+        let panel = ThumbnailPanel()
+        defer { panel.close() }
+        let bottom = screen.frame.minY + 60
+        let frame = CGRect(
+            x: screen.frame.minX, y: bottom, width: 300, height: screen.visibleFrame.maxY + 12 - bottom
+        )
+        panel.setFrame(frame, display: false)
+        panel.orderFrontRegardless()
+        #expect(panel.frame == frame)
+    }
+
     /// The card at the pointer moves with it at once; the spring only takes
     /// care of the rest.
     @Test func theCardAtThePointerClingsToIt() throws {
