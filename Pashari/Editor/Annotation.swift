@@ -17,7 +17,6 @@ struct Annotation: Equatable, Identifiable {
         /// A solid black box, opaque so that nothing under it shows.
         case redaction(CGRect)
         case counter(Int, center: CGPoint)
-        case dimension(PixelDimension)
     }
 
     let id: UUID
@@ -39,7 +38,7 @@ struct Annotation: Equatable, Identifiable {
     var supportsStyle: Bool {
         switch shape {
         case .blur, .redaction: false
-        case .arrow, .line, .rectangle, .ellipse, .pen, .text, .counter, .dimension: true
+        case .arrow, .line, .rectangle, .ellipse, .pen, .text, .counter: true
         }
     }
 }

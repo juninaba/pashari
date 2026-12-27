@@ -154,7 +154,7 @@ struct EditorToolTests {
     }
 
     @Test func otherToolsDoNotMakeAShapeFromADrag() {
-        for tool in [EditorTool.select, .pen, .text, .counter, .crop, .eyedropper, .measure] {
+        for tool in [EditorTool.select, .pen, .text, .counter, .crop, .eyedropper] {
             #expect(tool.shape(from: start, to: end) == nil)
         }
     }
@@ -949,12 +949,11 @@ func makeModel() -> EditorModel {
 
 @MainActor
 final class CanvasHarness {
-    let model: EditorModel
+    let model = makeModel()
     let canvas: AnnotationCanvasView
     let window: NSWindow
 
-    init(model: EditorModel = makeModel()) {
-        self.model = model
+    init() {
         canvas = AnnotationCanvasView(model: model)
         window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 300, height: 200),
@@ -1033,15 +1032,11 @@ final class CanvasHarness {
         canvas.mouseUp(with: event(.leftMouseUp, at: point, clickCount: 2))
     }
 
-    func press(keyCode: Int, modifiers: NSEvent.ModifierFlags = []) {
-        canvas.keyDown(with: keyEvent(keyCode: keyCode, modifiers: modifiers))
-    }
-
-    func keyEvent(keyCode: Int, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
-        NSEvent.keyEvent(
+    func press(keyCode: Int) {
+        let event = NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
-            modifierFlags: modifiers,
+            modifierFlags: [],
             timestamp: 0,
             windowNumber: window.windowNumber,
             context: nil,
@@ -1050,6 +1045,7 @@ final class CanvasHarness {
             isARepeat: false,
             keyCode: UInt16(keyCode)
         )!
+        canvas.keyDown(with: event)
     }
 
     private func event(
