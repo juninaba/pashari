@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import Testing
 
 @testable import Pashari
