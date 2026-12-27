@@ -14,6 +14,8 @@ final class EditorModel {
     }
 
     private var history: History<State>
+    /// The picture right after the last arrow key moved a mark.
+    @ObservationIgnored private var nudged: State?
     var screenshot: Screenshot { history.current.screenshot }
     private let renderBlur: @MainActor (Screenshot) -> CGImage?
 
@@ -25,7 +27,7 @@ final class EditorModel {
             onToolChange?()
         }
     }
-    var color: AnnotationColor = .red {
+    var color: AnnotationColor {
         didSet {
             if editingText != nil, editingText?.color != color {
                 editingText?.color = color
@@ -33,7 +35,7 @@ final class EditorModel {
             onStyleChange?()
         }
     }
-    var size: StrokeSize = .medium {
+    var size: StrokeSize {
         didSet {
             if editingText != nil, editingText?.size != size {
                 editingText?.size = size
@@ -70,8 +72,9 @@ final class EditorModel {
 
     var canEdit: Bool { !isBusy && redactionReview == nil && subjectReview == nil }
 
-    /// The mark picked with the select tool. Not part of the undo history:
-    /// selecting something is not a change to the picture.
+    /// The mark picked with the select tool, or the one just drawn. Not part
+    /// of the undo history: selecting something is not a change to the
+    /// picture.
     private(set) var selectedID: UUID?
 
     private struct TextEditingState: Equatable {
@@ -87,12 +90,19 @@ final class EditorModel {
 
     var editingTextID: UUID? { editingText?.id }
 
+    /// The mark the toolbar's colours and sizes are for. While drawing they
+    /// are for the next mark, although the last one is still selected:
+    /// someone who draws on in blue should not turn it blue as well.
+    private var styledAnnotation: Annotation? {
+        tool == .select ? selectedAnnotation : nil
+    }
+
     /// The colour and size shown as active in the toolbar: the mark being
     /// edited or selected (nil when it has no colour or size, such as a blur),
     /// or the default style for new marks.
     var displayedColor: AnnotationColor? {
         if let editingText { return editingText.color }
-        if let selected = selectedAnnotation {
+        if let selected = styledAnnotation {
             return selected.supportsStyle ? selected.color : nil
         }
         return color
@@ -100,7 +110,7 @@ final class EditorModel {
 
     var displayedSize: StrokeSize? {
         if let editingText { return editingText.size }
-        if let selected = selectedAnnotation {
+        if let selected = styledAnnotation {
             return selected.supportsStyle ? selected.size : nil
         }
         return size
@@ -108,7 +118,7 @@ final class EditorModel {
 
     var canEditStyle: Bool {
         if editingText != nil { return true }
-        return selectedAnnotation?.supportsStyle ?? true
+        return styledAnnotation?.supportsStyle ?? true
     }
 
     private struct TypingUndoState: Equatable {
@@ -127,24 +137,28 @@ final class EditorModel {
 
     /// For the Pick Color tool. It reads the finished picture, so it cannot
     /// give away what a mark covers.
-    @ObservationIgnored private(set) lazy var eyedropper = Eyedropper(defaults: colorDefaults) { [weak self] in
+    @ObservationIgnored private(set) lazy var eyedropper = Eyedropper(defaults: defaults) { [weak self] in
         guard let self else { throw CaptureError.cannotApplyEdits }
         return try flattened().image
     }
 
-    @ObservationIgnored private let colorDefaults: UserDefaults
+    @ObservationIgnored private let defaults: UserDefaults
 
     @ObservationIgnored private var blurSource: CGImage?
     @ObservationIgnored private var cachedBlurredImage: CGImage?
 
+    /// `defaults` has no default value on purpose: tests run inside the real
+    /// app, and must not change the user's settings by leaving it out.
     init(
         screenshot: Screenshot,
         renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:),
-        colorDefaults: UserDefaults = .standard
+        defaults: UserDefaults
     ) {
         history = History(State(screenshot: screenshot, document: AnnotationDocument()))
         self.renderBlur = renderBlur
-        self.colorDefaults = colorDefaults
+        self.defaults = defaults
+        color = Preferences.annotationColor(in: defaults)
+        size = Preferences.annotationSize(in: defaults)
     }
 
     // MARK: - Document
@@ -172,9 +186,15 @@ final class EditorModel {
         document.cropRect ?? imageBounds
     }
 
-    func add(_ shape: Annotation.Shape) {
+    /// `selecting` keeps hold of the new mark, to be corrected right away.
+    func add(_ shape: Annotation.Shape, selecting: Bool = false) {
+        guard canEdit else { return }
+        let annotation = Annotation(shape: shape, color: color, size: size)
         var document = self.document
-        document.annotations.append(Annotation(shape: shape, color: color, size: size))
+        document.annotations.append(annotation)
+        if selecting {
+            selectedID = annotation.id
+        }
         apply(document)
     }
 
@@ -277,6 +297,9 @@ final class EditorModel {
         for index in review.boxes.indices where review.selected.contains(index) {
             document.annotations.append(Annotation(shape: .redaction(review.boxes[index]), color: color, size: size))
         }
+        // The next search goes on from the last box, unless the user picked
+        // one with Select.
+        if tool == .redact { selectedID = nil }
         cancelSmartRedaction()
         apply(document)
     }
@@ -299,42 +322,81 @@ final class EditorModel {
         setSelection(nil)
     }
 
-    /// Applies a colour picked from the toolbar: restyles the selected mark
-    /// (when it has a colour) or the text being edited, and becomes the
-    /// default for new marks.
+    /// Applies a colour picked from the toolbar: restyles the mark picked with
+    /// the select tool (when it has a colour) or the text being edited, and
+    /// becomes the default for new marks.
     func chooseColor(_ newColor: AnnotationColor) {
         guard canEdit else { return }
         if editingText != nil {
-            color = newColor
+            useForNewMarks(newColor)
             return
         }
-        if let selected = selectedAnnotation {
+        if let selected = styledAnnotation {
             guard selected.supportsStyle else { return }
             updateSelected { $0.color = newColor }
         }
-        color = newColor
+        useForNewMarks(newColor)
     }
 
-    /// Applies a size picked from the toolbar: restyles the selected mark
-    /// (when it has a size) or the text being edited, and becomes the default
-    /// for new marks.
+    /// Applies a size picked from the toolbar: restyles the mark picked with
+    /// the select tool (when it has a size) or the text being edited, and
+    /// becomes the default for new marks.
     func chooseSize(_ newSize: StrokeSize) {
         guard canEdit else { return }
         if editingText != nil {
-            size = newSize
+            useForNewMarks(newSize)
             return
         }
-        if let selected = selectedAnnotation {
+        if let selected = styledAnnotation {
             guard selected.supportsStyle else { return }
             updateSelected { $0.size = newSize }
         }
+        useForNewMarks(newSize)
+    }
+
+    // Here and in the next editor.
+
+    private func useForNewMarks(_ newColor: AnnotationColor) {
+        color = newColor
+        Preferences.setAnnotationColor(newColor, in: defaults)
+    }
+
+    private func useForNewMarks(_ newSize: StrokeSize) {
         size = newSize
+        Preferences.setAnnotationSize(newSize, in: defaults)
     }
 
     /// Moves the selected mark. One call is one undo step.
     func moveSelected(by offset: CGSize) {
         guard offset != .zero else { return }
         updateSelected { $0 = $0.translated(by: offset) }
+    }
+
+    /// A new press of an arrow key is an undo step of its own.
+    func beginNudge() {
+        nudged = nil
+    }
+
+    /// Moves the selected mark by an arrow key. While the key is held down,
+    /// from one `beginNudge()` to the next, the whole way is one undo step.
+    ///
+    /// The mark stops before it is out of sight, where it could not be
+    /// picked up again.
+    func nudgeSelected(by offset: CGSize) {
+        guard canEdit, let selected = selectedAnnotation else { return }
+        let moved = selected.translated(by: offset)
+        guard moved.bounds.intersects(visibleRect) || !selected.bounds.intersects(visibleRect) else { return }
+
+        // Another change in between, such as an undo, keeps a step of its own.
+        if history.current == nudged {
+            var document = self.document
+            document.annotations = document.annotations.map { $0.id == moved.id ? moved : $0 }
+            history.amend(State(screenshot: screenshot, document: document))
+            onDocumentChange?()
+        } else {
+            moveSelected(by: offset)
+        }
+        nudged = history.current
     }
 
     /// Replaces the selected mark's shape (for example after a handle drag).

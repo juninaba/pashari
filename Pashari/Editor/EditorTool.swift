@@ -42,6 +42,33 @@ enum EditorTool: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The key that chooses this tool, without any modifier.
+    var key: Character {
+        switch self {
+        case .select: "v"
+        case .arrow: "a"
+        case .rectangle: "r"
+        case .ellipse: "o"
+        case .line: "l"
+        case .pen: "p"
+        case .text: "t"
+        case .counter: "n"
+        case .blur: "b"
+        // R is the rectangle's. X crosses something out.
+        case .redact: "x"
+        case .crop: "c"
+        case .eyedropper: "i"
+        }
+    }
+
+    init?(key: Character) {
+        guard let tool = Self.allCases.first(where: { $0.key == key }) else { return nil }
+        self = tool
+    }
+
+    /// The tooltip.
+    var help: String { "\(label) (\(key.uppercased()))" }
+
     /// The shape this tool makes from a drag between two points, or nil for
     /// tools that do not work by dragging out a shape (select, pen, text,
     /// number, crop and the eyedropper are handled separately).

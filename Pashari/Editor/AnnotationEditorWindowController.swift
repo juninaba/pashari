@@ -46,10 +46,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private static let minimumCanvasHeight: CGFloat = 280
     private static let canvasPadding: CGFloat = 24
 
-    convenience init(screenshot: Screenshot) {
-        self.init(model: EditorModel(screenshot: screenshot))
-    }
-
     init(
         model: EditorModel,
         showError: @escaping @MainActor (Error, String) -> Void = ErrorAlert.show(_:title:),

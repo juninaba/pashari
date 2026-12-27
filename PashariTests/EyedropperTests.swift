@@ -594,7 +594,7 @@ private final class EyedropperHarness {
         let model = EditorModel(
             screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()),
             renderBlur: renderBlur,
-            colorDefaults: makeColorDefaults()
+            defaults: makeColorDefaults()
         )
         controller = AnnotationEditorWindowController(model: model)
         controller.onClose = nil
