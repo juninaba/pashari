@@ -67,10 +67,18 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
         self.mouseDownEvent = nil
 
         let item = NSDraggingItem(pasteboardWriter: url as NSURL)
-        let pictureFrame = Self.aspectFit(
+        var pictureFrame = Self.aspectFit(
             CGSize(width: image.width, height: image.height),
             in: bounds
         )
+        // Taken by its strip in the tray, the picture comes to the pointer.
+        let grabbed = convert(mouseDownEvent.locationInWindow, from: nil)
+        if !bounds.contains(grabbed) {
+            pictureFrame.origin = CGPoint(
+                x: grabbed.x - pictureFrame.width / 2,
+                y: grabbed.y - pictureFrame.height / 2
+            )
+        }
         item.setDraggingFrame(pictureFrame, contents: NSImage(cgImage: image, size: pictureFrame.size))
         isDragging = true
         beginDraggingSession(with: [item], event: mouseDownEvent, source: self)

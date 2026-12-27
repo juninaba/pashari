@@ -476,9 +476,9 @@ final class ThumbnailController {
     }
 
     /// Piles the thumbnails up in the bottom-left corner of their screen,
-    /// newest in front; spread out, they stand in a column, newest at the
-    /// bottom. Older captures wait off-screen until there is room in that
-    /// column. Their cards and preview images are released; the PNG stays.
+    /// newest in front; spread out, the older ones stand in a tray above the
+    /// newest. Captures there is no room for in that tray wait off-screen.
+    /// Their cards and preview images are released; the PNG stays.
     private func layout() {
         moveOffMissingDisplays()
         let groups = Dictionary(grouping: entries, by: \.displayID)
@@ -498,8 +498,7 @@ final class ThumbnailController {
                 for: prioritized.map { ThumbnailLayout.cardSize(for: $0.capture.pointSize) },
                 in: screen.visibleFrame
             )
-            let visibleCount = min(fitting, ThumbnailLayout.maximumCount)
-            let visibleIDs = Set(prioritized.prefix(visibleCount).map(ObjectIdentifier.init))
+            let visibleIDs = Set(prioritized.prefix(fitting).map(ObjectIdentifier.init))
             let visible = group.filter { visibleIDs.contains(ObjectIdentifier($0)) }
             for entry in group where !needsCard(entry) && !visibleIDs.contains(ObjectIdentifier(entry)) {
                 release(entry)

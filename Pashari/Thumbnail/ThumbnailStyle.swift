@@ -11,6 +11,11 @@ enum ThumbnailStyle {
     /// deep enough for its white number to read (4.5:1).
     static let badge = CGColor(srgbRed: 207 / 255, green: 70 / 255, blue: 55 / 255, alpha: 1)
 
+    /// The tray the older cards stand in: dark glass, on light and dark
+    /// desktops alike.
+    static let tray = CGColor(gray: 0.08, alpha: 0.42)
+    static let trayEdge = CGColor(gray: 1, alpha: 0.16)
+
     static let cornerRadius: CGFloat = 12
     static let pictureCornerRadius: CGFloat = 5
 
@@ -73,6 +78,21 @@ enum ThumbnailMotion {
         animation.stiffness = bouncy ? 260 : 230
         animation.damping = bouncy ? 15 : 24
         animation.duration = animation.settlingDuration
+        return animation
+    }
+
+    /// A spring that starts `offset` away from the layer's own value and adds
+    /// to whatever else is moving it. A card sent somewhere new while still
+    /// on its way keeps its speed, instead of stopping for an instant.
+    static func settle(keyPath: String, offset: CGFloat, bouncy: Bool = false) -> CASpringAnimation {
+        let animation = spring(keyPath: keyPath, from: offset, to: 0, bouncy: bouncy)
+        animation.isAdditive = true
+        if !bouncy {
+            // Quick enough to keep up with a pointer brushing along the tray.
+            animation.stiffness = 380
+            animation.damping = 31
+            animation.duration = animation.settlingDuration
+        }
         return animation
     }
 

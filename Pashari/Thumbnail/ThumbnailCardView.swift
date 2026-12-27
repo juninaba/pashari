@@ -50,6 +50,17 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     /// Set while the card fades away; it takes no more clicks by then.
     private(set) var isLeaving = false
+    private static let moveKeyPrefix = "move"
+    private var moveCount = 0
+
+    /// Whether the card shows its buttons: the newest one does, and the one
+    /// that is out of the tray.
+    var showsButtons = true {
+        didSet {
+            guard showsButtons != oldValue else { return }
+            actionButtons.forEach { $0.isShown = showsButtons }
+        }
+    }
 
     /// `duration` is given for a recording, and nil for a screenshot.
     init(
@@ -450,58 +461,77 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     // MARK: - Moving
 
-    /// Puts the card at `frame` (in its superview), turned by `angle`.
+    /// Puts the card at `placement` (in its superview's coordinates).
     ///
     /// The see-through views jump straight there. With `animated`, the
     /// photo glides from wherever it shows now, even halfway through
     /// another move, so the two meet when the move ends.
-    func place(at frame: CGRect, angle: CGFloat, animated: Bool) {
-        let oldOrigin = self.frame.origin
-        let shown = paper.presentation()?.transform ?? paper.transform
-        setFrameOrigin(frame.origin)
-        let target = CATransform3DMakeRotation(angle, 0, 0, 1)
+    func place(at placement: ThumbnailLayout.Placement, animated: Bool) {
+        let old = paper.transform
+        let oldCenter = CGPoint(x: frame.midX + old.m41, y: frame.midY + old.m42)
+        setFrameOrigin(placement.frame.origin)
+        let scale = placement.scale
+        let target = CATransform3DScale(CATransform3DMakeRotation(placement.angle, 0, 0, 1), scale, scale, 1)
         CALayer.withoutAnimation { paper.transform = target }
+        setHidden(placement.isHidden, animated: animated)
 
         guard animated, !ThumbnailMotion.isReduced else {
-            paper.removeAnimation(forKey: "place")
+            stopMoving()
             return
         }
-        // Where the photo shows now, seen from where the card is now.
-        let from = CATransform3DConcat(
-            shown,
-            CATransform3DMakeTranslation(oldOrigin.x - frame.minX, oldOrigin.y - frame.minY, 0)
+        let oldScale = hypot(old.m11, old.m12)
+        move(
+            byX: oldCenter.x - frame.midX,
+            y: oldCenter.y - frame.midY,
+            angle: atan2(old.m12, old.m11) - placement.angle,
+            scale: oldScale - scale
         )
-        guard !CATransform3DEqualToTransform(from, target) else { return }
-        paper.add(
-            ThumbnailMotion.spring(
-                keyPath: "transform",
-                from: NSValue(caTransform3D: from),
-                to: NSValue(caTransform3D: target)
-            ),
-            forKey: "place"
-        )
+    }
+
+    /// Lets the photo glide to its place from this far away.
+    private func move(byX x: CGFloat, y: CGFloat, angle: CGFloat, scale: CGFloat, bouncy: Bool = false) {
+        let offsets = [
+            ("transform.translation.x", x),
+            ("transform.translation.y", y),
+            ("transform.rotation.z", angle),
+            ("transform.scale.x", scale),
+            ("transform.scale.y", scale),
+        ]
+        for (keyPath, offset) in offsets where abs(offset) > 1e-6 {
+            moveCount += 1
+            paper.add(
+                ThumbnailMotion.settle(keyPath: keyPath, offset: offset, bouncy: bouncy),
+                forKey: "\(Self.moveKeyPrefix)\(moveCount)"
+            )
+        }
+    }
+
+    private func stopMoving() {
+        for key in paper.animationKeys() ?? [] where key.hasPrefix(Self.moveKeyPrefix) {
+            paper.removeAnimation(forKey: key)
+        }
+    }
+
+    private func setHidden(_ hidden: Bool, animated: Bool) {
+        let opacity: Float = hidden ? 0 : 1
+        guard paper.opacity != opacity else { return }
+        let shown = paper.presentation()?.opacity ?? paper.opacity
+        CALayer.withoutAnimation { paper.opacity = opacity }
+        if animated {
+            paper.add(ThumbnailMotion.fade(from: shown, to: opacity, duration: 0.15), forKey: "fade")
+        }
     }
 
     /// For a new capture: the photo pops up from the corner of the screen
     /// with a little bounce.
     func popIn() {
         guard !ThumbnailMotion.isReduced else { return fadeIn() }
-        var from = CATransform3DMakeTranslation(-28, -44, 0)
-        from = CATransform3DRotate(from, -9 * .pi / 180, 0, 0, 1)
-        from = CATransform3DScale(from, 0.5, 0.5, 1)
-        paper.add(
-            ThumbnailMotion.spring(
-                keyPath: "transform",
-                from: NSValue(caTransform3D: from),
-                to: NSValue(caTransform3D: paper.transform),
-                bouncy: true
-            ),
-            forKey: "place"
-        )
+        move(byX: -28, y: -44, angle: -9 * .pi / 180, scale: -0.5, bouncy: true)
         paper.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.16), forKey: "fade")
     }
 
     func fadeIn() {
+        guard paper.opacity > 0 else { return }
         paper.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.2), forKey: "fade")
     }
 
@@ -527,6 +557,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             anchorPoint: target.anchorPoint,
             scale: 0.85
         )
+        stopMoving()
         CATransaction.begin()
         CATransaction.setCompletionBlock(completion)
         CALayer.withoutAnimation {
@@ -543,7 +574,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         group.animations = [shrink, fade]
         group.duration = 0.18
         group.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        target.add(group, forKey: "place")
+        target.add(group, forKey: "leave")
         target.removeAnimation(forKey: "fade")
         CATransaction.commit()
     }
@@ -630,12 +661,23 @@ final class ThumbnailButton: NSButton {
     private let highlight = CALayer()
     private let icon = CALayer()
     private let symbolName: String
+    private let label: String
     private let handler: () -> Void
+    /// Off for a small card in the tray: its views are larger than the photo
+    /// that shows, so they must not light up or explain themselves there.
+    var isShown = true {
+        didSet {
+            toolTip = isShown ? label : nil
+            if isShown { refreshHover() }
+            updateLook(animated: true)
+        }
+    }
     private var isHovered = false
     private var isPressed = false
 
     init(symbolName: String, label: String, action handler: @escaping () -> Void) {
         self.symbolName = symbolName
+        self.label = label
         self.handler = handler
         super.init(frame: .zero)
 
@@ -789,10 +831,10 @@ final class ThumbnailButton: NSButton {
         } else {
             CATransaction.setDisableActions(true)
         }
-        let isLit = isEnabled && (isHovered || isPressed)
+        let isLit = isShown && isEnabled && (isHovered || isPressed)
         highlight.opacity = isLit ? 1 : 0
         highlight.backgroundColor = ink.withAlphaComponent(isPressed ? 0.2 : 0.1).cgColor
-        icon.opacity = isEnabled ? 1 : 0.35
+        icon.opacity = !isShown ? 0 : isEnabled ? 1 : 0.35
         CATransaction.commit()
     }
 
