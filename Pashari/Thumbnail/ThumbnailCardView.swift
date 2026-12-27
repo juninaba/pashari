@@ -742,6 +742,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         buttons.append(ThumbnailButton(
             symbolName: "xmark",
             label: String(localized: "Close"),
+            isDiscarding: true,
             action: { [weak self] in self?.onClose?() }
         ))
 
@@ -778,14 +779,27 @@ final class ThumbnailButton: NSButton {
     private let icon = CALayer()
     private let symbolName: String
     private let label: String
+    /// Whether it throws the capture away, which cannot be undone.
+    private let isDiscarding: Bool
     private let handler: () -> Void
+    private var appearedAt: CFTimeInterval?
+    /// How long a button that discards has to show before it can be pressed:
+    /// it may come up right under a pointer about to click the photo.
+    static let discardingDelay: CFTimeInterval = 0.15
+    /// How clear an icon is on a quiet card: clearly more than a disabled
+    /// one, and at least 3:1 against the paper.
+    static let faintOpacity: Float = 0.65
     /// Off for a small card in the column: its views are larger than the photo
     /// that shows, so they must not light up or explain themselves there.
     var isShown = true {
         didSet {
             toolTip = isShown ? label : nil
-            if isShown { refreshHover() }
-            updateLook(animated: true)
+            if isShown {
+                if !oldValue { appearedAt = CACurrentMediaTime() }
+                isHovered = isPointerOver
+            }
+            // Quick to come, as the pointer waits for it.
+            updateLook(animated: true, duration: isShown ? 0.08 : 0.12)
         }
     }
     var isFaint = false {
@@ -799,10 +813,13 @@ final class ThumbnailButton: NSButton {
     var onPull: ((NSEvent) -> Bool)?
     private var isHovered = false
     private var isPressed = false
+    /// What the icon is drawn in now.
+    private(set) var iconInk: NSColor?
 
-    init(symbolName: String, label: String, action handler: @escaping () -> Void) {
+    init(symbolName: String, label: String, isDiscarding: Bool = false, action handler: @escaping () -> Void) {
         self.symbolName = symbolName
         self.label = label
+        self.isDiscarding = isDiscarding
         self.handler = handler
         super.init(frame: .zero)
 
@@ -822,7 +839,7 @@ final class ThumbnailButton: NSButton {
             icon.contentsGravity = .resizeAspect
             look.addSublayer(icon)
         }
-        updateColors()
+        updateLook(animated: false)
         addTrackingArea(NSTrackingArea(
             rect: .zero,
             options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
@@ -869,12 +886,16 @@ final class ThumbnailButton: NSButton {
     }
 
     func refreshHover() {
-        guard let window else { return }
-        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
-        let hovered = bounds.contains(convert(point, from: nil))
+        let hovered = isPointerOver
         guard hovered != isHovered else { return }
         isHovered = hovered
         updateLook(animated: false)
+    }
+
+    private var isPointerOver: Bool {
+        guard let window else { return isHovered }
+        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        return bounds.contains(convert(point, from: nil))
     }
 
     /// Follows the mouse until it goes up, and acts if that is over the
@@ -890,6 +911,9 @@ final class ThumbnailButton: NSButton {
         // takes this one's place once it goes: Close would then throw away
         // a capture nobody meant to.
         guard isEnabled, event.clickCount < 2, let window else { return }
+        if isDiscarding, let appearedAt, CACurrentMediaTime() - appearedAt < Self.discardingDelay {
+            return
+        }
         var isOver = true
         setPressed(true)
         while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
@@ -938,35 +962,33 @@ final class ThumbnailButton: NSButton {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        updateColors()
-    }
-
-    /// The ink of the icon and its highlight, for the card's appearance.
-    private var ink: NSColor {
-        ThumbnailStyle.colors(for: effectiveAppearance).ink
-    }
-
-    private func updateColors() {
-        if let image = Self.icon(named: symbolName, in: ink) {
-            CALayer.withoutAnimation {
-                icon.contents = image.image
-                icon.bounds = CGRect(origin: .zero, size: image.size)
-            }
-        }
         updateLook(animated: false)
     }
 
-    private func updateLook(animated: Bool) {
+    private var isLit: Bool { isShown && isEnabled && (isHovered || isPressed) }
+
+    /// The ink of the icon and its highlight, for the card's appearance.
+    private var ink: NSColor {
+        let colors = ThumbnailStyle.colors(for: effectiveAppearance)
+        return isDiscarding && isLit ? colors.warning : colors.ink
+    }
+
+    private func updateLook(animated: Bool, duration: CFTimeInterval = 0.12) {
         CATransaction.begin()
         if animated {
-            CATransaction.setAnimationDuration(0.12)
+            CATransaction.setAnimationDuration(duration)
         } else {
             CATransaction.setDisableActions(true)
         }
-        let isLit = isShown && isEnabled && (isHovered || isPressed)
+        let ink = ink
+        if ink != iconInk, let image = Self.icon(named: symbolName, in: ink) {
+            iconInk = ink
+            icon.contents = image.image
+            icon.bounds = CGRect(origin: .zero, size: image.size)
+        }
         highlight.opacity = isLit ? 1 : 0
         highlight.backgroundColor = ink.withAlphaComponent(isPressed ? 0.2 : 0.1).cgColor
-        icon.opacity = !isShown ? 0 : !isEnabled ? 0.35 : isFaint ? 0.5 : 1
+        icon.opacity = !isShown ? 0 : !isEnabled ? 0.35 : isFaint ? Self.faintOpacity : 1
         CATransaction.commit()
     }
 

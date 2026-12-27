@@ -878,6 +878,7 @@ struct ThumbnailControllerTests {
         let middle = cards[1]
         try pull(1, outOf: stack)
         try await waitForButtons(of: middle)
+        try await Task.sleep(for: .seconds(ThumbnailButton.discardingDelay + 0.05))
         settle(cards)
         let middleClose = try closeButton(of: middle)
         let closeFrame = middleClose.convert(middleClose.bounds, to: nil)
@@ -1068,7 +1069,7 @@ struct ThumbnailControllerTests {
         #expect(panel.frame.contains(panel.convertToScreen(cards[1].shownFrame)))
     }
 
-    @Test func theSecondClickOfADoubleClickDoesNotReachTheNextCard() throws {
+    @Test func theSecondClickOfADoubleClickDoesNotReachTheNextCard() async throws {
         let controller = ThumbnailController()
         defer {
             while let card = controller.cards.first { close(card) }
@@ -1113,6 +1114,8 @@ struct ThumbnailControllerTests {
         let target = try #require(stack.superview).convert(point, from: nil)
         let nextClose = try #require(stack.hitTest(target) as? ThumbnailButton)
         #expect(nextClose !== frontClose)
+        // Long enough for Close to take a click of its own.
+        try await Task.sleep(for: .seconds(ThumbnailButton.discardingDelay + 0.05))
         NSApp.postEvent(try mouse(.leftMouseUp, clickCount: 2), atStart: false)
         nextClose.mouseDown(with: try mouse(.leftMouseDown, clickCount: 2))
 
@@ -1726,6 +1729,92 @@ struct ThumbnailControllerTests {
         }
         try await waitForButtons(of: cards[2])
         #expect(cards[2].showsButtons)
+    }
+
+    /// Close comes up under a pointer that may be about to click the photo.
+    @Test func closeCannotBePressedUntilItShows() async throws {
+        let (controller, stack, cards) = try makeStack(of: 3)
+        defer {
+            while let card = controller.cards.first { close(card) }
+        }
+        let panel = try #require(stack.window)
+        let spread = try pull(1, outOf: stack)
+        let level = spread.focus(on: 2).level
+        try move(to: CGPoint(x: stack.pointerLocation().x, y: level), in: stack)
+        try move(to: CGPoint(x: spread.front.minX + 235, y: level), in: stack)
+        settle(cards)
+        try await waitForButtons(of: cards[2])
+        let closeButton = try closeButton(of: cards[2])
+        let point = stack.pointerLocation()
+        #expect(hit(point, in: stack) === closeButton)
+
+        func click() throws {
+            func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+                try #require(NSEvent.mouseEvent(
+                    with: type,
+                    location: type == .leftMouseUp ? point : panel.convertPoint(fromScreen: point),
+                    modifierFlags: [],
+                    timestamp: 0,
+                    windowNumber: type == .leftMouseUp ? 0 : panel.windowNumber,
+                    context: nil,
+                    eventNumber: 0,
+                    clickCount: 1,
+                    pressure: type == .leftMouseUp ? 0 : 1
+                ))
+            }
+            NSApp.postEvent(try mouse(.leftMouseUp), atStart: false)
+            closeButton.mouseDown(with: try mouse(.leftMouseDown))
+            // That of an ignored click is still waiting.
+            _ = NSApp.nextEvent(matching: .leftMouseUp, until: Date(), inMode: .default, dequeue: true)
+        }
+        // As if it had just come up, however long the test took to get here.
+        cards[2].showsButtons = false
+        cards[2].showsButtons = true
+        try click()
+        #expect(controller.cards.contains { $0 === cards[2] })
+
+        try await Task.sleep(for: .seconds(ThumbnailButton.discardingDelay + 0.05))
+        try click()
+        #expect(!controller.cards.contains { $0 === cards[2] })
+    }
+
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+    func closeWarnsWhileThePointerIsOnIt(name: NSAppearance.Name) throws {
+        let (controller, stack, cards) = try makeStack(of: 1)
+        defer { close(cards[0]) }
+        _ = (controller, stack)
+        cards[0].appearance = NSAppearance(named: name)
+        let colors = ThumbnailStyle.colors(for: cards[0].effectiveAppearance)
+        let buttons = cards[0].subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+        for button in buttons {
+            #expect(button.iconInk == colors.ink)
+            button.mouseEntered(with: try mouseMovedEvent())
+            #expect(button.iconInk == (button === buttons.last ? colors.warning : colors.ink))
+            button.mouseExited(with: try mouseMovedEvent())
+            #expect(button.iconInk == colors.ink)
+        }
+    }
+
+    /// Faint icons and the warning still read on the paper: 3:1, as WCAG
+    /// asks of icons.
+    @Test func iconsReadOnThePaper() throws {
+        func luminance(_ parts: [CGFloat]) -> CGFloat {
+            zip([0.2126, 0.7152, 0.0722], parts).reduce(0) { sum, part in
+                let value = part.1 <= 0.04045 ? part.1 / 12.92 : pow((part.1 + 0.055) / 1.055, 2.4)
+                return sum + part.0 * value
+            }
+        }
+        func contrast(_ ink: NSColor, opacity: CGFloat, on paper: CGColor) throws -> CGFloat {
+            let paper = try #require(paper.components).prefix(3)
+            let ink = [ink.redComponent, ink.greenComponent, ink.blueComponent]
+            let shown = zip(ink, paper).map { $0 * opacity + $1 * (1 - opacity) }
+            let levels = [luminance(shown), luminance(Array(paper))].sorted()
+            return (levels[1] + 0.05) / (levels[0] + 0.05)
+        }
+        for colors in [ThumbnailStyle.Colors.light, .dark] {
+            #expect(try contrast(colors.ink, opacity: CGFloat(ThumbnailButton.faintOpacity), on: colors.paper) >= 3)
+            #expect(try contrast(colors.warning, opacity: 1, on: colors.paper) >= 3)
+        }
     }
 
     @Test func aPhotoCanBeTakenByItsPaper() throws {
