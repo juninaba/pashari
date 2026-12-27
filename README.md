@@ -83,9 +83,14 @@ Shortcuts → Screenshots**.
   <img src="docs/images/thumbnails.png" width="640" alt="Four captures stacked in the bottom-left corner of the desktop. The newest screenshot has buttons for Copy, Save, Annotate, Pin to Screen and Close.">
 </p>
 
-Hover over the pile to spread out as many thumbnails as fit, up to five.
-The badge counts the whole pile. As you dismiss thumbnails, older ones
-come into view.
+Hover over the pile to spread it out. The newest thumbnail stays where it
+is, and the older ones line up in a tray above it. Run the pointer along
+the tray, or up the edge of the screen, and each capture pops out at full
+size as you pass. Move straight to the right to reach its buttons, or drag
+it right out of the tray.
+
+The tray holds up to 23 captures, fewer on a small screen. The badge counts
+the whole pile. As you dismiss thumbnails, older ones come into view.
 
 Each display has its own pile. Screenshots appear on the display you
 captured. Recordings appear on the display under the pointer when you stop.
