@@ -787,6 +787,39 @@ struct EditorWindowTests {
         #expect(!model.isExporting)
     }
 
+    @Test func aCopyDoesNotOverwriteWhatAnotherAppCopiedMeanwhile() async throws {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let model = makeModel()
+        model.add(.rectangle(CGRect(x: 5, y: 5, width: 20, height: 20)))
+        let document = model.document
+        let editor = AnnotationEditorWindowController(
+            model: model, pasteboard: pasteboard, showError: { error, _ in Issue.record(error) }
+        )
+        var closeResults: [Screenshot?] = []
+        editor.onClose = { closeResults.append($0) }
+
+        editor.copyImage(nil)
+        #expect(model.isExporting)
+        #expect(Clipboard.copy(text: "Newer", to: pasteboard))
+        for _ in 0..<200 where model.isExporting && closeResults.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(pasteboard.string(forType: .string) == "Newer")
+        #expect(closeResults.isEmpty)
+        #expect(!model.isExporting)
+        #expect(model.document == document)
+
+        editor.copyImage(nil)
+        for _ in 0..<200 where closeResults.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(closeResults == [nil])
+        let edited = try model.flattened()
+        #expect(pasteboard.data(forType: .png) == (try await ScreenshotWriter.pngData(for: edited)))
+    }
+
     @Test(arguments: [false, true])
     func aFailedCloseKeepsTheEditsForRetryOrDiscard(discard: Bool) throws {
         let screenshot = Screenshot(

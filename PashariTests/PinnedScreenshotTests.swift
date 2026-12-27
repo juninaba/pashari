@@ -240,6 +240,26 @@ struct PinnedScreenshotTests {
         #expect(!panel.makeZoomMenu().items[2].isEnabled)
     }
 
+    @Test func aCopyDoesNotOverwriteWhatAnotherAppCopiedMeanwhile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let capture = fixture.makeCapture()
+        let panel = try fixture.show(capture)
+
+        panel.onCopy?()
+        #expect(Clipboard.copy(text: "Newer", to: fixture.pasteboard))
+        // Unpinning does nothing until the copy is over.
+        try await waitFor {
+            panel.onUnpin?()
+            return fixture.pins.panels.isEmpty
+        }
+
+        #expect(fixture.pasteboard.string(forType: .string) == "Newer")
+        // Still unsaved work, so it goes back to the thumbnails.
+        #expect(fixture.thumbnails.hasPendingCaptures)
+        #expect(FileManager.default.fileExists(atPath: try await capture.fileURL().path))
+    }
+
     @Test func originalSizeFitsAnOversizedPinToTheScreen() throws {
         let visibleFrame = try #require(NSScreen.main?.visibleFrame)
         let imageSize = CGSize(width: 100, height: visibleFrame.height * 2)

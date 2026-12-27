@@ -443,6 +443,52 @@ struct RecordingPlayerTests {
         #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
     }
 
+    @Test(arguments: [RecordingFormat.mp4, .gif], [false, true])
+    func aCopyDoesNotOverwriteWhatAnotherAppCopiedMeanwhile(format: RecordingFormat, isTrimmed: Bool) async throws {
+        let sample = try await SampleRecording(format: format)
+        defer { sample.remove() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let player = RecordingPlayerWindowController(
+            recording: sample.recording,
+            storage: sample.storage,
+            pasteboard: pasteboard,
+            showError: { error, _ in Issue.record(error) }
+        )
+        let results = Results()
+        player.onClose = { results.values.append($0) }
+        if isTrimmed {
+            player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
+        }
+
+        player.copyRecording(nil)
+        #expect(Clipboard.copy(text: "Newer", to: pasteboard))
+        for _ in 0..<400 where player.model.isBusy && results.values.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(pasteboard.string(forType: .string) == "Newer")
+        #expect(results.values.isEmpty)
+        #expect(!player.model.isBusy && !player.model.isExporting)
+        // The trim can still be undone, and the whole recording is there.
+        #expect(player.model.canUndo == isTrimmed)
+        #expect(player.recording.url == sample.recording.url)
+        #expect(abs((try #require(RecordingFileInfo(contentsOf: sample.recording.url))).duration - 1) < 0.02)
+        let folder = sample.recording.url.deletingLastPathComponent()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.deletingLastPathComponent().path)
+            .filter { !$0.hasPrefix(".") } == [folder.lastPathComponent])
+
+        player.copyRecording(nil)
+        try await results.waitForOne()
+        #expect(results.values.count == 1 && results.values[0] == nil)
+        let copied = try #require((pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL])?.first)
+        #expect(copied.pathExtension == format.pathExtension)
+        let duration = format == .gif
+            ? GIFFileInfo(contentsOf: copied)?.duration : RecordingFileInfo(contentsOf: copied)?.duration
+        #expect(abs((try #require(duration)) - (isTrimmed ? 0.5 : 1)) < 0.02)
+        #expect(FileManager.default.fileExists(atPath: folder.path) == !isTrimmed)
+    }
+
     @Test func savingFromThePlayerMovesTheRecordingIntoTheFolder() async throws {
         let sample = try await SampleRecording()
         defer { sample.remove() }

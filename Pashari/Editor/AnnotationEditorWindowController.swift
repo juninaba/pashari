@@ -12,6 +12,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     let window: Window
     let canvas: AnnotationCanvasView
     private let printView: EditorPrintView
+    private let pasteboard: NSPasteboard
     private let showError: @MainActor (Error, String) -> Void
     private let playCutoutSound: @MainActor () -> Void
     private let scrollView = NSScrollView()
@@ -48,12 +49,14 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
 
     init(
         model: EditorModel,
+        pasteboard: NSPasteboard = .general,
         showError: @escaping @MainActor (Error, String) -> Void = ErrorAlert.show(_:title:),
         playCutoutSound: @escaping @MainActor () -> Void = {
             if Preferences.playsCutoutSound() { CutoutSound.play() }
         }
     ) {
         self.model = model
+        self.pasteboard = pasteboard
         self.showError = showError
         self.playCutoutSound = playCutoutSound
         canvas = AnnotationCanvasView(model: model)
@@ -268,9 +271,13 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     private func copyToClipboard() {
-        deliver(errorTitle: String(localized: "The screenshot could not be copied")) { screenshot in
+        // A click that `deliver` ignores must not replace the running copy.
+        guard model.canEdit, window.attachedSheet == nil else { return }
+        let request = ClipboardRequest(for: pasteboard)
+        deliver(errorTitle: String(localized: "The screenshot could not be copied")) { [pasteboard] screenshot in
             let png = try await ScreenshotWriter.pngData(for: screenshot)
-            try Clipboard.copy(pngData: png)
+            try request.checkIsCurrent()
+            try Clipboard.copy(pngData: png, to: pasteboard)
         }
     }
 
@@ -302,6 +309,9 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             do {
                 try await output(screenshot)
                 window.closeNow()
+            } catch is CancellationError {
+                // Something newer is on the clipboard. The edits stay here.
+                model.isExporting = false
             } catch {
                 model.isExporting = false
                 showError(error, errorTitle)

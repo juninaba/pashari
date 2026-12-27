@@ -45,13 +45,7 @@ final class ThumbnailController {
     private let recognizeText: (CGImage) async throws -> String?
     private let showTextFeedback: @MainActor (TextCaptureFeedback) -> Void
 
-    struct ClipboardRequest: Equatable {
-        fileprivate let id: UInt64
-        fileprivate let initialChangeCount: Int
-    }
-
     private var capturesBeingDelivered: Set<ObjectIdentifier> = []
-    private var latestClipboardRequest: UInt64 = 0
 
     /// Includes captures waiting for room in the visible stack.
     var hasPendingCaptures: Bool { entries.contains { !$0.isDelivered } }
@@ -212,12 +206,11 @@ final class ThumbnailController {
     // MARK: - Actions
 
     func beginClipboardRequest() -> ClipboardRequest {
-        latestClipboardRequest &+= 1
-        return ClipboardRequest(id: latestClipboardRequest, initialChangeCount: pasteboard.changeCount)
+        ClipboardRequest(for: pasteboard)
     }
 
     func isCurrentClipboardRequest(_ request: ClipboardRequest) -> Bool {
-        request.id == latestClipboardRequest && pasteboard.changeCount == request.initialChangeCount
+        request.isCurrent
     }
 
     private func copy(_ capture: PendingCapture) {
@@ -228,7 +221,7 @@ final class ThumbnailController {
         case .screenshot:
             deliver(capture, message: message, errorTitle: String(localized: "The screenshot could not be copied")) { capture in
                 let file = try await capture.file()
-                guard request.id == self.latestClipboardRequest else { return false }
+                guard request.isCurrent else { return false }
                 try Clipboard.copy(pngData: file.data, to: self.pasteboard)
                 return true
             }
@@ -242,7 +235,7 @@ final class ThumbnailController {
                 errorTitle: String(localized: "The recording could not be copied")
             ) { capture in
                 let url = try await capture.fileURL()
-                guard request.id == self.latestClipboardRequest else { return false }
+                guard request.isCurrent else { return false }
                 guard Clipboard.copy(fileURL: url, to: self.pasteboard) else {
                     throw CaptureError.cannotWriteClipboard
                 }
