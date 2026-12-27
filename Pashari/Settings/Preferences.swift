@@ -12,6 +12,8 @@ enum Preferences {
     private static let recordingFormatKey = "recordingFormat"
     private static let recordSystemAudioKey = "recordSystemAudio"
     private static let recordMicrophoneKey = "recordMicrophone"
+    private static let annotationColorKey = "annotationColor"
+    private static let annotationSizeKey = "annotationSize"
 
     /// Posted when the app's standard recording audio preference changes so
     /// an open Settings window stays in sync with the recording bar.
@@ -115,6 +117,25 @@ enum Preferences {
 
     static func setAppearance(_ appearance: AppAppearance, in defaults: UserDefaults = .standard) {
         defaults.set(appearance.rawValue, forKey: appearanceKey)
+    }
+
+    /// The colour chosen last in the annotation editor, to start the next one
+    /// with.
+    static func annotationColor(in defaults: UserDefaults) -> AnnotationColor {
+        defaults.string(forKey: annotationColorKey).flatMap(AnnotationColor.init(rawValue:)) ?? .red
+    }
+
+    static func setAnnotationColor(_ color: AnnotationColor, in defaults: UserDefaults) {
+        defaults.set(color.rawValue, forKey: annotationColorKey)
+    }
+
+    /// The thickness and text size chosen last in the annotation editor.
+    static func annotationSize(in defaults: UserDefaults) -> StrokeSize {
+        defaults.string(forKey: annotationSizeKey).flatMap(StrokeSize.init(rawValue:)) ?? .medium
+    }
+
+    static func setAnnotationSize(_ size: StrokeSize, in defaults: UserDefaults) {
+        defaults.set(size.rawValue, forKey: annotationSizeKey)
     }
 
     /// This is the Desktop until the user picks another folder. It is also

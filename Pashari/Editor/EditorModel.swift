@@ -27,7 +27,7 @@ final class EditorModel {
             onToolChange?()
         }
     }
-    var color: AnnotationColor = .red {
+    var color: AnnotationColor {
         didSet {
             if editingText != nil, editingText?.color != color {
                 editingText?.color = color
@@ -35,7 +35,7 @@ final class EditorModel {
             onStyleChange?()
         }
     }
-    var size: StrokeSize = .medium {
+    var size: StrokeSize {
         didSet {
             if editingText != nil, editingText?.size != size {
                 editingText?.size = size
@@ -137,24 +137,28 @@ final class EditorModel {
 
     /// For the Pick Color tool. It reads the finished picture, so it cannot
     /// give away what a mark covers.
-    @ObservationIgnored private(set) lazy var eyedropper = Eyedropper(defaults: colorDefaults) { [weak self] in
+    @ObservationIgnored private(set) lazy var eyedropper = Eyedropper(defaults: defaults) { [weak self] in
         guard let self else { throw CaptureError.cannotApplyEdits }
         return try flattened().image
     }
 
-    @ObservationIgnored private let colorDefaults: UserDefaults
+    @ObservationIgnored private let defaults: UserDefaults
 
     @ObservationIgnored private var blurSource: CGImage?
     @ObservationIgnored private var cachedBlurredImage: CGImage?
 
+    /// `defaults` has no default value on purpose: tests run inside the real
+    /// app, and must not change the user's settings by leaving it out.
     init(
         screenshot: Screenshot,
         renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:),
-        colorDefaults: UserDefaults = .standard
+        defaults: UserDefaults
     ) {
         history = History(State(screenshot: screenshot, document: AnnotationDocument()))
         self.renderBlur = renderBlur
-        self.colorDefaults = colorDefaults
+        self.defaults = defaults
+        color = Preferences.annotationColor(in: defaults)
+        size = Preferences.annotationSize(in: defaults)
     }
 
     // MARK: - Document
@@ -321,14 +325,14 @@ final class EditorModel {
     func chooseColor(_ newColor: AnnotationColor) {
         guard canEdit else { return }
         if editingText != nil {
-            color = newColor
+            useForNewMarks(newColor)
             return
         }
         if let selected = styledAnnotation {
             guard selected.supportsStyle else { return }
             updateSelected { $0.color = newColor }
         }
-        color = newColor
+        useForNewMarks(newColor)
     }
 
     /// Applies a size picked from the toolbar: restyles the mark picked with
@@ -337,14 +341,26 @@ final class EditorModel {
     func chooseSize(_ newSize: StrokeSize) {
         guard canEdit else { return }
         if editingText != nil {
-            size = newSize
+            useForNewMarks(newSize)
             return
         }
         if let selected = styledAnnotation {
             guard selected.supportsStyle else { return }
             updateSelected { $0.size = newSize }
         }
+        useForNewMarks(newSize)
+    }
+
+    // Here and in the next editor.
+
+    private func useForNewMarks(_ newColor: AnnotationColor) {
+        color = newColor
+        Preferences.setAnnotationColor(newColor, in: defaults)
+    }
+
+    private func useForNewMarks(_ newSize: StrokeSize) {
         size = newSize
+        Preferences.setAnnotationSize(newSize, in: defaults)
     }
 
     /// Moves the selected mark. One call is one undo step.
