@@ -57,7 +57,7 @@ final class ThumbnailController {
     var hasPendingCaptures: Bool { entries.contains { !$0.isDelivered } }
     var pendingCount: Int { entries.count { !$0.isDelivered } }
 
-    /// The visible pending captures. Newest first; also used by tests.
+    /// The visible pending captures. Newest first. Only tests use it.
     var cards: [ThumbnailCardView] {
         entries.compactMap(\.card).filter { $0.superview != nil && !$0.showsFeedback }
     }
