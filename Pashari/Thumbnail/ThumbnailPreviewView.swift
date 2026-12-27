@@ -13,9 +13,16 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
     /// Called when a drag ends, dropped or not.
     var onDragEnd: (() -> Void)?
 
+    /// Called when the mouse goes up again without having dragged the
+    /// picture.
+    var onClick: (() -> Void)?
+
     /// The picture, for the image that follows the pointer while dragging.
     private var image: CGImage?
     private var mouseDownEvent: NSEvent?
+    /// Whether the pointer has clearly moved since the mouse went down, also
+    /// if no drag began because the file was not ready.
+    private var hasMoved = false
 
     /// True from the start of a drag until it ends, dropped or not.
     private(set) var isDragging = false
@@ -47,10 +54,15 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
             return
         }
         mouseDownEvent = event
+        hasMoved = false
     }
 
     override func mouseUp(with event: NSEvent) {
+        let isClick = mouseDownEvent != nil && !hasMoved
         mouseDownEvent = nil
+        if isClick {
+            onClick?()
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -62,6 +74,7 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
         else {
             return
         }
+        hasMoved = true
         if beginDrag(with: mouseDownEvent) {
             self.mouseDownEvent = nil
         }

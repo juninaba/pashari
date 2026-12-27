@@ -47,6 +47,12 @@ final class ThumbnailStackView: NSView {
     private var lastFrameTime: CFTimeInterval?
     private var hasFeedback: Bool { cards.contains(where: \.showsFeedback) }
 
+    /// The card whose photo took the first press of what may become a
+    /// double-click.
+    private weak var firstPressedCard: ThumbnailCardView?
+    /// The card whose photo took both presses of a double-click.
+    private weak var doublePressedCard: ThumbnailCardView?
+
     private var hoverArea: NSTrackingArea?
     private var isPointerInside = false
     private var hoverTimer: Timer?
@@ -91,6 +97,11 @@ final class ThumbnailStackView: NSView {
             card.previewView.onDragEnd = { [weak self, weak card] in
                 card?.refreshHover()
                 self?.updateHoverTracking()
+            }
+            card.previewView.onClick = { [weak self, weak card] in
+                guard let self, let card, card === doublePressedCard else { return }
+                doublePressedCard = nil
+                card.open()
             }
             card.onMenuEnd = { [weak self] in self?.updateHoverTracking() }
         }
@@ -142,6 +153,32 @@ final class ThumbnailStackView: NSView {
                 fitWindow()
             }
         }
+    }
+
+    // MARK: - Double-clicks
+
+    /// Looks at which photo shows under each press of the mouse, before the
+    /// views get it. The click count alone does not tell whether a photo was
+    /// double-clicked: another one may have come under the pointer since the
+    /// first press. AppKit gives the second one to the view that took the
+    /// first, wherever that is now, or, if it has gone, to the next one.
+    func notePress(_ event: NSEvent) {
+        let card = event.modifierFlags.contains(.control) ? nil : photo(at: event.locationInWindow)
+        doublePressedCard = event.clickCount == 2 && card === firstPressedCard ? card : nil
+        firstPressedCard = event.clickCount == 1 ? card : nil
+    }
+
+    /// The card whose photo, not one of its buttons, shows at `location` in
+    /// the window. None does where a card is fading away: that is the one
+    /// the user sees there, not the card coming up under it.
+    private func photo(at location: NSPoint) -> ThumbnailCardView? {
+        let isOnLeavingCard = subviews.contains {
+            ($0 as? ThumbnailCardView)?.isLeaving == true && $0.frame.contains(convert(location, from: nil))
+        }
+        guard !isOnLeavingCard, let hit = hitTest(superview?.convert(location, from: nil) ?? location) else {
+            return nil
+        }
+        return cards.first { $0.previewView === hit }
     }
 
     // MARK: - Layout

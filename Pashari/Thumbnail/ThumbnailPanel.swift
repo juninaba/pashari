@@ -35,6 +35,13 @@ final class ThumbnailPanel: NSPanel {
         animationBehavior = .none
     }
 
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown {
+            stackView.notePress(event)
+        }
+        super.sendEvent(event)
+    }
+
     /// The room around the cards may reach under the menu bar. AppKit would
     /// push the window down from there, and the cards with it.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {

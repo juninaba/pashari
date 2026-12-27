@@ -289,6 +289,20 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         onAnnotate?()
     }
 
+    private func performPlay() {
+        guard actionsEnabled, !isLeaving, !showsFeedback, canPlay else { return }
+        onPlay?()
+    }
+
+    /// Does what the card's Annotate or Play button does.
+    func open() {
+        if duration == nil {
+            performAnnotate()
+        } else {
+            performPlay()
+        }
+    }
+
     @objc private func performRemoveBackground() {
         guard actionsEnabled, !isLeaving, !showsFeedback else { return }
         onRemoveBackground?()
