@@ -1,15 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Lies over the scroll view, so the magnifier keeps its size at every zoom.
-/// Only the editor shows it: Pin, Copy and Save render the picture from the
-/// document. The mouse goes through it to the canvas.
 final class EyedropperOverlayView: NSView {
-    /// Between the pixel and the magnifier.
     private static let gap: CGFloat = 18
     private static let margin: CGFloat = 8
 
-    /// The picture was scrolled or zoomed under the pointer.
     var onViewportChange: (() -> Void)?
     var onWindowResignKey: (() -> Void)?
 
@@ -60,8 +55,6 @@ final class EyedropperOverlayView: NSView {
         onViewportChange?()
     }
 
-    // MARK: - Following the eyedropper
-
     func refresh() {
         needsDisplay = true
         guard let canvas, let sample = eyedropper.sample, canvas.visibleRect.intersects(canvasRect(of: sample.pixel)) else {
@@ -74,8 +67,6 @@ final class EyedropperOverlayView: NSView {
         loupe.frame = Self.loupeFrame(size: loupe.fittingSize, beside: pixel, in: bounds)
     }
 
-    /// Below and to the right of the pixel, or on the other side where there
-    /// is no room, so that it never covers what it shows.
     static func loupeFrame(size: CGSize, beside pixel: CGRect, in bounds: CGRect) -> CGRect {
         let area = bounds.insetBy(dx: margin, dy: margin)
         var x = pixel.maxX + gap
@@ -90,9 +81,6 @@ final class EyedropperOverlayView: NSView {
         )
     }
 
-    // MARK: - Coordinates
-
-    /// Pixels of the picture, in the canvas's coordinates.
     func canvasRect(of pixels: CGRect) -> CGRect {
         let scale = model.screenshot.scale
         return pixels.applying(CGAffineTransform(scaleX: 1 / scale, y: 1 / scale))
@@ -102,14 +90,11 @@ final class EyedropperOverlayView: NSView {
         canvasRect(of: CGRect(pixelsFrom: pixel, to: pixel))
     }
 
-    // MARK: - Drawing
-
     override func draw(_ dirtyRect: NSRect) {
         guard let canvas, let sample = eyedropper.sample else { return }
         if let area = sample.area {
             stroke(convert(canvasRect(of: area), from: canvas), isDashed: true)
         }
-        // Around the pixel whose colour it is, and never too small to see.
         if sample.area == nil || sample.darkestPixel != nil {
             let pixel = convert(canvasRect(of: sample.darkestPixel ?? sample.pixel), from: canvas)
             let growth = max(0, 6 - pixel.width) / 2
@@ -117,7 +102,6 @@ final class EyedropperOverlayView: NSView {
         }
     }
 
-    /// White first and the accent colour on top, as around a selected mark.
     private func stroke(_ rect: CGRect, isDashed: Bool) {
         let path = NSBezierPath(rect: rect)
         path.lineWidth = isDashed ? 1.5 : 3

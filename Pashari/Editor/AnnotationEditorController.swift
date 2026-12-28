@@ -1,8 +1,6 @@
 import AppKit
 
 final class AnnotationEditorController {
-    /// Returns an edited screenshot to the thumbnail stack on the editor's
-    /// display when the editor closes without exporting it.
     var onFinish: ((Screenshot, CGDirectDisplayID?) -> Void)?
     var onPin: ((Screenshot) async throws -> Void)?
 
@@ -27,8 +25,6 @@ final class AnnotationEditorController {
             } else if let result {
                 self?.onFinish?(result, editor?.window.screen?.displayID)
             }
-            // Let go of the editor a moment later, not right now: this runs
-            // while the window is still in the middle of closing.
             DispatchQueue.main.async {
                 self?.editors.removeAll { $0 === editor }
             }
@@ -36,9 +32,7 @@ final class AnnotationEditorController {
         editors.append(editor)
     }
 
-    /// After cancelling Quit, bring the work forward to be copied or saved.
     func showEditors() {
-        // Closing clears the delegate before the editor is released.
         for editor in editors where editor.window.delegate != nil {
             editor.window.makeKeyAndOrderFront(nil)
         }

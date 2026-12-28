@@ -1,18 +1,9 @@
 import AppKit
 
-/// The small bar next to the area while it is recorded: the picture's size
-/// so far, a hint, Cancel and Done (Escape and Return), and a compact preview
-/// of the bottom of the stitched picture.
-///
-/// A non-activating panel like the selection overlays, so the app being
-/// scrolled stays the active one.
 final class ScrollCaptureControlPanel: NSPanel {
     enum Status {
-        /// Recording has not begun yet. Whatever scrolls by now would be
-        /// missing from the top of the picture.
         case preparing
         case recording
-        /// The frames cannot be placed; see `ScrollRecorder.Progress`.
         case lost
     }
 
@@ -21,9 +12,7 @@ final class ScrollCaptureControlPanel: NSPanel {
     var onDone: (() -> Void)?
     var onCancel: (() -> Void)?
 
-    /// Size of the preview well in points.
     var previewSize: CGSize { previewView.bounds.size }
-    /// The tail image currently shown, if any.
     var previewImage: CGImage? { previewView.image }
 
     private let sizeLabel = NSTextField(labelWithString: "")
@@ -52,7 +41,6 @@ final class ScrollCaptureControlPanel: NSPanel {
         hidesOnDeactivate = false
         worksWhenModal = true
         isReleasedWhenClosed = false
-        // It may sit over something the user wants to see.
         isMovableByWindowBackground = true
         appearance = NSAppearance(named: .darkAqua)
 
@@ -63,12 +51,8 @@ final class ScrollCaptureControlPanel: NSPanel {
         show(size: .zero, status: .preparing)
     }
 
-    // Borderless windows refuse keyboard focus by default. This one needs it
-    // for Return and Escape.
     override var canBecomeKey: Bool { true }
 
-    /// `size` is the picture's size in points. Passing `nil` for `preview`
-    /// keeps the last shown tail image.
     func show(size: CGSize, status: Status, preview: CGImage? = nil, scale: CGFloat = 1) {
         sizeLabel.stringValue = "\(Int(size.width)) × \(Int(size.height))"
         switch status {
@@ -88,7 +72,6 @@ final class ScrollCaptureControlPanel: NSPanel {
         }
     }
 
-    /// Once the user has decided, the buttons have done their part.
     func disableButtons() {
         cancelButton.isEnabled = false
         doneButton.isEnabled = false
@@ -100,8 +83,6 @@ final class ScrollCaptureControlPanel: NSPanel {
 
     private func makeContent() -> NSView {
         let background = NSVisualEffectView()
-        // The frosted look of the system's floating panels. `.active` keeps it from
-        // turning grey because Pashari is not the active app.
         background.material = .hudWindow
         background.blendingMode = .behindWindow
         background.state = .active
@@ -131,8 +112,6 @@ final class ScrollCaptureControlPanel: NSPanel {
         previewView.translatesAutoresizingMaskIntoConstraints = false
         background.addSubview(previewView)
 
-        // Wide enough for every text they can show, so that the bar keeps
-        // its size, and its buttons their place, while the texts change.
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: background.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: background.trailingAnchor),
@@ -156,7 +135,6 @@ final class ScrollCaptureControlPanel: NSPanel {
     }
 }
 
-/// Shows the bottom rows of the stitched picture inside the control panel.
 private final class TailPreviewView: NSView {
     private(set) var image: CGImage?
     private var scale: CGFloat = 1
@@ -205,8 +183,6 @@ private final class TailPreviewView: NSView {
         context.draw(image, in: rect)
     }
 
-    /// Fits the image's width into `bounds` without enlarging narrow captures,
-    /// anchored to the bottom edge so the stitched tail stays in view.
     static func imageRect(pixelSize: CGSize, scale: CGFloat, in bounds: CGRect) -> CGRect {
         guard
             pixelSize.width > 0, pixelSize.height > 0, scale > 0,

@@ -12,7 +12,6 @@ struct QRCodeReaderTests {
         #expect(try await QRCodeReader.read(code) == [contents])
     }
 
-    /// A tight selection leaves out the white margin that the standard asks for.
     @Test func readsACodeWithoutAMargin() async throws {
         let code = try makeCode("https://example.com")
         let margin = Self.moduleSide
@@ -29,7 +28,6 @@ struct QRCodeReaderTests {
         #expect(try await QRCodeReader.read(image) == ["top left", "top right", "bottom left"])
     }
 
-    /// Swift counts both spellings of が as equal, but they are different addresses.
     @Test func keepsCodesThatDifferOnlyInUnicodeForm() async throws {
         let image = try makeImage([("\u{304C}", CGPoint(x: 40, y: 40)), ("\u{304B}\u{3099}", CGPoint(x: 340, y: 40))])
         #expect(try await QRCodeReader.read(image).map { Array($0.utf8) } == ["\u{304C}", "\u{304B}\u{3099}"].map { Array($0.utf8) })
@@ -47,7 +45,6 @@ struct QRCodeReaderTests {
         ("HTTPS://EXAMPLE.COM/A", "HTTPS://EXAMPLE.COM/A"),
         ("http://192.168.1.5:3000", "http://192.168.1.5:3000"),
         ("https://スクリーンショット.jp/", "https://xn--pckqe6bza8pta6e0d.jp/"),
-        // Existing escapes stay as they are next to characters that need one.
         ("https://example.com/%E3%81%82/日本", "https://example.com/%E3%81%82/%E6%97%A5%E6%9C%AC"),
         ("https://example.com/?u=https%3A%2F%2Fa.com&t[]=50%", "https://example.com/?u=https%3A%2F%2Fa.com&t%5B%5D=50%25"),
         ("https://example.com/#/a%20b#c", "https://example.com/#/a%20b%23c"),
@@ -89,13 +86,11 @@ struct QRCodeReaderTests {
         let view = CaptureFeedbackView(message: "Copied", link: try #require(URL(string: address))) {}
         let label = try #require(view.subviews.compactMap { $0 as? NSTextField }.last)
         #expect(label.stringValue == address)
-        // AppKit has a frame to expand to only when the text is cut off.
         #expect(label.cell?.expansionFrame(withFrame: label.bounds, in: label) == .zero)
     }
 
     private static let moduleSide = 6
 
-    /// The filter's picture has a margin of one module.
     private func makeCode(_ contents: String) throws -> CGImage {
         let filter = try #require(CIFilter(name: "CIQRCodeGenerator"))
         filter.setValue(Data(contents.utf8), forKey: "inputMessage")
@@ -105,7 +100,6 @@ struct QRCodeReaderTests {
         return try #require(CIContext().createCGImage(output, from: output.extent))
     }
 
-    /// `origin` is the top left corner of a code, counted from the top left.
     private func makeImage(_ codes: [(contents: String, origin: CGPoint)]) throws -> CGImage {
         let side = 600
         let context = try #require(CGContext(

@@ -2,19 +2,11 @@
 @preconcurrency import CoreGraphics
 import Vision
 
-/// The subjects found in an image, from left to right, and the way to cut
-/// some of them out.
 nonisolated struct FoundSubjects: Sendable {
-    /// Their shapes in a unit square with the origin at the top-left corner.
-    /// A single subject has the whole square: there is nothing to choose.
     let outlines: [CGPath]
-    /// Takes indices into `outlines`. The result is as large as the image, so
-    /// that marks and pins stay aligned with the subjects.
     let cut: @Sendable (Set<Int>) async throws -> CGImage
 }
 
-/// An actor, because Vision's results cannot be shared between threads, and
-/// because its work must stay off the main one.
 actor SubjectCutout {
     private let image: CGImage
     private let handler: VNImageRequestHandler
@@ -59,11 +51,9 @@ actor SubjectCutout {
     private static func outline(of instance: Int, in observation: VNInstanceMaskObservation) throws -> CGPath {
         let request = VNDetectContoursRequest()
         request.detectsDarkOnLight = false
-        // The mask is black and white already.
         request.contrastAdjustment = 1
         let mask = try observation.generateMask(forInstances: [instance])
         try VNImageRequestHandler(cvPixelBuffer: mask).perform([request])
-        // Vision's origin is at the bottom-left corner.
         var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 1)
         return request.results?.first?.normalizedPath.copy(using: &flip) ?? CGMutablePath()
     }

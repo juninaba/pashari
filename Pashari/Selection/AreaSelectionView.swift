@@ -1,13 +1,8 @@
 import AppKit
 
-/// The view only draws the dimming, the selection border and the size label.
-/// The frozen screenshot itself sits in the view underneath.
 final class AreaSelectionView: SelectionOverlayView {
-    /// Called with the selected rectangle, in points with the origin at the
-    /// top-left corner of the screen.
     var onSelect: ((CGRect) -> Void)?
 
-    /// Pixels per point of the screen this view covers.
     private let scale: CGFloat
     private var dragStart: CGPoint?
     private var selection: CGRect?
@@ -26,8 +21,6 @@ final class AreaSelectionView: SelectionOverlayView {
 
     override var cursor: NSCursor { .overlayCrosshair }
 
-    // MARK: - Drawing
-
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
 
@@ -37,13 +30,10 @@ final class AreaSelectionView: SelectionOverlayView {
             return
         }
 
-        // Dim everything except the selection: with the even-odd rule, the
-        // inner rectangle becomes a hole in the outer one.
         context.addRect(bounds)
         context.addRect(selection)
         context.fillPath(using: .evenOdd)
 
-        // A one-point border just outside the selected pixels.
         context.setStrokeColor(NSColor.white.cgColor)
         context.setLineWidth(1)
         context.stroke(selection.insetBy(dx: -0.5, dy: -0.5))
@@ -82,8 +72,6 @@ final class AreaSelectionView: SelectionOverlayView {
         needsDisplay = true
     }
 
-    // MARK: - Mouse
-
     override func mouseDown(with event: NSEvent) {
         dragStart = location(of: event)
         selection = nil
@@ -98,8 +86,6 @@ final class AreaSelectionView: SelectionOverlayView {
 
     override func mouseUp(with event: NSEvent) {
         defer { dragStart = nil }
-        // A plain click, or a drag too small to be intended, selects nothing
-        // and leaves the overlay open for another try.
         guard let selection, selection.width >= 2, selection.height >= 2 else {
             self.selection = nil
             needsDisplay = true
@@ -108,8 +94,6 @@ final class AreaSelectionView: SelectionOverlayView {
         onSelect?(selection)
     }
 
-    /// The event's position in this view, kept inside the view and snapped to
-    /// whole pixels so the selection border never falls between two pixels.
     private func location(of event: NSEvent) -> CGPoint {
         let point = convert(event.locationInWindow, from: nil)
         return CGPoint(

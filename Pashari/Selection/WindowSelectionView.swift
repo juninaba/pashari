@@ -1,8 +1,6 @@
 import AppKit
 
 final class WindowSelectionView: SelectionOverlayView {
-    /// The highlighted window's frame in this view's coordinates, or nil when
-    /// the pointer is not over a window.
     var highlightFrame: CGRect? {
         didSet {
             if highlightFrame != oldValue { needsDisplay = true }
@@ -51,7 +49,6 @@ final class WindowSelectionView: SelectionOverlayView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        // The pointer may have been placed without a move event reaching us.
         onPointerMove?()
         onClick?()
     }

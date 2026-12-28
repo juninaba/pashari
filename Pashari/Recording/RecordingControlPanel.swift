@@ -1,18 +1,9 @@
 import AppKit
 
-/// The small bar next to the area or window of a recording. While the frame is
-/// adjusted it shows the frame's size, audio toggles, Cancel and Record; while
-/// recording, how long and how large the recording is so far, and Stop.
-///
-/// It never takes the keyboard: while the frame is adjusted the overlay
-/// has it, for Return and Escape, and while recording the app being
-/// recorded keeps it, so that what the user types reaches that app.
 final class RecordingControlPanel: NSPanel {
     enum Status: Equatable {
-        /// The frame's size, in points.
         case adjusting(CGSize)
         case preparing
-        /// `bytes` is how much of the recording is on disk.
         case recording(elapsed: TimeInterval, bytes: Int)
     }
 
@@ -22,7 +13,6 @@ final class RecordingControlPanel: NSPanel {
     var onSelectFormat: ((RecordingFormat) -> Void)?
     var onToggleSystemAudio: (() -> Void)?
     var onToggleMicrophone: (() -> Void)?
-    /// Ends the recording when a modal dialog opens (see `ModalPresentation`).
     var onInterrupt: (() -> Void)?
 
     var format: RecordingFormat = .mp4 {
@@ -78,7 +68,6 @@ final class RecordingControlPanel: NSPanel {
         hidesOnDeactivate = false
         worksWhenModal = true
         isReleasedWhenClosed = false
-        // It may sit over something the user wants to see.
         isMovableByWindowBackground = true
         appearance = NSAppearance(named: .darkAqua)
         contentView = makeContent()
@@ -106,8 +95,6 @@ final class RecordingControlPanel: NSPanel {
         for view in [sizeLabel, formatControl, systemAudioButton, microphoneButton, cancelButton, recordButton] as [NSView] {
             view.isHidden = !isAdjusting
         }
-        // The same width from "Getting ready…" on, so that Stop keeps its
-        // place.
         for view in [dot, timeLabel, bytesLabel, stopButton] {
             view.isHidden = isAdjusting
         }
@@ -133,19 +120,12 @@ final class RecordingControlPanel: NSPanel {
         microphoneButton.isEnabled = !areButtonsDisabled && audioSupported
     }
 
-    /// Places the bar next to `rect` (in AppKit screen coordinates) on `screen`,
-    /// and raises it in front of any overlay at the same window level.
     func place(nextTo rect: CGRect, on screen: NSScreen) {
         let frame = ControlBarPlacement.frame(ofSize: frame.size, nextTo: rect, in: screen.visibleFrame)
         setFrame(frame, display: false)
-        // Each time: a click on an overlay brings it to the front, over the
-        // bar, which lies at the same level, and so does the recording's
-        // overlay when it comes on screen. The buttons would no longer be
-        // reached, or the bar would be dimmed.
         orderFrontRegardless()
     }
 
-    /// Ends any active recording before a modal dialog opens.
     static func interruptRecording() {
         for panel in NSApp.windows.compactMap({ $0 as? RecordingControlPanel }) where panel.isVisible {
             panel.onInterrupt?()
@@ -159,8 +139,6 @@ final class RecordingControlPanel: NSPanel {
 
     private func makeContent() -> NSView {
         let background = NSVisualEffectView()
-        // The frosted look of the system's floating panels. `.active` keeps
-        // it from turning grey because Pashari is not the active app.
         background.material = .hudWindow
         background.blendingMode = .behindWindow
         background.state = .active
@@ -182,9 +160,6 @@ final class RecordingControlPanel: NSPanel {
         systemAudioButton.handler = { [weak self] in self?.onToggleSystemAudio?() }
         microphoneButton.handler = { [weak self] in self?.onToggleMicrophone?() }
         cancelButton.handler = { [weak self] in self?.onCancel?() }
-        // The bar is never key, so no button of it shows as the default
-        // one: Record gets the red dot of recording instead. Return reaches
-        // the overlay, which has the keyboard, and does the same.
         Self.give(recordButton, symbol: "circle.fill", tint: .systemRed)
         recordButton.handler = { [weak self] in self?.onRecord?() }
         Self.give(stopButton, symbol: "stop.fill", tint: nil)
@@ -215,8 +190,6 @@ final class RecordingControlPanel: NSPanel {
         stack.translatesAutoresizingMaskIntoConstraints = false
         background.addSubview(stack)
 
-        // Wide enough for every text they can show, so that the bar keeps
-        // its size while recording, and its buttons their place.
         let longestTime = "\(Self.time(599)) / \(Self.time(599))"
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: background.leadingAnchor),
@@ -241,8 +214,6 @@ final class RecordingControlPanel: NSPanel {
         return background
     }
 
-    /// `tint` is drawn into the symbol: a button of a window that is not
-    /// key would draw a tinted symbol white.
     private static func give(_ button: NSButton, symbol: String, tint: NSColor?) {
         var configuration = NSImage.SymbolConfiguration(pointSize: 9, weight: .bold)
         if let tint {
@@ -261,9 +232,6 @@ final class RecordingControlPanel: NSPanel {
         return ceil(texts.map { ($0 as NSString).size(withAttributes: attributes).width }.max() ?? 0) + 4
     }
 
-    /// Compact icon toggle for the dark non-activating recording bar: works on
-    /// the first click and paints its active state explicitly so it stays
-    /// legible in a window that never becomes key.
     final class AudioToggleButton: NSButton {
         private static let activeFill = NSColor(srgbRed: 28 / 255, green: 118 / 255, blue: 207 / 255, alpha: 0.92).cgColor
         private static let inactiveFill = NSColor.white.withAlphaComponent(0.14).cgColor
@@ -345,7 +313,6 @@ final class RecordingControlPanel: NSPanel {
         }
     }
 
-    /// Compact MP4 / GIF switch styled for the dark non-activating recording bar.
     final class FormatSegmentedControl: NSView {
         var onSelect: ((RecordingFormat) -> Void)?
         var selectedFormat: RecordingFormat = .mp4 {

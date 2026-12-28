@@ -3,15 +3,12 @@ import Testing
 
 @testable import Pashari
 
-/// Double-clicks go through the real window here: AppKit sends the second
-/// press of a double-click to the view that took the first one, wherever it
-/// lands.
 @MainActor
 @Suite(.takesTurnsOnTheScreen)
 struct ThumbnailDoubleClickTests {
     @Test(arguments: [
-        CGPoint(x: 0.5, y: 0.6), // The picture.
-        CGPoint(x: 0.015, y: 0.6), // The paper beside it.
+        CGPoint(x: 0.5, y: 0.6),
+        CGPoint(x: 0.015, y: 0.6),
     ])
     func aDoubleClickOnThePhotoAnnotatesTheScreenshot(part: CGPoint) async throws {
         let pile = try Pile(of: 1)
@@ -74,8 +71,6 @@ struct ThumbnailDoubleClickTests {
         #expect(!didOpen)
     }
 
-    /// Dragged on the second press, the photo comes along instead, also if
-    /// its file is not ready yet and the pointer comes back.
     @Test func movingOnTheSecondPressDragsThePhotoInstead() async throws {
         let pile = try Pile(of: 1)
         defer { pile.clear() }
@@ -109,14 +104,10 @@ struct ThumbnailDoubleClickTests {
         #expect(try await pile.opened() == [0])
     }
 
-    // MARK: - The very photo that was double-clicked
-
     @Test func thePhotoShownThereOpensWhileCardsGlide() async throws {
         let pile = try Pile(of: 3)
         defer { pile.clear() }
         try pile.spread(at: 1)
-        // The views of the card that is out have arrived; its photo is still
-        // on its way, over the newest card.
         pile.showOutCardOverTheNewest()
         let photo = pile.point(on: pile.cards[0])
         #expect(pile.hit(photo) === pile.cards[1].previewView)
@@ -145,14 +136,12 @@ struct ThumbnailDoubleClickTests {
     @Test func nothingOpensWhenTheFirstClickSpreadThePile() async throws {
         let pile = try Pile(of: 2)
         defer { pile.clear() }
-        // The top edge of the older card sticks out above the newest one.
         let edge = CGPoint(x: pile.cards[0].frame.midX, y: pile.cards[0].frame.maxY + 5)
         #expect(pile.hit(edge) === pile.stack)
         pile.stack.pointerLocation = { [panel = pile.panel] in panel.convertPoint(toScreen: edge) }
         try pile.click(at: edge, count: 1)
         #expect(pile.stack.isSpread)
 
-        // Now that very card is out there.
         pile.settle()
         #expect(pile.hit(edge) === pile.cards[1].previewView)
         try pile.click(at: edge, count: 2)
@@ -176,7 +165,6 @@ struct ThumbnailDoubleClickTests {
         let pile = try Pile(of: 5)
         defer { pile.clear() }
         let level = try pile.spread(at: 4)
-        // Up from there, past the column, the pointer gets onto the picture.
         let photo = CGPoint(x: level.x + 60, y: level.y + 90)
         try pile.movePointer(to: photo)
         pile.settle()
@@ -205,7 +193,6 @@ struct ThumbnailDoubleClickTests {
         #expect(pile.controller.cards.count == 2)
     }
 
-    /// AppKit gives the second press to the next card once the first is gone.
     @Test func nothingOpensWhenThePhotoGoesAwayBetweenTheClicks() async throws {
         let pile = try Pile(of: 2)
         defer { pile.clear() }
@@ -223,8 +210,6 @@ struct ThumbnailDoubleClickTests {
 
         #expect(try await pile.opened().isEmpty)
     }
-
-    // MARK: - Photos that are not there to use
 
     @Test func aBusyPhotoDoesNotOpen() async throws {
         let pile = try Pile(of: 1)
@@ -257,7 +242,6 @@ struct ThumbnailDoubleClickTests {
         let photo = pile.point(on: pile.cards[0])
         pile.cards[0].onClose?()
         pile.cards[1].finishMoving()
-        // The next card is in its place already, still under it.
         try #require(pile.cards[0].superview != nil)
         #expect(pile.hit(photo) === pile.cards[1].previewView)
 
@@ -268,15 +252,12 @@ struct ThumbnailDoubleClickTests {
         #expect(pile.controller.cards.count == 1)
     }
 
-    /// Closed on its way, a photo fades where it shows, not where it was
-    /// going.
     @Test func nothingOpensUnderAPhotoThatFadesAwayOnItsWay() async throws {
         guard !ThumbnailMotion.isReduced else { return }
         let pile = try Pile(of: 3)
         defer { pile.clear() }
         try pile.spread(at: 1)
         pile.showOutCardOverTheNewest()
-        // Near the edge, which the fading photo shrinks away from.
         let edge = pile.point(at: CGPoint(x: 0.03, y: 0.6), on: pile.cards[0])
         #expect(pile.hit(edge) === pile.cards[1].previewView)
         pile.cards[1].onClose?()
@@ -289,16 +270,12 @@ struct ThumbnailDoubleClickTests {
     }
 }
 
-/// A controller's thumbnails, with the pointer away from them.
 @MainActor
 private final class Pile {
     let controller: ThumbnailController
     let stack: ThumbnailStackView
     let panel: NSWindow
-    /// Newest first, as they were at the start.
     let cards: [ThumbnailCardView]
-    /// Files of its own, gone with it: any left behind would make the next
-    /// run of the app offer to recover them.
     private var storage: TestStorage?
     private var captureTimes: [Date] = []
     private var annotated: [Date] = []
@@ -315,7 +292,6 @@ private final class Pile {
     convenience init(of count: Int) throws {
         let storage = try TestStorage()
         let controller = ThumbnailController(storage: storage.storage, showError: { error, _ in Issue.record(error) })
-        // Each has a time of its own, to tell them apart by.
         let times = (0..<count).map { Date(timeIntervalSinceReferenceDate: 800_000_000 - Double($0) * 60) }
         for time in times.reversed() {
             controller.show(Screenshot(image: TestImages.make(width: 480, height: 320), scale: 2, capturedAt: time))
@@ -327,8 +303,6 @@ private final class Pile {
         controller.onAnnotate = { [weak self] screenshot, _ in self?.annotated.append(screenshot.capturedAt) }
     }
 
-    /// Which of the first `cards` have been opened to annotate, once
-    /// anything on its way there has arrived.
     func opened() async throws -> [Int?] {
         for _ in 0..<30 where annotated.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
@@ -346,8 +320,6 @@ private final class Pile {
         CATransaction.flush()
     }
 
-    /// Spreads the pile out with the pointer at the card at `index`, whose
-    /// buttons do not show yet. Returns where that is in the window.
     @discardableResult
     func spread(at index: Int) throws -> CGPoint {
         let screen = try #require(NSScreen.underMouse ?? NSScreen.main)
@@ -361,7 +333,6 @@ private final class Pile {
         return panel.convertPoint(fromScreen: point)
     }
 
-    /// Holds the photo of the second card, as if on its way, over the first.
     func showOutCardOverTheNewest() {
         let height = cards[0].frame.minY - cards[1].frame.minY
         CALayer.withoutAnimation { cards[1].paper.transform = CATransform3DMakeTranslation(0, height, 0) }
@@ -374,7 +345,6 @@ private final class Pile {
         stack.mouseMoved(with: try Self.event(.mouseMoved, at: point, count: 0, in: panel))
     }
 
-    /// The point at `part` (0 to 1 each way) of `card`, in the window.
     func point(at part: CGPoint = CGPoint(x: 0.5, y: 0.6), on card: ThumbnailCardView) -> CGPoint {
         stack.convert(
             CGPoint(x: card.frame.minX + card.frame.width * part.x, y: card.frame.minY + card.frame.height * part.y),
@@ -382,7 +352,6 @@ private final class Pile {
         )
     }
 
-    /// The view a click at `point`, in the window, goes to.
     func hit(_ point: CGPoint) -> NSView? {
         stack.hitTest(stack.superview?.convert(point, from: nil) ?? point)
     }

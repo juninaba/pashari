@@ -1,13 +1,6 @@
 import Foundation
 import Observation
 
-/// The window is kept for the life of the app, and these values can change
-/// while it is closed: an external drive chosen as the save folder can be
-/// unplugged, which sends saves to the Desktop, the login item can be turned
-/// off in System Settings, and recording audio toggles can be changed from
-/// the recording bar. So they are read again each time Settings opens (see
-/// `SettingsWindowController.show`). Only Settings changes the appearance and
-/// the sounds, so they are read once.
 @Observable
 final class SettingsModel {
     var launchAtLogin: Bool

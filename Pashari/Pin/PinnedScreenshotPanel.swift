@@ -1,9 +1,6 @@
 import AppKit
 import QuartzCore
 
-/// A screenshot can stay above the user's work without becoming its key
-/// window. Like thumbnails, these panels follow the user across Spaces
-/// (including full-screen apps) and stay out of captures.
 final class PinnedScreenshotPanel: NSPanel, NSWindowDelegate {
     var onCopy: (() -> Void)?
     var onSave: (() -> Void)?
@@ -240,8 +237,6 @@ private final class PinnedScreenshotCard: NSView {
         }
     }
 
-    // WindowServer uses the view's drawn alpha for mouse hits. An image set
-    // as a layer's contents would intercept clicks across its whole rectangle.
     override func draw(_ dirtyRect: NSRect) {
         guard let cutoutImage, let context = NSGraphicsContext.current?.cgContext else { return }
         context.clear(dirtyRect)
@@ -263,12 +258,10 @@ private final class PinnedScreenshotCard: NSView {
         }
         CALayer.withoutAnimation {
             picture.frame = placement.imageBounds
-            // Keep the buttons in view coordinates, with a backing only as wide as the toolbar.
             let height = PinnedScreenshotLayout.toolbarHeight
             controls.bounds = CGRect(x: (bounds.width - width) / 2, y: 0, width: width, height: height)
             controls.position = CGPoint(x: bounds.midX, y: height / 2)
             for (index, button) in buttons.enumerated() {
-                // The file-drag handle sits between Zoom and Unpin.
                 button.frame = buttonFrame(at: index == buttons.count - 1 ? index + 1 : index)
                 button.placeLook(in: button.frame)
             }
@@ -317,7 +310,6 @@ private final class PinnedScreenshotCard: NSView {
     }
 
     private func refreshHover() {
-        // Dragging and menu tracking can skip mouseExited.
         guard let window else { return }
         let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
         isHovered = bounds.contains(convert(point, from: nil))

@@ -1,30 +1,18 @@
 import AppKit
 
-/// The part of a card that the picture can be dragged out of. It draws
-/// nothing itself: the card shows the picture (see `ThumbnailCardView`).
 final class ThumbnailPreviewView: NSView, NSDraggingSource {
-    /// Asked when a drag starts. Returns nil while the file is not ready yet,
-    /// in which case the drag does not begin.
     var fileURL: (() -> URL?)?
 
-    /// Called after a drop that the receiving app accepted.
     var onDrop: (() -> Void)?
 
-    /// Called when a drag ends, dropped or not.
     var onDragEnd: (() -> Void)?
 
-    /// Called when the mouse goes up again without having dragged the
-    /// picture.
     var onClick: (() -> Void)?
 
-    /// The picture, for the image that follows the pointer while dragging.
     private var image: CGImage?
     private var mouseDownEvent: NSEvent?
-    /// Whether the pointer has clearly moved since the mouse went down, also
-    /// if no drag began because the file was not ready.
     private var hasMoved = false
 
-    /// True from the start of a drag until it ends, dropped or not.
     private(set) var isDragging = false
 
     override init(frame: CGRect) {
@@ -46,8 +34,6 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
         superview?.menu(for: event)
     }
 
-    // MARK: - Starting a drag
-
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control), let menu = menu(for: event) {
             NSMenu.popUpContextMenu(menu, with: event, for: self)
@@ -66,8 +52,6 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        // Start only after the pointer has clearly moved, so a slightly
-        // shaky click is not mistaken for a drag.
         guard
             let mouseDownEvent,
             Self.distance(mouseDownEvent.locationInWindow, event.locationInWindow) >= 4
@@ -80,8 +64,6 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
         }
     }
 
-    /// Starts dragging the picture from where `event` pressed the mouse.
-    /// Returns false while the file is not ready yet.
     func beginDrag(with event: NSEvent) -> Bool {
         guard let url = fileURL?(), let image else { return false }
         let item = NSDraggingItem(pasteboardWriter: url as NSURL)
@@ -89,7 +71,6 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
             CGSize(width: image.width, height: image.height),
             in: bounds
         )
-        // Taken by its paper, the picture comes to the pointer.
         let grabbed = convert(event.locationInWindow, from: nil)
         if !bounds.contains(grabbed) {
             pictureFrame.origin = CGPoint(
@@ -102,8 +83,6 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
         beginDraggingSession(with: [item], event: event, source: self)
         return true
     }
-
-    // MARK: - NSDraggingSource
 
     func draggingSession(
         _ session: NSDraggingSession,
@@ -127,8 +106,6 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
         }
         onDragEnd?()
     }
-
-    // MARK: - Geometry
 
     static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
         hypot(a.x - b.x, a.y - b.y)

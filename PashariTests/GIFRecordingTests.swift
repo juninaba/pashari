@@ -57,7 +57,6 @@ struct GIFScheduleTests {
     }
 
     @Test func planFramesKeepsSettledFrameAfterARapidBurst() {
-        // Screen changes at 30 ms (faster than 15 fps) then stays still for ~2 s.
         let plan = GIFEncoder.planFrames(
             timestamps: [time(0), time(0.03)],
             range: range(0, 2),
@@ -86,7 +85,6 @@ struct GIFScheduleTests {
     }
 
     @Test func budgetedPlanAndSizeLeavesNormalClipsUntouchedAndCapsLongHighMotionClips() {
-        // 10 s at 15 fps and 1280x720 fits comfortably within both budgets.
         let tenSec = (0..<150).map { time(Double($0) / 15.0) }
         let normal = GIFEncoder.budgetedPlanAndSize(
             timestamps: tenSec,
@@ -96,7 +94,6 @@ struct GIFScheduleTests {
         #expect(normal.frames.count == 150)
         #expect(normal.size == (width: 1280, height: 720))
 
-        // 5-minute sparse recording (30 changes) keeps full 1280x720 and all changes.
         let sparse = (0..<30).map { time(Double($0) * 10.0) }
         let sparseResult = GIFEncoder.budgetedPlanAndSize(
             timestamps: sparse,
@@ -106,7 +103,6 @@ struct GIFScheduleTests {
         #expect(sparseResult.frames.count == 30)
         #expect(sparseResult.size == (width: 1280, height: 720))
 
-        // 5-minute continuous motion (15 fps = 4,500 timestamps) is strictly bounded in frame count and total pixels.
         let fiveMinBusy = (0..<4500).map { time(Double($0) / 15.0) }
         let capped = GIFEncoder.budgetedPlanAndSize(
             timestamps: fiveMinBusy,
@@ -118,7 +114,6 @@ struct GIFScheduleTests {
         #expect(totalPixels <= GIFEncoder.maximumTotalPixels)
         #expect(abs(Double(capped.frames.reduce(0) { $0 + $1.delayCentiseconds }) / 100.0 - 300.0) < 0.05)
 
-        // Clips longer than maximumFrameCount seconds drop below 1 fps to enforce the frame cap strictly.
         let tenMinBusy = (0..<1200).map { time(Double($0) * 0.5) }
         let tenMinCapped = GIFEncoder.budgetedPlanAndSize(
             timestamps: tenMinBusy,
@@ -129,7 +124,6 @@ struct GIFScheduleTests {
         #expect(tenMinCapped.frames.count * tenMinCapped.size.width * tenMinCapped.size.height <= GIFEncoder.maximumTotalPixels)
         #expect(abs(Double(tenMinCapped.frames.reduce(0) { $0 + $1.delayCentiseconds }) / 100.0 - 600.0) < 0.05)
 
-        // Multi-chunk delays exceeding UInt16.max cs still collapse to the frame cap when representable.
         let longChunked = GIFEncoder.budgetedPlanAndSize(
             timestamps: [time(0), time(680)],
             range: range(0, 1500),
@@ -140,7 +134,6 @@ struct GIFScheduleTests {
         #expect(longChunked.frames.allSatisfy { $0.delayCentiseconds <= GIFEncoder.maximumDelayCentiseconds })
         #expect(longChunked.frames.reduce(0) { $0 + $1.delayCentiseconds } == 150_000)
 
-        // Exact 1-cs remainder past UInt16.max does not pad total duration or break a 2-frame cap.
         let exactTwoChunks = GIFEncoder.budgetedPlanAndSize(
             timestamps: [time(0), time(655.36)],
             range: range(0, 1310.70),
@@ -154,7 +147,6 @@ struct GIFScheduleTests {
         })
         #expect(exactTwoChunks.frames.reduce(0) { $0 + $1.delayCentiseconds } == 131_070)
 
-        // A frame starting 1 cs before the end is dropped rather than padded past total duration.
         let tailOneCentisecond = GIFEncoder.budgetedPlanAndSize(
             timestamps: [time(0), time(1310.69)],
             range: range(0, 1310.70),
@@ -174,8 +166,6 @@ struct GIFEncoderTests {
         let gifURL = RecordingFiles.gifURL(for: mp4URL)
         let gray = TestImages.RGBA(red: 128, green: 128, blue: 128, alpha: 255)
 
-        // Frame 0: top half blue, bottom half red (checks upright orientation).
-        // Frame 1 at 0.5 s: solid gray.
         let writer = try RecordingWriter(url: mp4URL, width: 64, height: 48, isRealTime: false)
         let split = makeTwoToneFrame(width: 64, height: 48, top: .blue, bottom: .red)
         #expect(try writer.append(split, at: TestVideos.time(0)) == .appended)
@@ -271,7 +261,6 @@ struct GIFEncoderTests {
 
         #expect(GIFFileInfo(contentsOf: gifURL) != nil)
 
-        // Removing the trailing 0x3B byte invalidates the GIF.
         let data = try Data(contentsOf: gifURL)
         try data.dropLast().write(to: gifURL)
         #expect(GIFFileInfo(contentsOf: gifURL) == nil)
@@ -444,7 +433,6 @@ struct GIFThumbnailAndPlayerTests {
     }
 
     @Test func aGIFThumbnailShowsConvertingStatusUntilReadyAndSurfacesEncodingErrors() async throws {
-        // Normal GIF recording transitions from converting tag to GIF duration tag once ready.
         do {
             let sample = try await SampleRecording(format: .gif)
             defer { sample.remove() }
@@ -465,7 +453,6 @@ struct GIFThumbnailAndPlayerTests {
             card.onClose?()
         }
 
-        // Corrupt source video surfaces GIF conversion error on the thumbnail without needing Copy/Save.
         do {
             let storage = try TestStorage()
             defer { storage.remove() }
@@ -491,7 +478,6 @@ struct GIFThumbnailAndPlayerTests {
             for _ in 0..<200 where errorTitles.isEmpty {
                 try await Task.sleep(for: .milliseconds(10))
             }
-            // Give the parallel preview task time to settle and verify no duplicate alert fires.
             try await Task.sleep(for: .milliseconds(50))
 
             #expect(errorTitles == [expectedTitle])
@@ -499,7 +485,6 @@ struct GIFThumbnailAndPlayerTests {
             card.onClose?()
         }
 
-        // Clicking Save while a failing GIF conversion runs reports only one alert.
         do {
             let storage = try TestStorage()
             defer { storage.remove() }
@@ -564,7 +549,6 @@ struct GIFThumbnailAndPlayerTests {
         #expect(errors == 1)
         #expect(!card.isConvertingGIF)
 
-        // Replace with a valid MP4 (simulating recovery from a transient failure) and retry Save.
         try FileManager.default.removeItem(at: mp4URL)
         try await TestVideos.makeMP4(at: mp4URL, width: 64, height: 48, frames: [(.blue, 0), (.red, 0.5)], end: 1.0)
         card.onSave?()
@@ -610,7 +594,6 @@ struct GIFThumbnailAndPlayerTests {
         controller.show(recording)
         let gifCard = try #require(controller.cards.first)
 
-        // Wait for the initial background conversion to fail so only deliver() manages the retry state.
         for _ in 0..<200 where errors == 0 {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -621,7 +604,6 @@ struct GIFThumbnailAndPlayerTests {
         let screenshotCard = try #require(controller.cards.first)
         #expect(screenshotCard !== gifCard)
 
-        // Replace with a valid MP4, start a retried GIF Copy, and immediately supersede it with Copy Text.
         try FileManager.default.removeItem(at: mp4URL)
         try await TestVideos.makeMP4(at: mp4URL, width: 64, height: 48, frames: [(.blue, 0), (.red, 0.5)], end: 1.0)
         let gifButtons = { gifCard.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton } }
@@ -645,7 +627,6 @@ struct GIFThumbnailAndPlayerTests {
         #expect(gifCard.durationTagDisplayText == "GIF 0:01")
         #expect(gifButtons().allSatisfy { $0.isEnabled })
 
-        // A subsequent Copy on the GIF card now delivers the GIF and removes its source MP4.
         gifCard.onCopy?()
         for _ in 0..<400 where controller.cards.contains(where: { $0 === gifCard }) {
             try await Task.sleep(for: .milliseconds(10))
@@ -712,13 +693,11 @@ struct GIFThumbnailAndPlayerTests {
         let info = try #require(GIFFileInfo(contentsOf: copiedURL))
         #expect(abs(info.duration - 0.5) < 0.02)
         #expect(!FileManager.default.fileExists(atPath: sample.recording.url.deletingLastPathComponent().path))
-        // Normal quit cleans up the delivered GIF folder.
         sample.storage.removeFiles()
         #expect(!FileManager.default.fileExists(atPath: copiedURL.path))
     }
 
     @Test func closingPlayerAfterSwitchingFormatReturnsTheNewFormatAndCleansStaleGIFWhenSwitchingToMP4() async throws {
-        // MP4 -> GIF
         do {
             let sample = try await SampleRecording(format: .mp4)
             defer { sample.remove() }
@@ -739,7 +718,6 @@ struct GIFThumbnailAndPlayerTests {
             #expect(returned.url == sample.recording.url)
         }
 
-        // GIF -> MP4 removes existing companion GIF
         do {
             let sample = try await SampleRecording(format: .gif)
             defer { sample.remove() }
@@ -764,7 +742,6 @@ struct GIFThumbnailAndPlayerTests {
             #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
         }
 
-        // Trimming a GIF with a cached untrimmed GIF removes the stale GIF and sets the pending marker.
         do {
             let sample = try await SampleRecording(format: .gif)
             defer { sample.remove() }
@@ -790,8 +767,6 @@ struct GIFThumbnailAndPlayerTests {
             #expect(CaptureStorage.isPendingGIF(in: sample.recording.url.deletingLastPathComponent()))
         }
 
-        // If removing the cached untrimmed GIF fails while the folder remains writable,
-        // trimming aborts before replacing the source MP4.
         do {
             let sample = try await SampleRecording(format: .gif)
             defer { sample.remove() }

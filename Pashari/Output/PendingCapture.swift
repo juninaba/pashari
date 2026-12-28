@@ -4,11 +4,6 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// As soon as it is created it starts encoding the PNG in the background and
-/// writes it to a working file. Once that succeeds, only metadata stays in
-/// memory. Copy, Save and the editor read the file when they need it.
-///
-/// A recording comes with its MP4 already written.
 final class PendingCapture {
     struct File: Sendable {
         let data: Data
@@ -38,8 +33,6 @@ final class PendingCapture {
     }
     private var backing: Backing
 
-    /// The file, once it is ready. Drag and drop needs the answer right away
-    /// and cannot wait, so it reads this instead of awaiting `fileURL()`.
     var readyFileURL: URL? {
         guard case .ready(let url) = backing else { return nil }
         return url
@@ -58,8 +51,6 @@ final class PendingCapture {
         screenFrame = screenshot.screenFrame
         scale = screenshot.scale
         original = screenshot
-        // Each capture gets a folder of its own, so the file inside can
-        // carry the plain name it will have wherever it is dropped.
         backing = .preparing(Task {
             let data = try await ScreenshotWriter.pngData(for: screenshot)
             let url = try storage.makeCaptureDirectory()
@@ -97,8 +88,6 @@ final class PendingCapture {
         }
     }
 
-    /// The playable source recording, when one is available (all MP4 recordings
-    /// and GIF recordings with their source MP4 still beside them).
     var recording: Recording? {
         sourceRecording
     }
@@ -113,8 +102,6 @@ final class PendingCapture {
         return format
     }
 
-    /// `screenScale` stands in for the pixels per point of a recording,
-    /// which its file does not say.
     init(
         restoring file: URL,
         storage: CaptureStorage,
@@ -200,7 +187,6 @@ final class PendingCapture {
             throw CaptureError.cannotReadFile(file)
         }
         let dpi = properties[kCGImagePropertyDPIWidth] as? CGFloat ?? 72
-        // PNG stores pixels per metre, so Retina density may round to just under 144 dpi.
         scale = max(1, (dpi / 72).rounded())
         pointSize = CGSize(width: width / scale, height: height / scale)
         capturedAt = try file.resourceValues(forKeys: [.creationDateKey]).creationDate ?? Date()
@@ -227,9 +213,6 @@ final class PendingCapture {
         return File(data: try await Self.readData(from: url), url: url)
     }
 
-    /// Keeps the original if writing fails: it may be the only copy left.
-    /// A failed GIF conversion can be retried on the next Copy or Save from
-    /// the retained source MP4.
     func fileURL() async throws -> URL {
         switch backing {
         case .ready(let url):
@@ -267,9 +250,6 @@ final class PendingCapture {
         return Screenshot(image: image, scale: scale, capturedAt: capturedAt, screenFrame: screenFrame, isCutout: isCutout)
     }
 
-    /// A standalone small bitmap, so a preview never retains a full frame,
-    /// of `part` of the screenshot (in points, origin at the top-left
-    /// corner), or of all of it.
     func thumbnail(of part: CGRect? = nil, maxPixelSize: Int) async throws -> CGImage {
         if case .recording = kind {
             let frame: CGImage
@@ -295,8 +275,6 @@ final class PendingCapture {
         if let original {
             screenshot = original
         } else {
-            // Read only as large as the part needs to fill the thumbnail. At
-            // full size, a tall scroll capture would take hundreds of MB.
             let factor = min(CGFloat(maxPixelSize) / (max(part.width, part.height) * scale), 1)
             let longestSide = max(pointSize.width, pointSize.height) * scale * factor
             let image = try await Self.readImage(from: fileURL(), maxPixelSize: Int(longestSide.rounded(.up)))
@@ -306,8 +284,6 @@ final class PendingCapture {
         return try await Self.resize(image, maxPixelSize: maxPixelSize)
     }
 
-    /// Reads the first frame of the finished GIF file as a thumbnail fallback
-    /// when extracting the first frame from the source MP4 failed.
     func gifThumbnail(of part: CGRect?, maxPixelSize: Int) async throws -> CGImage {
         let frame = try await Self.readImage(from: fileURL(), maxPixelSize: part == nil ? maxPixelSize : nil)
         return try await croppedThumbnail(of: frame, part: part, maxPixelSize: maxPixelSize)
@@ -345,8 +321,6 @@ final class PendingCapture {
         return image
     }
 
-    /// The recording's first frame, as large as it is, or with its longer
-    /// side at most `maxPixelSize`.
     @concurrent
     private static func firstFrame(of url: URL, maxPixelSize: Int?) async throws -> CGImage {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
@@ -381,11 +355,6 @@ final class PendingCapture {
         return thumbnail
     }
 
-    // MARK: - Working files
-
-    /// Encodes `sourceURL` off the main thread, then checks cancellation and
-    /// publishes `gifURL` synchronously on `MainActor` so ownership handoff to
-    /// the player can never race with publishing a stale GIF.
     private func startGIFEncoding(from sourceURL: URL, to gifURL: URL, eager: Bool = true) {
         let folder = gifURL.deletingLastPathComponent()
         backing = .preparing(Task { [weak self] in
@@ -414,8 +383,6 @@ final class PendingCapture {
         }
     }
 
-    /// Cancels background GIF encoding without removing the source video, e.g.
-    /// when opening the recording in the player.
     func cancelPreparing() {
         isPreparingCancelled = true
         if case .preparing(let task) = backing {
@@ -423,8 +390,6 @@ final class PendingCapture {
         }
     }
 
-    /// Removes the source MP4 beside a delivered GIF so only the delivered GIF
-    /// remains on disk until quit.
     func removeSourceVideoAfterDelivery() {
         guard let sourceRecording, sourceRecording.format == .gif else { return }
         CaptureStorage.setPendingGIF(false, in: sourceRecording.url.deletingLastPathComponent())
@@ -432,9 +397,6 @@ final class PendingCapture {
         self.sourceRecording = nil
     }
 
-    /// Deletes the working file after delivery or discard. If the file is
-    /// still being written, this waits for that first; otherwise the file
-    /// would appear after it was meant to be deleted.
     func removeFile() async {
         let folder: URL?
         switch backing {

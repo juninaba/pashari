@@ -1,20 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// What restoring a recording needs to know of its MP4: whether it was
-/// finished, and how large and how long it is.
-///
-/// It is read straight from the boxes the file is made of, because
-/// AVFoundation only answers asynchronously, and recordings are restored
-/// while the folders they come from are locked (see `CaptureStorage`).
 struct RecordingFileInfo: Equatable {
-    /// The video's size, in pixels.
     let pixelSize: CGSize
     let duration: TimeInterval
 
-    /// Nil when the file is not a finished MP4. A recording that was cut
-    /// short, say by a crash, lacks the index (the "moov" box) that is
-    /// written last, and cannot be played.
     init?(contentsOf url: URL) {
         guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? file.close() }
@@ -29,11 +19,6 @@ struct RecordingFileInfo: Equatable {
         duration = Double(length) / Double(timescale)
     }
 
-    // MARK: - Boxes
-
-    /// The index lies at the start of Pashari's recordings, but may follow
-    /// the media in others, so the file is walked box by box rather than
-    /// read whole.
     private static func topLevelBox(_ type: String, in file: FileHandle) -> Data? {
         guard let end = try? file.seekToEnd() else { return nil }
         var offset: UInt64 = 0
@@ -41,7 +26,6 @@ struct RecordingFileInfo: Equatable {
             guard (try? file.seek(toOffset: offset)) != nil, let head = try? file.read(upToCount: 16) else { return nil }
             guard let (size, headerLength, name) = boxHeader(in: head, at: 0, available: end - offset) else { return nil }
             if name == type {
-                // The index of a five minute recording is well under this.
                 guard size - UInt64(headerLength) <= 64_000_000 else { return nil }
                 try? file.seek(toOffset: offset + UInt64(headerLength))
                 return try? file.read(upToCount: Int(size) - headerLength)
@@ -51,7 +35,6 @@ struct RecordingFileInfo: Equatable {
         return nil
     }
 
-    /// The boxes inside `data`, by type; the first of each type.
     private static func children(of data: Data) -> [String: Data] {
         var boxes: [String: Data] = [:]
         forEachChild(of: data) { name, payload in
@@ -71,8 +54,6 @@ struct RecordingFileInfo: Equatable {
         }
     }
 
-    /// A box's size, the length of its header, and its type. Nil when the
-    /// box would run past what is `available`.
     private static func boxHeader(in data: Data, at offset: Int, available: UInt64) -> (UInt64, Int, String)? {
         guard data.count >= offset + 8 else { return nil }
         var size = UInt64(uint32(in: data, at: offset))
@@ -89,7 +70,6 @@ struct RecordingFileInfo: Equatable {
         return (size, headerLength, name)
     }
 
-    /// The timescale and the length in it, from a "mvhd" box.
     private static func movieDuration(in header: Data) -> (UInt32, UInt64)? {
         guard let version = header.first else { return nil }
         if version == 1 {
@@ -101,8 +81,6 @@ struct RecordingFileInfo: Equatable {
         return (uint32(in: header, at: 12), UInt64(uint32(in: header, at: 16)))
     }
 
-    /// The size of the first video track, from the end of its "tkhd" box:
-    /// width and height, as 16.16 fixed-point numbers.
     private static func videoSize(in moov: Data) -> CGSize? {
         var size: CGSize?
         forEachChild(of: moov) { name, track in

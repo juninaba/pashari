@@ -64,7 +64,6 @@ struct FullscreenRecordingTests {
         #expect(!NSApp.windows.contains { $0 is OverlayPanel && $0.isVisible })
         #expect(coordinator.recordArea() == nil)
 
-        // Read the color directly behind the visible Stop bar in the MP4.
         let barCenter = CGPoint(x: bar.frame.midX, y: bar.frame.midY)
         page.window.setFrameOrigin(CGPoint(
             x: barCenter.x - page.window.frame.width / 2,

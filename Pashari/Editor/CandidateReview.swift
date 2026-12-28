@@ -1,11 +1,8 @@
 import CoreGraphics
 
-/// Things found in the picture, shown on it for the user to pick from before
-/// anything changes.
 protocol CandidateReview {
     var count: Int { get }
     var selected: Set<Int> { get set }
-    /// The candidate the arrow keys are on.
     var current: Int { get set }
 
     func index(at point: CGPoint) -> Int?

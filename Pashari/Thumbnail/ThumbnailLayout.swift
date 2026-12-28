@@ -1,34 +1,19 @@
 import CoreGraphics
 
 enum ThumbnailLayout {
-    /// The preview never grows beyond this.
     static let maximumPreviewSize = CGSize(width: 240, height: 160)
-    /// Nor shrinks below this, so the buttons under it always fit.
     static let minimumPreviewSize = CGSize(width: 148, height: 48)
 
-    /// A card is a little instant photo: paper around the preview, narrow
-    /// at the top and sides, and wide at the bottom, where the buttons are.
     static let paperBorder: CGFloat = 8
     static let toolbarHeight: CGFloat = 36
     static let margin: CGFloat = 16
     static let spacing: CGFloat = 12
-    /// At most this many cards on one screen; older captures wait for room.
     static let maximumCount = 24
 
-    /// The size of the preview for a screenshot of `imageSize` (in points):
-    /// scaled down to fit, never scaled up, never smaller than the minimum.
-    /// Of a very tall one it shows only the top (see `previewedPart`).
     static func previewSize(for imageSize: CGSize) -> CGSize {
         fittedSize(for: previewedPart(of: imageSize)?.size ?? imageSize)
     }
 
-    /// The part of a screenshot of `imageSize` (in points, origin at the
-    /// top-left corner) that its preview shows, or nil for all of it.
-    ///
-    /// A picture far taller than the preview, such as a scroll capture,
-    /// would shrink to a thin strip in it. Its preview shows its top
-    /// instead, in the shape of the largest preview, or at its real size
-    /// if narrower.
     static func previewedPart(of imageSize: CGSize) -> CGRect? {
         guard imageSize.width > 0, imageSize.height > 0 else { return nil }
         let whole = fittedSize(for: imageSize)
@@ -60,8 +45,6 @@ enum ThumbnailLayout {
         )
     }
 
-    /// Where the preview sits on a card of `cardSize`, in the card's own
-    /// coordinates (y grows upwards).
     static func previewFrame(inCardOf cardSize: CGSize) -> CGRect {
         CGRect(
             x: paperBorder,
@@ -71,36 +54,23 @@ enum ThumbnailLayout {
         )
     }
 
-    /// How many cards of these sizes `area` has room for once they are spread
-    /// out: the newest at its full size, and above it a column with a strip
-    /// of each older one (see `ThumbnailSpread`). Never less than one: the
-    /// newest card always stays.
     static func fittingCount(for cardSizes: [CGSize], in area: CGRect) -> Int {
         guard let tallest = cardSizes.map(\.height).max() else { return 0 }
         let older = ThumbnailSpread.capacity(aboveCardOfHeight: tallest, in: area)
         return min(1 + older, cardSizes.count, maximumCount)
     }
 
-    // MARK: - Pile
-
-    /// Where a card lies, how far it is turned (in radians, anticlockwise)
-    /// and how much it is scaled, both around its centre. `frame` is the
-    /// card's at its full size.
     struct Placement: Equatable {
         var frame: CGRect
         var angle: CGFloat = 0
         var scale: CGFloat = 1
         var isHidden = false
 
-        /// The part of the screen the card takes up, if it is not turned.
         var scaledFrame: CGRect {
             frame.insetBy(dx: frame.width * (1 - scale) / 2, dy: frame.height * (1 - scale) / 2)
         }
     }
 
-    /// How each card behind the newest one lies on the pile: how far its
-    /// top rises above every card in front of it, how far it is moved
-    /// sideways, and how far it is turned.
     private static let pileSlots: [(rise: CGFloat, shift: CGFloat, degrees: CGFloat)] = [
         (rise: 10, shift: -2, degrees: -4),
         (rise: 8, shift: 6, degrees: 5),
@@ -108,18 +78,10 @@ enum ThumbnailLayout {
         (rise: 4, shift: 4, degrees: 3),
     ]
 
-    /// The newest card, upright in the corner. It lies there both in the
-    /// pile and spread out, so its buttons never move away from the pointer.
     static func frontFrame(for cardSize: CGSize, in area: CGRect) -> CGRect {
         CGRect(origin: CGPoint(x: area.minX + margin, y: area.minY + margin), size: cardSize)
     }
 
-    /// The cards piled up in the bottom-left corner of `area`, like photos
-    /// dropped on a desk. The newest (the first size) lies upright. Each
-    /// older one lies behind the others, turned a little, with its top
-    /// showing above all of them, however tall they are. None reaches below
-    /// the newest card. A pile only gets so high: the cards after the last
-    /// slot are hidden in it.
     static func pilePlacements(for cardSizes: [CGSize], in area: CGRect) -> [Placement] {
         guard let first = cardSizes.first else { return [] }
         let front = frontFrame(for: first, in: area)

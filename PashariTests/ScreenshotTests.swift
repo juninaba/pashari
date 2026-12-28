@@ -30,7 +30,6 @@ struct ScreenshotTests {
         )
         let screenshot = Screenshot(image: image, scale: 2, capturedAt: Date())
 
-        // The same patch in points.
         let cropped = try #require(screenshot.cropped(to: CGRect(x: 10, y: 5, width: 20, height: 10)))
 
         #expect(cropped.image.width == 40)

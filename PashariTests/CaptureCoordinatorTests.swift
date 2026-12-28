@@ -62,9 +62,6 @@ struct CaptureCoordinatorTests {
         }
         NSApp.runModalSession(modal)
         try #require(NSApp.modalWindow === window)
-        // AppKit uses this capability to route mouse and keyboard events
-        // outside the modal window. Synthetic postEvent clicks don't reliably
-        // pass through that system routing in an XCTest host.
         #expect(overlay.worksWhenModal)
     }
 
@@ -72,7 +69,6 @@ struct CaptureCoordinatorTests {
         let state = AlertState()
         let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController()) {
             state.checks += 1
-            // The alert is open, and the user presses the hotkey again.
             if state.checks == 1 {
                 state.coordinator?.captureFullscreen()
             }
@@ -311,9 +307,6 @@ struct CaptureCoordinatorTests {
         }
 
         do {
-            // 1. Area text capture starts first, then thumbnail Copy Text starts and waits.
-            // Completing the older area OCR before the newer thumbnail OCR writes must be
-            // blocked by the shared request ID alone (pasteboard.changeCount is still unchanged).
             let initialChangeCount = pasteboard.changeCount
             let areaTask = try #require(coordinator.runTextCapture(
                 readCodes: { _ in [] },
@@ -355,9 +348,6 @@ struct CaptureCoordinatorTests {
             #expect(thumbnailFeedback == [.copied])
             #expect(pasteboard.string(forType: .string) == "Thumbnail text")
 
-            // 2. Thumbnail Copy Text starts first, then area text capture starts and waits.
-            // Completing the older thumbnail OCR before the newer area OCR writes must also be
-            // blocked by the shared request ID alone.
             let changeCountBeforeCase2 = pasteboard.changeCount
             card.onCopyText?()
             for _ in 0..<200 where thumbnailContinuations.isEmpty {
@@ -398,7 +388,6 @@ struct CaptureCoordinatorTests {
             #expect(pasteboard.string(forType: .string) == "Newer area text")
             #expect(areaFeedback == [.copied])
 
-            // 3. Cancelling area text capture does not supersede an in-flight thumbnail Copy Text.
             card.onCopyText?()
             for _ in 0..<200 where thumbnailContinuations.isEmpty {
                 try await Task.sleep(for: .milliseconds(10))

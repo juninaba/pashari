@@ -18,7 +18,6 @@ struct TextRecognizerTests {
         #expect(text == lines.joined(separator: "\n"))
     }
 
-    /// Vision detects these lines as English and drops the Japanese.
     @Test(arguments: ["Settings 設定", "Download 完了", "Alice Smith 様", "GitHub Pull Request 確認"])
     func keepsTheJapaneseInAMostlyEnglishLine(line: String) async throws {
         let text = try await TextRecognizer.recognize(makeImage(rows: [[line]]))
@@ -26,13 +25,11 @@ struct TextRecognizerTests {
         #expect(text == line)
     }
 
-    /// The Japanese model alone reads the brackets as full-width characters.
     @Test func keepsASCIIPunctuationInCode() async throws {
         let lines = ["if (count == 0) { return nil }", "save(image, to: folder);"]
         let font = try #require(NSFont(name: "Menlo", size: 26))
         let text = try #require(try await TextRecognizer.recognize(makeImage(rows: lines.map { [$0] }, font: font)))
 
-        // Vision can add a space before a bracket.
         #expect(text.filter { !$0.isWhitespace } == lines.joined().filter { !$0.isWhitespace })
     }
 
@@ -59,7 +56,6 @@ struct TextRecognizerTests {
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        // Top, the overlap of two tiles, the first tile's cut, and bottom of a tall scroll capture.
         let cut = TextRecognizer.tiles(forLength: height)[0].upperBound
         let placed: [(yFromTop: Int, text: String)] = [
             (120, "Top section"),
@@ -95,7 +91,6 @@ struct TextRecognizerTests {
         let line = "Sphinx of black quartz"
         let font = NSFont.systemFont(ofSize: 32)
         let string = NSAttributedString(string: line, attributes: [.font: font, .foregroundColor: NSColor.black])
-        // Sits right on the first tile's bottom cut, but well inside the second one.
         context.textPosition = CGPoint(x: 40, y: height - TextRecognizer.tiles(forLength: height)[0].upperBound + 2)
         CTLineDraw(CTLineCreateWithAttributedString(string), context)
 
@@ -114,7 +109,6 @@ struct TextRecognizerTests {
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
-        // Tall enough (~320px) to touch both the second tile's bottom cut (2400) and the third one's top cut (2160).
         #expect(TextRecognizer.tiles(forLength: height)[1...2] == [1080..<2400, 2160..<3480])
         let font = NSFont.systemFont(ofSize: 320)
         let string = NSAttributedString(string: "日本語", attributes: [.font: font, .foregroundColor: NSColor.black])
@@ -196,7 +190,6 @@ struct TextRecognizerTests {
         #expect(model.document.annotations.map(\.shape) == [.redaction(source)])
     }
 
-    /// Vision reads 髙 as 高 inside a sentence, and drops letters of Illinois.
     @Test(arguments: ["髙橋 健一", "Illinois Co."])
     func findsANameThatVisionReadsDifferentlyInEachLine(name: String) async throws {
         let scale: CGFloat = 2
@@ -266,7 +259,6 @@ struct TextRecognizerTests {
         let end = 30 + ("Contact: Naomi" as NSString).size(withAttributes: [.font: font]).width
         model.applySmartRedaction()
         let result = try model.flattened().image
-        // Check the background just beyond the i as well as the name itself.
         #expect(TestImages.pixel(of: result, x: Int(end) - 1, y: 114) == .init(red: 0, green: 0, blue: 0, alpha: 255))
         #expect(TestImages.pixel(of: result, x: Int(end) + 25, y: 114) == TestImages.pixel(of: image, x: Int(end) + 25, y: 114))
     }
@@ -297,7 +289,7 @@ struct TextRecognizerTests {
 
     @Test func locatesRepeatedTextInACroppedRetinaScrollCaptureOnlyOnce() async throws {
         var rows = [[String]](repeating: [], count: 40)
-        rows[0] = ["Pashari"] // Outside the crop.
+        rows[0] = ["Pashari"]
         rows[2] = ["Pashari"]
         rows[36] = ["Project: Pashari"]
         let image = makeImage(rows: rows, height: 5000)
@@ -371,15 +363,12 @@ struct TextLayoutTests {
             .init("Settings 設定", first),
             .init("capture（rect）", second),
             .init("高橋", third),
-            // Covers half of the line, so replacing it would lose the rest.
             .init("Smith 様", CGRect(x: 0.3, y: 0.2, width: 0.2, height: 0.1)),
         ])
 
         #expect(TextRecognizer.assemble(fragments) == "Settings 設定\ncapture(rect)\n髙橋\nDear Alice Smith #")
     }
 
-    /// Only a "〒" is missing from the first line, and the Japanese model
-    /// cannot read the second one.
     @Test func addsPostalMarksAndKeepsKorean() {
         let first = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
         let second = CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)
@@ -402,7 +391,6 @@ struct TextLayoutTests {
         #expect(fragments.map(\.text) == ["連絡先：satoshi@example.jp", "TEL=080-9934-9590"])
     }
 
-    /// Keep separate values distinct when language detection joins them.
     @Test(arguments: [
         ("bob@acme.co.jpsales@acme.co.jp", "bob@acme.co.jp sales@acme.co.jp"),
         ("bob@acme.co.jp.sales@acme.co.jp", "bob@acme.co.jp、sales@acme.co.jp"),
@@ -428,7 +416,6 @@ struct TextLayoutTests {
         #expect(fragments.map(\.text) == ["yuki_sato@acme.co.jp"])
     }
 
-    /// In an image that is upside down, the text runs from right to left.
     @Test func locatesTextThatRunsFromRightToLeft() throws {
         let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
         let text = "Phone 090"
@@ -443,14 +430,12 @@ struct TextLayoutTests {
         #expect(abs(box.minX - 0.32) < 0.001)
         #expect(abs(box.maxX - 0.38) < 0.001)
 
-        // The models disagree about the first letter, at the right end.
         let other = try #require(TextRecognizer.comparing([.init("Fhone 090", line)], with: [reversed]).first)
         let word = try #require(other.bounds(for: other.text.startIndex..<other.text.index(other.text.startIndex, offsetBy: 5)))
         #expect(abs(word.minX - 0.4) < 0.001)
         #expect(abs(word.maxX - 0.5) < 0.001)
     }
 
-    /// Neither piece covers enough of the line on its own.
     @Test func takesALineThatTheJapaneseModelDivided() {
         func piece(_ text: String, _ x: ClosedRange<Double>) -> TextRecognizer.Fragment {
             .init(text, CGRect(x: x.lowerBound, y: 0.8, width: x.upperBound - x.lowerBound, height: 0.02))
@@ -460,11 +445,9 @@ struct TextLayoutTests {
         let joined = TextRecognizer.comparing([line], with: [piece("090-6107-1073", 0.32...0.5), first])
         #expect(joined.map(\.text) == ["Room 132 編集 Tokyo", "090-6107-1073"])
 
-        // The number would be lost, because its piece belongs to another line too.
         let kept = TextRecognizer.comparing([line, piece("Edit", 0.52...0.6)], with: [first, piece("090-6107-1073 Edit", 0.32...0.6)])
         #expect(kept.map(\.text) == ["Room 132 ## Tokyo 090-6107-1073", "Edit"])
 
-        // The first piece cannot replace the line alone, but must not get lost.
         let crossed = TextRecognizer.comparing(
             [piece("## 090-6107-1073 Tokyo ##", 0.1...0.4), piece("Admin", 0.42...0.5)],
             with: [piece("電話 090-6107-1073", 0.1...0.27), piece("Tokyo 編集 Admin", 0.29...0.5)]
@@ -477,9 +460,6 @@ struct TextLayoutTests {
         #expect(TextRecognizer.comparing([], with: [.init("A", bounds)]).map(\.text) == ["A"])
     }
 
-    /// Language detection can give two addresses one box, so a redaction of
-    /// one would cover both. Here it also missed the first letter, which a
-    /// column cut divided, and took the comma for a period.
     @Test func takesCharacterPositionsAndCommasFromTheOtherReading() throws {
         let line = CGRect(x: 0.1, y: 0.8, width: 0.4, height: 0.1)
         let other = "xa@b.co,c@d.co"
@@ -523,7 +503,6 @@ struct TextLayoutTests {
         let imageHeight = 4560
         let firstBand = 0..<2400
         let secondBand = 2160..<4560
-        // Helper to express a box in top-down full-image pixels inside a band's Vision coords.
         func box(top: CGFloat, height: CGFloat, x: CGFloat, width: CGFloat, in band: Range<Int>) -> CGRect {
             let bandHeight = CGFloat(band.count)
             let localBottomFromTop = (top + height) - CGFloat(band.lowerBound)
@@ -534,23 +513,16 @@ struct TextLayoutTests {
         var collected: [TextRecognizer.BandFragment] = []
         TextRecognizer.mergeBand([
             .init("Top line", box(top: 100, height: 30, x: 0.1, width: 0.3, in: firstBand)),
-            // Closer to band 1's top cut than band 0's bottom cut -> band 0 wins.
             .init("Shared left", box(top: 2200, height: 30, x: 0.1, width: 0.25, in: firstBand)),
             .init("Shared right", box(top: 2200, height: 30, x: 0.5, width: 0.25, in: firstBand)),
-            // Near band 0's bottom cut (6px away) -> replaced by band 1's cleaner read.
             .init("Garbled near edge", box(top: 2364, height: 30, x: 0.1, width: 0.3, in: firstBand)),
-            // Clipped at the bottom edge of band 0 (0px away) -> dropped here.
             .init("Clipped bottom", box(top: 2370, height: 30, x: 0.5, width: 0.3, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &collected)
 
         TextRecognizer.mergeBand([
-            // Clipped at the top edge of band 1 (0px away) -> dropped here.
             .init("Clipped top", box(top: 2160, height: 20, x: 0.1, width: 0.3, in: secondBand)),
-            // Near band 1's top cut (41px away) vs band 0 (170px away) -> band 0 stays.
             .init("Shared left garbled", box(top: 2201, height: 30, x: 0.1, width: 0.25, in: secondBand)),
-            // Far from band 1's top cut (204px away) vs band 0 (6px away) -> replaces band 0.
             .init("Clean boundary", box(top: 2364, height: 30, x: 0.1, width: 0.3, in: secondBand)),
-            // Full unclipped copy of the line that touched band 0's bottom edge -> kept here.
             .init("Whole boundary", box(top: 2370, height: 30, x: 0.5, width: 0.3, in: secondBand)),
             .init("Bottom line", box(top: 4400, height: 30, x: 0.1, width: 0.3, in: secondBand)),
         ], band: secondBand, imageHeight: imageHeight, into: &collected)
@@ -571,13 +543,9 @@ struct TextLayoutTests {
         }
 
         var collected: [TextRecognizer.BandFragment] = []
-        // Sits 80px above band 0's bottom cut; band 1 is farther (130px) but only sees "Quarterly".
         TextRecognizer.mergeBand([
             .init("Quarterly Report", box(top: 2290, height: 30, x: 0.1, width: 0.4, in: firstBand)),
-            // Sits 42px above band 0's bottom cut vs 168px below band 1's top cut, with 84% width coverage:
-            // only the 1-to-1 substring guard preserves the full line here.
             .init("Quarterly earnings total: 5", box(top: 2328, height: 30, x: 0.1, width: 0.5, in: firstBand)),
-            // Sits 6px above band 0's bottom cut; band 1 splits it into two fragments covering the whole width.
             .init("Split near edge", box(top: 2364, height: 30, x: 0.1, width: 0.4, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &collected)
 
@@ -607,12 +575,8 @@ struct TextLayoutTests {
 
         var collected: [TextRecognizer.BandFragment] = []
         TextRecognizer.mergeBand([
-            // Band 0 is farther from its cut (180px vs 30px) but only recognized the trailing word.
             .init("Summary", box(top: 2190, height: 30, x: 0.27, width: 0.18, in: firstBand)),
-            // Band 0 is farther from its cut (140px vs 70px) but only recognized the prefix.
             .init("Quarterly", box(top: 2230, height: 30, x: 0.1, width: 0.18, in: firstBand)),
-            // Band 0 is farther from its cut (110px vs 100px); many-to-1 must not use the 1-to-1 superstring bypass
-            // even when both priors are substrings covering < 75% of the incoming width (~66%).
             .init("Alpha", box(top: 2260, height: 30, x: 0.1, width: 0.16, in: firstBand)),
             .init("Gamma", box(top: 2260, height: 30, x: 0.43, width: 0.17, in: firstBand)),
         ], band: firstBand, imageHeight: imageHeight, into: &collected)
@@ -640,7 +604,6 @@ struct TextLayoutTests {
             return CGRect(x: x, y: minY, width: width, height: height / bandHeight)
         }
 
-        // Band 0 reads one box AB at edgeDistance 105; band 1 splits into B (104) and A (106).
         var oneToTwo: [TextRecognizer.BandFragment] = []
         TextRecognizer.mergeBand([
             .init("AB", box(top: 2265, height: 30, x: 0.1, width: 0.4, in: firstBand)),
@@ -651,7 +614,6 @@ struct TextLayoutTests {
         ], band: secondBand, imageHeight: imageHeight, into: &oneToTwo)
         #expect(TextRecognizer.assemble(oneToTwo.map(\.fragment)) == "AB")
 
-        // Reverse: band 0 reads Left (106) and Right (104); band 1 merges them at edgeDistance 105.
         var twoToOne: [TextRecognizer.BandFragment] = []
         TextRecognizer.mergeBand([
             .init("Left", box(top: 2264, height: 30, x: 0.1, width: 0.2, in: firstBand)),

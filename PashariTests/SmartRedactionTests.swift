@@ -41,7 +41,6 @@ struct SmartRedactionTests {
         #expect(boxes.allSatisfy { $0.minX <= 80 && $0.maxX >= 320 })
     }
 
-    /// Cover `source` in the first row and return the readings found below it.
     private func readings(of source: String, in texts: [String]) throws -> [String] {
         let height = 1 / CGFloat(texts.count + 1)
         let fragments = ([source] + texts).enumerated().map { row, text in
@@ -107,7 +106,6 @@ struct SmartRedactionTests {
         let source = CGRect(x: 75, y: 115, width: 130, height: 30)
         let boxes = try SmartRedaction(source: source).boxes(in: fragments, visibleRect: crop, excluding: [source])
         try #require(boxes.count == 2)
-        // Two lost letters, each a quarter of the 20 pt line height.
         #expect(boxes[0].minX == boxes[1].minX - 10)
         #expect(boxes[0].maxX == boxes[1].maxX)
     }
@@ -121,7 +119,7 @@ struct SmartRedactionTests {
         let source = CGRect(x: 180, y: 115, width: 160, height: 70)
         let boxes = try SmartRedaction(source: source).boxes(in: fragments, visibleRect: crop, excluding: [source])
         #expect(boxes.count == 1)
-        #expect(boxes.first?.minX == 185) // Reaches over both letters lost from Illinois.
+        #expect(boxes.first?.minX == 185)
     }
 
     @Test(arguments: [
@@ -173,7 +171,6 @@ struct SmartRedactionTests {
             .init("Annabelle", CGRect(x: 0.1, y: 0.5, width: 0.45, height: 0.1)),
             .init("Belle", CGRect(x: 0.1, y: 0.2, width: 0.2, height: 0.1)),
         ]
-        // A proportionally spaced prefix can extend past the word's midpoint.
         let source = CGRect(x: 75, y: 115, width: hasCharacterBoxes ? 100 : 65, height: 30)
         let boxes = try SmartRedaction(source: source).boxes(
             in: fragments, visibleRect: crop, excluding: [source]
@@ -267,7 +264,6 @@ struct SmartRedactionTests {
             in: fragments, visibleRect: crop, excluding: [source, existing]
         )
 
-        // In reading order, padded outwards and clipped to the crop.
         #expect(boxes == [
             CGRect(x: 40, y: 100, width: 207, height: 29),
             CGRect(x: 233, y: 171, width: 207, height: 33),
@@ -381,7 +377,6 @@ struct RedactionReviewTests {
         editor.model.redactionReview?.advance(by: 1)
         #expect(editor.canvas.visibleRect.contains(localBottom))
 
-        // Selecting everything after scrolling by hand should not jump back.
         editor.canvas.scrollToVisible(localTop)
         let position = scroll.documentVisibleRect
         editor.model.redactionReview?.toggleAll()

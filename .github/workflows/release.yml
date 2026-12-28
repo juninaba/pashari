@@ -1,11 +1,3 @@
-# Publishes Pashari on GitHub Releases.
-#
-# Pushing a tag such as v0.1.0 builds the app, packs it as a .dmg and a .zip
-# (Scripts/package-release.sh), and publishes a release with both. The tag
-# must match the app's version, MARKETING_VERSION in Config/Base.xcconfig.
-#
-# Pull requests that change the release setup build and pack the app the
-# same way without publishing it. The files are kept with the workflow run.
 name: Release
 
 on:
@@ -39,8 +31,6 @@ jobs:
             build/release/Pashari-*.zip
           if-no-files-found: error
 
-  # A separate job, so that only this one, which runs no build tools, can
-  # write to the repository.
   publish:
     if: github.event_name == 'push'
     needs: package

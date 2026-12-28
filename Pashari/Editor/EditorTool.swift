@@ -42,7 +42,6 @@ enum EditorTool: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The key that chooses this tool, without any modifier.
     var key: Character {
         switch self {
         case .select: "v"
@@ -54,7 +53,6 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .text: "t"
         case .counter: "n"
         case .blur: "b"
-        // R is the rectangle's. X crosses something out.
         case .redact: "x"
         case .crop: "c"
         case .eyedropper: "i"
@@ -66,12 +64,8 @@ enum EditorTool: String, CaseIterable, Identifiable {
         self = tool
     }
 
-    /// The tooltip.
     var help: String { "\(label) (\(key.uppercased()))" }
 
-    /// The shape this tool makes from a drag between two points, or nil for
-    /// tools that do not work by dragging out a shape (select, pen, text,
-    /// number, crop and the eyedropper are handled separately).
     func shape(from start: CGPoint, to end: CGPoint) -> Annotation.Shape? {
         let rect = CGRect(corner: start, oppositeCorner: end)
         switch self {
@@ -85,10 +79,6 @@ enum EditorTool: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Where a drag from `start` ends while Shift is held: arrows and lines
-    /// snap to the nearest 45 degrees, rectangles and ellipses become
-    /// squares and circles. Other tools are left alone. The result never
-    /// leaves `bounds`.
     func constrainedEnd(from start: CGPoint, to end: CGPoint, within bounds: CGRect) -> CGPoint {
         let dx = end.x - start.x
         let dy = end.y - start.y
@@ -96,9 +86,6 @@ enum EditorTool: String, CaseIterable, Identifiable {
         switch self {
         case .arrow, .line:
             guard dx != 0 || dy != 0 else { return end }
-            // The eight allowed directions, as unit vectors. Picking from a
-            // table keeps "horizontal" exactly horizontal, with no rounding
-            // error creeping into the other axis.
             let diagonal = CGFloat(0.5).squareRoot()
             let directions: [CGPoint] = [
                 CGPoint(x: 1, y: 0), CGPoint(x: diagonal, y: diagonal),
@@ -109,8 +96,6 @@ enum EditorTool: String, CaseIterable, Identifiable {
             let step = Int((atan2(dy, dx) / (.pi / 4)).rounded())
             let direction = directions[((step % 8) + 8) % 8]
 
-            // How far the pointer has gone along that direction, cut short
-            // where the line would leave the image.
             var length = dx * direction.x + dy * direction.y
             if direction.x > 0 { length = min(length, (bounds.maxX - start.x) / direction.x) }
             if direction.x < 0 { length = min(length, (bounds.minX - start.x) / direction.x) }

@@ -1,7 +1,5 @@
 import AppKit
 
-/// The card beside the System Settings window, on the same paper as the
-/// thumbnails. Clicking or dragging on it leaves System Settings active.
 final class PermissionGuidePanel: NSPanel {
     var onClose: (() -> Void)?
     var onDragStart: (() -> Void)?
@@ -19,7 +17,6 @@ final class PermissionGuidePanel: NSPanel {
             defer: false
         )
         contentView = guideView
-        // The level keeps it out of screenshots, as it does the thumbnails.
         level = ThumbnailPanel.windowLevel
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isOpaque = false
@@ -37,7 +34,6 @@ final class PermissionGuidePanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    /// The card never takes the focus, so VoiceOver would not notice it.
     func announce() {
         NSAccessibility.post(
             element: NSApp as Any,
@@ -58,8 +54,6 @@ final class PermissionGuideView: NSView {
     private let paper = NSView()
     private let title = NSTextField(labelWithString: String(localized: "Turn on Pashari for screen recording"))
     private let hint: NSTextField
-    /// For a permission that reaches Pashari only once it starts again, and
-    /// for an entry left over from an older version, which looks turned on.
     private let recovery = NSTextField(labelWithString: String(
         localized: "On, but captures still fail? Quit and reopen Pashari, or remove it with − and capture again."
     ))
@@ -104,7 +98,6 @@ final class PermissionGuideView: NSView {
             addSubview(view)
         }
         NSLayoutConstraint.activate([
-            // The close button hangs over the corner of the paper.
             paper.topAnchor.constraint(equalTo: topAnchor, constant: Self.margin),
             paper.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.margin),
             paper.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -138,7 +131,6 @@ final class PermissionGuideView: NSView {
     }
 }
 
-/// The app's icon, which can be dragged like the app's file in Finder.
 final class AppIconDragView: NSView, NSDraggingSource {
     var onDragStart: (() -> Void)?
     private(set) var isDragging = false
@@ -225,8 +217,6 @@ final class AppIconDragView: NSView, NSDraggingSource {
     }
 }
 
-/// A picture of a switch that is on, as the one in the list should be. A real
-/// switch would invite a click.
 private final class SwitchPicture: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: 36, height: 20) }
 

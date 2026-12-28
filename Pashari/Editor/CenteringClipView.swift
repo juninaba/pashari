@@ -1,7 +1,5 @@
 import AppKit
 
-/// Keeps the image in the middle of the scroll view when it is smaller than
-/// the visible area. By default a scroll view pins its content to a corner.
 final class CenteringClipView: NSClipView {
     override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
         var bounds = super.constrainBoundsRect(proposedBounds)

@@ -1,8 +1,6 @@
 import AppKit
 
 final class CaptureCoordinator {
-    /// Called with true when a recording begins, and with false when it
-    /// ends. The menu bar icon turns into a stop button meanwhile.
     var onRecordingChange: ((Bool) -> Void)?
     weak var pinController: PinnedScreenshotController?
 
@@ -16,7 +14,6 @@ final class CaptureCoordinator {
     private var recordingSession: (any RecordingSession)?
     private var recordingTask: Task<Void, Never>?
 
-    /// True while a recording runs, including while it prepares.
     var isRecording: Bool { recordingSession?.isRecording == true }
 
     init(
@@ -62,8 +59,6 @@ final class CaptureCoordinator {
         }
     }
 
-    /// Area selection first, then the area is recorded while the user
-    /// scrolls it, and the frames are joined into one tall picture.
     func captureScrollingArea() {
         run { [weak self] in
             guard let selection = try await Self.selectArea() else {
@@ -88,9 +83,6 @@ final class CaptureCoordinator {
         }
     }
 
-    /// The frame first, which starts where the last recording was; pressed
-    /// again, recording begins, and once more, it stops. The recording
-    /// then joins the screenshots' thumbnails.
     @discardableResult
     func recordArea() -> Task<Void, Never>? {
         if let session = recordingSession as? AreaRecordingSession {
@@ -100,8 +92,6 @@ final class CaptureCoordinator {
         return startRecording(makeRecordingSession)
     }
 
-    /// Pick a window on screen to begin recording it; pressed again while
-    /// recording, it stops. The recording then joins the thumbnails.
     @discardableResult
     func recordWindow() -> Task<Void, Never>? {
         if let session = recordingSession as? WindowRecordingSession {
@@ -151,18 +141,12 @@ final class CaptureCoordinator {
         recordingSession?.stop()
     }
 
-    /// Stops the recording, if one is running, and waits until it has
-    /// joined the thumbnails.
     func finishRecording() async {
         guard isRecording else { return }
         stopRecording()
         await recordingTask?.value
     }
 
-    /// Shared skeleton of every capture mode that ends in a screenshot.
-    /// `capture` returns the screenshot, or nil when the user cancelled.
-    /// Returns the task that waits for it, or nil when no capture starts.
-    /// Tests pass their own `capture` and wait for the task.
     @discardableResult
     func run(_ capture: @escaping () async throws -> Screenshot?) -> Task<Void, Never>? {
         start(onError: {
@@ -178,8 +162,6 @@ final class CaptureCoordinator {
         }
     }
 
-    /// Copies the contents of the QR codes in the capture, or its text when
-    /// it has none.
     @discardableResult
     func runTextCapture(
         readCodes: @escaping (CGImage) async throws -> [String] = QRCodeReader.read,
@@ -223,9 +205,6 @@ final class CaptureCoordinator {
         }
     }
 
-    /// Shared skeleton of every capture mode: one at a time, never under a
-    /// dialog, and only with the Screen Recording permission. `capture`
-    /// does the work and shows its result.
     private func start(
         onError: @escaping (Error) -> Void,
         _ capture: @escaping () async throws -> Void
@@ -238,8 +217,6 @@ final class CaptureCoordinator {
             Log.capture.info("Ignored: a capture is already running")
             return nil
         }
-        // Set before the permission check, so that a hotkey pressed meanwhile
-        // does not start a second one.
         isCapturing = true
         guard ensurePermission() else {
             isCapturing = false
@@ -247,7 +224,6 @@ final class CaptureCoordinator {
             return nil
         }
         Log.capture.info("Capture started")
-        // Its button would take clicks meant for the app being captured.
         TextCaptureFeedback.dismiss()
 
         return Task {
