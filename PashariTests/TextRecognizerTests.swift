@@ -274,6 +274,7 @@ struct TextRecognizerTests {
         model.add(.redaction(source))
         await model.startSmartRedaction()?.value
 
+        #expect(model.redactionReview?.terms == ["Ann"])
         let boxes = try #require(model.redactionReview?.boxes)
         #expect(boxes.count == 2)
         #expect(boxes.first?.contains(CGPoint(x: 60, y: 115)) == true)
