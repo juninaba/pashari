@@ -11,6 +11,16 @@
         }
       }
     },
+    "Adjust" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整える"
+          }
+        }
+      }
+    },
     "Annotate" : {
       "localizations" : {
         "ja" : {
@@ -441,6 +451,16 @@
         }
       }
     },
+    "Draw" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "描く"
+          }
+        }
+      }
+    },
     "Draw or select a black box to find the same text elsewhere" : {
       "localizations" : {
         "ja" : {
@@ -527,6 +547,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "緑"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隠す"
           }
         }
       }

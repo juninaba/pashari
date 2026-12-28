@@ -159,7 +159,8 @@ lines, rectangles or ellipses, sketch with the pen, or add numbered steps
 and multi-line text. Close the editor to return the image to the pile on
 the editor's display.
 
-Each tool has a key, also shown when the pointer rests on its button:
+The toolbar groups the tools by what they do: select, draw, hide and
+adjust. Each tool has a key, also shown when the pointer rests on its button:
 
 | Key | Tool | Key | Tool | Key | Tool |
 | --- | --- | --- | --- | --- | --- |
@@ -168,8 +169,8 @@ Each tool has a key, also shown when the pointer rests on its button:
 | R | Rectangle | T | Text | C | Crop |
 | O | Ellipse | N | Number | I | Pick Color |
 
-For sensitive details, choose **Redact** (the filled rectangle between
-Blur and Crop) and drag over the entire name or address. Redact covers the
+For sensitive details, choose **Redact** (the lines of text with black
+bars, next to Blur) and drag over the entire name or address. Redact covers the
 area in solid black. **Blur** softens the pixels underneath.
 
 - Correct the mark you just drew without leaving its tool: drag the blue dot
@@ -177,7 +178,8 @@ area in solid black. **Blur** softens the pixels underneath.
   Drag a number or text itself. Anywhere else, a drag draws the next mark.
 - Use **Select** to move, resize or delete any mark, or double-click text to
   edit it. A colour or size you choose then changes the selected mark. With
-  the other tools it is for the next one. The next editor starts with both.
+  a drawing tool it is for the next one. Both are dimmed when they would
+  change nothing, as with Blur or Crop. The next editor starts with both.
 - Press an arrow key to move the selected mark by one point, or by ten with
   Shift.
 - After dragging a crop, adjust it by its edges and corners, or drag inside

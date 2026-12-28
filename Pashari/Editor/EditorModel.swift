@@ -89,23 +89,20 @@ final class EditorModel {
 
     var displayedColor: AnnotationColor? {
         if let editingText { return editingText.color }
-        if let selected = styledAnnotation {
-            return selected.supportsStyle ? selected.color : nil
-        }
-        return color
+        guard canEditStyle else { return nil }
+        return styledAnnotation?.color ?? color
     }
 
     var displayedSize: StrokeSize? {
         if let editingText { return editingText.size }
-        if let selected = styledAnnotation {
-            return selected.supportsStyle ? selected.size : nil
-        }
-        return size
+        guard canEditStyle else { return nil }
+        return styledAnnotation?.size ?? size
     }
 
     var canEditStyle: Bool {
         if editingText != nil { return true }
-        return styledAnnotation?.supportsStyle ?? true
+        if let selected = styledAnnotation { return selected.supportsStyle }
+        return tool == .select || tool.group == .draw
     }
 
     private struct TypingUndoState: Equatable {
@@ -297,26 +294,24 @@ final class EditorModel {
     }
 
     func chooseColor(_ newColor: AnnotationColor) {
-        guard canEdit else { return }
+        guard canEdit, canEditStyle else { return }
         if editingText != nil {
             useForNewMarks(newColor)
             return
         }
-        if let selected = styledAnnotation {
-            guard selected.supportsStyle else { return }
+        if styledAnnotation != nil {
             updateSelected { $0.color = newColor }
         }
         useForNewMarks(newColor)
     }
 
     func chooseSize(_ newSize: StrokeSize) {
-        guard canEdit else { return }
+        guard canEdit, canEditStyle else { return }
         if editingText != nil {
             useForNewMarks(newSize)
             return
         }
-        if let selected = styledAnnotation {
-            guard selected.supportsStyle else { return }
+        if styledAnnotation != nil {
             updateSelected { $0.size = newSize }
         }
         useForNewMarks(newSize)
