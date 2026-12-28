@@ -8,6 +8,32 @@ enum EditorTool: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
+    enum Group: CaseIterable, Identifiable {
+        case select, draw, hide, adjust
+
+        var id: Self { self }
+
+        var label: String {
+            switch self {
+            case .select: String(localized: "Select")
+            case .draw: String(localized: "Draw")
+            case .hide: String(localized: "Hide")
+            case .adjust: String(localized: "Adjust")
+            }
+        }
+
+        var tools: [EditorTool] { EditorTool.allCases.filter { $0.group == self } }
+    }
+
+    var group: Group {
+        switch self {
+        case .select, .eyedropper: .select
+        case .arrow, .rectangle, .ellipse, .line, .pen, .text, .counter: .draw
+        case .blur, .redact: .hide
+        case .crop: .adjust
+        }
+    }
+
     var symbolName: String {
         switch self {
         case .select: "cursorarrow"
@@ -19,7 +45,7 @@ enum EditorTool: String, CaseIterable, Identifiable {
         case .text: "textformat"
         case .counter: "1.circle"
         case .blur: "drop"
-        case .redact: "rectangle.fill"
+        case .redact: "text.redaction"
         case .crop: "crop"
         case .eyedropper: "eyedropper"
         }

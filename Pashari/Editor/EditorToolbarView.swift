@@ -30,19 +30,17 @@ struct EditorToolbarView: View {
 
     @ViewBuilder
     private var editingControls: some View {
-        group {
-            ForEach(EditorTool.allCases) { tool in
-                toolButton(tool)
+        ForEach(EditorTool.Group.allCases) { toolGroup in
+            group {
+                ForEach(toolGroup.tools) { tool in
+                    toolButton(tool)
+                }
+                if toolGroup == .adjust {
+                    removeBackgroundButton
+                }
             }
-            if model.isRemovingBackground {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(width: 30, height: 30)
-                    .accessibilityLabel(String(localized: "Removing Background…"))
-            } else {
-                iconButton("wand.and.stars", label: String(localized: "Remove Background"), action: onRemoveBackground)
-                    .disabled(model.screenshot.isCutout)
-            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(toolGroup.label)
         }
         if model.tool == .redact || model.redactionSource != nil {
             Button(String(localized: "Find Same Text"), action: onFindSameText)
@@ -82,6 +80,19 @@ struct EditorToolbarView: View {
         Button(String(localized: "Save"), action: onSave)
             .buttonStyle(PillButtonStyle(isProminent: true))
             .fixedSize()
+    }
+
+    @ViewBuilder
+    private var removeBackgroundButton: some View {
+        if model.isRemovingBackground {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 30, height: 30)
+                .accessibilityLabel(String(localized: "Removing Background…"))
+        } else {
+            iconButton("wand.and.stars", label: String(localized: "Remove Background"), action: onRemoveBackground)
+                .disabled(model.screenshot.isCutout)
+        }
     }
 
     @ViewBuilder
