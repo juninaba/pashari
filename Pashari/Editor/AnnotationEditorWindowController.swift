@@ -13,6 +13,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private let showError: @MainActor (Error, String) -> Void
     private let playCutoutSound: @MainActor () -> Void
     private let scrollView = NSScrollView()
+    private lazy var zoom = EditorZoom(scrollView: scrollView)
     private lazy var toolbar = NSHostingView(
         rootView: EditorToolbarView(
             model: model,
@@ -106,7 +107,10 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         let padded = printView.frame.insetBy(dx: -Self.canvasPadding, dy: -Self.canvasPadding)
         let fittingWidth = min(available.width / padded.width, 1)
         let fittingWhole = min(fittingWidth, available.height / padded.height)
-        guard fittingWhole < 1 else { return }
+        guard fittingWhole < 1 else {
+            scrollView.magnification = 1
+            return
+        }
 
         if fittingWhole < fittingWidth / 2 {
             scrollView.magnification = fittingWidth
@@ -114,6 +118,17 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         } else {
             scrollView.magnify(toFit: padded)
         }
+    }
+
+    private func zoom(with event: NSEvent) -> Bool {
+        if event.type == .scrollWheel { return zoom.scroll(with: event) }
+        switch EditorZoom.action(for: event) {
+        case .zoomIn: zoom.zoomIn()
+        case .zoomOut: zoom.zoomOut()
+        case .fit: zoomToFit()
+        case nil: return false
+        }
+        return true
     }
 
     private func makeContentView() -> NSView {
@@ -316,8 +331,23 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     final class Window: NSWindow {
+        private var editor: AnnotationEditorWindowController? { delegate as? AnnotationEditorWindowController }
+
+        // Not in the main menu: a menu item knows one key for +, but where
+        // that key is depends on the keyboard.
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            editor?.zoom(with: event) == true || super.performKeyEquivalent(with: event)
+        }
+
+        /// A scroll view that overrides `scrollWheel` loses the smooth
+        /// scrolling AppKit does off the main thread.
+        override func sendEvent(_ event: NSEvent) {
+            if event.type == .scrollWheel, editor?.zoom(with: event) == true { return }
+            super.sendEvent(event)
+        }
+
         override func close() {
-            if let editor = delegate as? AnnotationEditorWindowController {
+            if let editor {
                 editor.requestClose()
             } else {
                 super.close()
