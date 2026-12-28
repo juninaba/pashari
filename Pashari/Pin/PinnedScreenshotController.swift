@@ -163,8 +163,11 @@ final class PinnedScreenshotController: NSObject {
     }
 
     private func copy(_ pin: Pin) {
+        guard !pin.busy else { return }
+        let request = ClipboardRequest(for: pasteboard)
         perform(String(localized: "The screenshot could not be copied"), on: pin) {
             let file = try await pin.capture.file()
+            guard request.isCurrent else { return }
             try Clipboard.copy(pngData: file.data, to: self.pasteboard)
             self.markDelivered(pin)
         }

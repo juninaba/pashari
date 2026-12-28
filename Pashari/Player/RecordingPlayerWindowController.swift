@@ -164,74 +164,89 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
     // `@objc(copy:)` is the name the menu asks for. The Swift name is
     // different because every NSObject already has a `copy()` method.
     @objc(copy:) func copyRecording(_ sender: Any?) {
+        // A click that `deliver` ignores must not replace the running copy.
+        guard !model.isBusy else { return }
+        let request = ClipboardRequest(for: pasteboard)
         deliver(errorTitle: String(localized: "The recording could not be copied")) { [self] in
+            guard !history.isTrimmed else { return try await copyTrimmed(for: request) }
+            let folder = recording.url.deletingLastPathComponent()
+            let gifURL = recording.gifURL
+            let copied: URL
             switch model.format {
             case .mp4:
-                let recording = try await trimmedRecording()
-                guard Clipboard.copy(fileURL: recording.url, to: pasteboard) else {
-                    throw CaptureError.cannotWriteClipboard
-                }
-                // On the clipboard, the file must stay until it is pasted:
-                // until Pashari quits, as after a drop.
-                storage.recordDelivery(of: recording.url)
+                copied = recording.url
             case .gif:
-                let folder = recording.url.deletingLastPathComponent()
-                if history.isTrimmed {
-                    // Stage trimmed clipboard exports in a fresh delivered
-                    // folder so the trimmed GIF can never coexist with the
-                    // untrimmed source MP4 on a crash.
-                    let deliveredFolder = try storage.makeCaptureDirectory()
-                    let deliveredGIF = deliveredFolder.appending(path: recording.gifURL.lastPathComponent)
+                if !FileManager.default.fileExists(atPath: gifURL.path) {
                     let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
-                    // Mark delivered before writing so a crash mid-export
-                    // never offers the staging copy beside the untouched source,
-                    // and keep the selected GIF format on the source folder.
-                    storage.recordDelivery(of: deliveredGIF)
                     CaptureStorage.setPendingGIF(true, in: folder)
+                    model.exportKind = .convertingToGIF
+                    model.isExporting = true
+                    defer { model.isExporting = false }
                     do {
-                        model.exportKind = .convertingToGIF
-                        model.isExporting = true
-                        defer { model.isExporting = false }
-                        try await RecordingFiles.exportGIF(recording.url, range: history.current, to: deliveredGIF)
-                        guard Clipboard.copy(fileURL: deliveredGIF, to: pasteboard) else {
-                            throw CaptureError.cannotWriteClipboard
-                        }
+                        try await RecordingFiles.exportGIF(recording.url, to: gifURL)
                     } catch {
-                        try? FileManager.default.removeItem(at: deliveredFolder)
                         if !hadPendingMarker {
                             CaptureStorage.setPendingGIF(false, in: folder)
                         }
                         throw error
                     }
-                    try? FileManager.default.removeItem(at: folder)
-                } else {
-                    let gifURL = recording.gifURL
-                    if !FileManager.default.fileExists(atPath: gifURL.path) {
-                        let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
-                        CaptureStorage.setPendingGIF(true, in: folder)
-                        model.exportKind = .convertingToGIF
-                        model.isExporting = true
-                        defer { model.isExporting = false }
-                        do {
-                            try await RecordingFiles.exportGIF(recording.url, to: gifURL)
-                        } catch {
-                            if !hadPendingMarker {
-                                CaptureStorage.setPendingGIF(false, in: folder)
-                            }
-                            throw error
-                        }
-                    }
-                    guard Clipboard.copy(fileURL: gifURL, to: pasteboard) else {
-                        throw CaptureError.cannotWriteClipboard
-                    }
-                    // Record delivery before removing the source MP4 so a crash
-                    // in between never brings the copied GIF back as unsaved work.
-                    storage.recordDelivery(of: gifURL)
+                }
+                copied = gifURL
+            }
+            try request.checkIsCurrent()
+            guard Clipboard.copy(fileURL: copied, to: pasteboard) else {
+                throw CaptureError.cannotWriteClipboard
+            }
+            // On the clipboard, the file must stay until it is pasted: until
+            // Pashari quits, as after a drop. After a crash, a GIF is taken
+            // over the MP4 beside it. So a cached GIF goes before the MP4 is
+            // marked as delivered, and the MP4 goes after the GIF is.
+            if copied != gifURL { try? FileManager.default.removeItem(at: gifURL) }
+            storage.recordDelivery(of: copied)
+            CaptureStorage.setPendingGIF(false, in: folder)
+            if copied == gifURL { try? FileManager.default.removeItem(at: recording.url) }
+        }
+    }
+
+    /// Exports what was trimmed into a fresh delivered folder. The recording
+    /// and its trims stay as they are until that file is on the clipboard,
+    /// and a trimmed GIF never sits beside the untrimmed MP4 after a crash.
+    private func copyTrimmed(for request: ClipboardRequest) async throws {
+        let isGIF = model.format == .gif
+        let folder = recording.url.deletingLastPathComponent()
+        let deliveredFolder = try storage.makeCaptureDirectory()
+        let delivered = deliveredFolder.appending(
+            path: (isGIF ? recording.gifURL : recording.url).lastPathComponent
+        )
+        let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
+        var isDelivered = false
+        defer {
+            if !isDelivered {
+                try? FileManager.default.removeItem(at: deliveredFolder)
+                if !hadPendingMarker {
                     CaptureStorage.setPendingGIF(false, in: folder)
-                    try? FileManager.default.removeItem(at: recording.url)
                 }
             }
         }
+        // Mark delivered before writing so a crash mid-export never offers
+        // the staging copy beside the untouched source, and keep the selected
+        // GIF format on the source folder.
+        storage.recordDelivery(of: delivered)
+        if isGIF { CaptureStorage.setPendingGIF(true, in: folder) }
+        model.exportKind = isGIF ? .convertingToGIF : .trimming
+        model.isExporting = true
+        defer { model.isExporting = false }
+        if isGIF {
+            try await RecordingFiles.exportGIF(recording.url, range: history.current, to: delivered)
+        } else {
+            try await RecordingFiles.trim(recording.url, to: history.current, into: deliveredFolder)
+        }
+        try request.checkIsCurrent()
+        guard Clipboard.copy(fileURL: delivered, to: pasteboard) else {
+            throw CaptureError.cannotWriteClipboard
+        }
+        isDelivered = true
+        try? FileManager.default.removeItem(at: folder)
     }
 
     @objc func saveDocument(_ sender: Any?) {
@@ -284,6 +299,10 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             do {
                 try await output()
                 window.closeNow()
+            } catch is CancellationError {
+                // Something newer is on the clipboard. The recording and its
+                // trims stay here.
+                model.isBusy = false
             } catch {
                 model.isBusy = false
                 showError(error, errorTitle)

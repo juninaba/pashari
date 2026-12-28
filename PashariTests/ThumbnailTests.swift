@@ -601,6 +601,45 @@ struct ThumbnailControllerTests {
         #expect(card.isLeaving)
     }
 
+    @Test(arguments: [false, true])
+    func aCopyDoesNotOverwriteWhatAnotherAppCopiedMeanwhile(isGIF: Bool) async throws {
+        let sample = try await SampleRecording(format: .gif)
+        defer { sample.remove() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let controller = ThumbnailController(
+            storage: sample.storage,
+            showError: { error, _ in Issue.record(error) },
+            pasteboard: pasteboard
+        )
+        if isGIF { controller.show(sample.recording) } else { controller.show(makeScreenshot()) }
+        let card = try #require(controller.cards.first)
+        defer { card.onClose?() }
+        let buttons = card.subviews.flatMap(\.subviews).compactMap { $0 as? ThumbnailButton }
+
+        card.onCopy?()
+        #expect(Clipboard.copy(text: "Newer", to: pasteboard))
+        for _ in 0..<400 where !buttons.allSatisfy({ $0.isEnabled }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(buttons.allSatisfy({ $0.isEnabled }))
+        #expect(pasteboard.string(forType: .string) == "Newer")
+        #expect(controller.pendingCount == 1)
+        #expect(!card.showsFeedback && !card.isConvertingGIF)
+        let file = try #require(card.previewView.fileURL?())
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        // The GIF can still be played and trimmed.
+        if isGIF { #expect(FileManager.default.fileExists(atPath: sample.recording.url.path)) }
+
+        card.onCopy?()
+        for _ in 0..<200 where controller.hasPendingCaptures {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(!controller.hasPendingCaptures)
+        #expect(pasteboard.string(forType: .string) != "Newer")
+    }
+
     @Test func fadingOutACompletedCardKeepsItsFeedbackVisible() async throws {
         let panel = ThumbnailPanel()
         defer { panel.close() }
@@ -2354,6 +2393,25 @@ struct PendingCaptureTests {
 
 @MainActor
 struct ClipboardTests {
+    @Test func onlyTheNewestRequestOnAnUnchangedPasteboardIsCurrent() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        let other = NSPasteboard.withUniqueName()
+        defer {
+            pasteboard.releaseGlobally()
+            other.releaseGlobally()
+        }
+        let first = ClipboardRequest(for: pasteboard)
+        #expect(first.isCurrent)
+
+        let second = ClipboardRequest(for: pasteboard)
+        _ = ClipboardRequest(for: other)
+        #expect(!first.isCurrent)
+        #expect(second.isCurrent)
+
+        #expect(Clipboard.copy(text: "Newer", to: pasteboard))
+        #expect(!second.isCurrent)
+    }
+
     @Test func copyReplacesThePasteboardContentsWithThePNG() throws {
         // A private pasteboard, so the test leaves the real clipboard alone.
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("pashari-tests-\(UUID().uuidString)"))
