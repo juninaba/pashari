@@ -290,15 +290,21 @@ struct DrawnMarkTests {
         #expect(harness.model.document.annotations.map(\.color) == [.blue])
     }
 
-    @Test(arguments: [EditorTool.blur, .redact])
-    func theColourOfTheNextMarkCanBePickedAfterABoxWithoutOne(tool: EditorTool) {
-        let harness = harness(tool)
-        harness.drag(from: CGPoint(x: 20, y: 15), to: CGPoint(x: 70, y: 45))
+    @Test(arguments: [EditorTool.blur, .redact, .crop, .eyedropper])
+    func coloursAndSizesAreOffForAToolThatUsesNeither(tool: EditorTool) {
+        let harness = drawnArrow()
+        let (color, size) = (harness.model.color, harness.model.size)
+        harness.model.tool = tool
 
-        #expect(harness.model.canEditStyle)
+        #expect(!harness.model.canEditStyle)
+        #expect(harness.model.displayedColor == nil)
+        #expect(harness.model.displayedSize == nil)
         harness.model.chooseColor(.green)
+        harness.model.chooseSize(.large)
 
-        #expect(harness.model.color == .green)
+        harness.model.tool = .arrow
+        #expect(harness.model.displayedColor == color)
+        #expect(harness.model.displayedSize == size)
     }
 
     @Test func theLastBlackBoxIsWhatFindSameTextLooksFor() {
