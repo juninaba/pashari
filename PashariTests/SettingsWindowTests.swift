@@ -10,6 +10,7 @@ struct SettingsWindowTests {
         let host = NSHostingController(rootView: SettingsView(model: SettingsModel()))
         let window = NSWindow(contentViewController: host)
         window.styleMask = [.titled, .closable]
+        SettingsWindowController.addHeader(to: window)
         window.setFrameTopLeftPoint(CGPoint(x: 20, y: 1950))
         let initialTop = window.frame.maxY
 

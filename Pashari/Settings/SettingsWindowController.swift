@@ -41,6 +41,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.titlebarAppearsTransparent = true
             window.backgroundColor = EditorStyle.header
             window.isReleasedWhenClosed = false
+            Self.addHeader(to: window)
             Self.fit(window, in: screen?.visibleFrame)
             if let screen {
                 window.center(on: screen)
@@ -66,6 +67,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func windowDidChangeScreen(_ notification: Notification) {
         guard let window, window.isVisible, let screen = window.screen else { return }
         Self.fit(window, in: screen.visibleFrame)
+    }
+
+    /// AppKit keeps a title bar accessory clear of the window buttons, and
+    /// lets it move the window like the rest of the title bar.
+    static func addHeader(to window: NSWindow) {
+        let header = NSHostingView(rootView: SettingsHeader())
+        header.frame.size = header.fittingSize
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .leading
+        accessory.view = header
+        window.addTitlebarAccessoryViewController(accessory)
     }
 
     static func fit(_ window: NSWindow, in visibleFrame: CGRect?) {

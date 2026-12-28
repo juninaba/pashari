@@ -5,15 +5,12 @@ import SwiftUI
 struct SettingsView: View {
     private static let errorRed = Color(red: 196 / 255, green: 52 / 255, blue: 40 / 255)
     private static let quietText = Color.black.opacity(0.6)
-    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private static let windowWidth: CGFloat = 840
 
     @Bindable var model: SettingsModel
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             Divider()
             ViewThatFits(in: .vertical) {
                 desk.fixedSize(horizontal: false, vertical: true)
@@ -27,29 +24,6 @@ struct SettingsView: View {
         settings
             .padding(20)
             .background(SettingsDesk())
-    }
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 36, height: 36)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Pashari Settings")
-                    .font(.system(size: 15, weight: .semibold))
-                if let version = Self.version {
-                    Text("Version \(version)")
-                        .font(.system(size: 11))
-                        .foregroundStyle((colorScheme == .dark ? Color.white : .black).opacity(0.6))
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-        .frame(height: EditorToolbarView.height)
-        .background(Color(nsColor: EditorStyle.header))
     }
 
     private var settings: some View {
@@ -298,6 +272,36 @@ struct SettingsView: View {
             model.recordingAudio.microphone = true
             Preferences.setRecordMicrophone(true)
         }
+    }
+}
+
+/// Sits in the title bar, beside the window buttons.
+struct SettingsHeader: View {
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                // VoiceOver already reads this as the window's title.
+                Text("Pashari Settings")
+                    .font(.system(size: 13, weight: .semibold))
+                    .accessibilityHidden(true)
+                if let version = Self.version {
+                    Text("Version \(version)")
+                        .font(.system(size: 11))
+                        .foregroundStyle((colorScheme == .dark ? Color.white : .black).opacity(0.6))
+                }
+            }
+        }
+        .padding(.leading, 8)
+        .fixedSize()
     }
 }
 
