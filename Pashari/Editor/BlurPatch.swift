@@ -61,16 +61,25 @@ struct BlurPatch {
         // Core Image is slow and inexact with a large sigma: blur a small copy.
         let sigma = sigma(for: rect) * scale
         let reduction = min(16 / sigma, 1)
-        let output = input
+        var output = input
             .cropped(to: source)
             .clampedToExtent()
             .transformed(by: CGAffineTransform(scaleX: reduction, y: reduction), highQualityDownsample: true)
             .applyingGaussianBlur(sigma: Double(sigma * reduction))
             .transformed(by: CGAffineTransform(scaleX: 1 / reduction, y: 1 / reduction))
             .cropped(to: extent)
-            .unpremultiplyingAlpha()
-            .settingAlphaOne(in: extent)
-            .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
+        if screenshot.isCutout {
+            output = output.unpremultiplyingAlpha()
+                .settingAlphaOne(in: extent)
+                .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
+        } else {
+            // In a translucent window the transparency has the shape of the
+            // text, so it stays blurred too. Stacking the patch on itself
+            // makes it solid again beside the round corners of a window.
+            for _ in 0..<3 {
+                output = output.composited(over: output)
+            }
+        }
         guard let image = context.createCGImage(output, from: extent) else { return nil }
         let imageRect = CGRect(
             x: extent.minX / scale, y: (height - extent.maxY) / scale,

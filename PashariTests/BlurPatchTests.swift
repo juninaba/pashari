@@ -8,7 +8,7 @@ import Testing
 struct BlurPatchTests {
     /// Black bars on white, as far apart as the stems of a letter that
     /// fills `text`.
-    private func stems(in text: CGRect, scale: CGFloat, cornerRadius: CGFloat = 0) -> Screenshot {
+    private func stems(in text: CGRect, scale: CGFloat, cornerRadius: CGFloat = 0, opacity: CGFloat = 1) -> Screenshot {
         let context = CGContext(
             data: nil, width: Int(400 * scale), height: Int(240 * scale), bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -17,7 +17,7 @@ struct BlurPatchTests {
         let window = CGRect(x: 0, y: 0, width: 400, height: 240)
         context.addPath(CGPath(roundedRect: window, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil))
         context.clip()
-        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.setFillColor(CGColor(gray: 1, alpha: opacity))
         context.fill(CGRect(x: 0, y: 0, width: 400, height: 240))
         context.setFillColor(CGColor(gray: 0, alpha: 1))
         let pitch = text.height / 2
@@ -49,9 +49,10 @@ struct BlurPatchTests {
         #expect(try contrast(of: screenshot, blurring: [text], over: text) < 5)
     }
 
-    @Test func theOriginalDoesNotShowThroughTheBlurOfARoundedWindow() throws {
+    @Test(arguments: [1, 0.5] as [CGFloat])
+    func theOriginalDoesNotShowThroughTheBlurOfAWindow(opacity: CGFloat) throws {
         let text = CGRect(x: 0, y: 0, width: 400, height: 240)
-        let screenshot = stems(in: text, scale: 1, cornerRadius: 26)
+        let screenshot = stems(in: text, scale: 1, cornerRadius: 26, opacity: opacity)
 
         #expect(try contrast(of: screenshot, blurring: [text], over: text) < 5)
     }
