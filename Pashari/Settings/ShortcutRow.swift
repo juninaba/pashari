@@ -1,8 +1,12 @@
+import AppKit
 import KeyboardShortcuts
 import SwiftUI
 
 struct ShortcutRow: View {
-    static let warningColor = Color(red: 150 / 255, green: 84 / 255, blue: 0)
+    static let warningColor = Color(nsColor: EditorStyle.dynamic(
+        light: NSColor(srgbRed: 150 / 255, green: 84 / 255, blue: 0, alpha: 1),
+        dark: NSColor(srgbRed: 240 / 255, green: 176 / 255, blue: 92 / 255, alpha: 1)
+    ))
 
     let title: LocalizedStringKey
     let name: KeyboardShortcuts.Name

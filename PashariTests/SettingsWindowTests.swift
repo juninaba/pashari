@@ -30,4 +30,26 @@ struct SettingsWindowTests {
         #expect(tallDisplay.contains(window.frame))
         #expect(window.frame.maxY == shortenedFrame.maxY)
     }
+
+    @Test func theCardsFollowAnAppearanceChangeWhileSettingsAreOpen() async throws {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: SettingsModel())))
+        SettingsWindowController.fit(window, in: nil)
+        let content = try #require(window.contentView)
+
+        var brightness: [CGFloat] = []
+        for name in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
+            window.appearance = NSAppearance(named: name)
+            try await Task.sleep(for: .milliseconds(100))
+            window.displayIfNeeded()
+            let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+            content.cacheDisplay(in: content.bounds, to: bitmap)
+            // Between the edge of the first card and its rows.
+            let scale = CGFloat(bitmap.pixelsWide) / content.bounds.width
+            let color = try #require(bitmap.colorAt(x: Int(27 * scale), y: Int(200 * scale)))
+            brightness.append(try #require(color.usingColorSpace(.sRGB)).brightnessComponent)
+        }
+        #expect(brightness[0] > 0.9)
+        #expect(brightness[1] < 0.3)
+        #expect(brightness[2] > 0.9)
+    }
 }

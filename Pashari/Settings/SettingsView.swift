@@ -3,14 +3,19 @@ import KeyboardShortcuts
 import SwiftUI
 
 struct SettingsView: View {
-    private static let errorRed = Color(red: 196 / 255, green: 52 / 255, blue: 40 / 255)
-    private static let quietText = Color.black.opacity(0.6)
+    private static let errorRed = Color(nsColor: EditorStyle.dynamic(
+        light: NSColor(srgbRed: 196 / 255, green: 52 / 255, blue: 40 / 255, alpha: 1),
+        dark: ThumbnailStyle.Colors.dark.warning
+    ))
+    private static let quietText = Color(nsColor: EditorStyle.dynamic(
+        light: NSColor(white: 0, alpha: 0.6),
+        dark: NSColor(white: 1, alpha: 0.6)
+    ))
     private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private static let windowWidth: CGFloat = 840
 
     @Bindable var model: SettingsModel
     var conflicts = ShortcutConflicts()
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,7 +48,7 @@ struct SettingsView: View {
                 if let version = Self.version {
                     Text("Version \(version)")
                         .font(.system(size: 11))
-                        .foregroundStyle((colorScheme == .dark ? Color.white : .black).opacity(0.6))
+                        .foregroundStyle(Self.quietText)
                 }
             }
             Spacer(minLength: 0)
@@ -244,7 +249,6 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 14)
             .background(SettingsCard())
-            .environment(\.colorScheme, .light)
         }
     }
 
@@ -318,11 +322,14 @@ struct SettingsRowStyle: LabeledContentStyle {
 }
 
 struct SettingsCard: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let colors = colorScheme == .dark ? ThumbnailStyle.Colors.dark : .light
         let shape = RoundedRectangle(cornerRadius: ThumbnailStyle.cornerRadius, style: .continuous)
         shape
-            .fill(Color(cgColor: ThumbnailStyle.paper))
-            .overlay(shape.strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+            .fill(Color(cgColor: colors.paper))
+            .overlay(shape.strokeBorder(Color(cgColor: colors.edge), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
     }
 }
