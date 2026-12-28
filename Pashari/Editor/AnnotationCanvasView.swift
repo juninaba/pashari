@@ -6,8 +6,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     var onKeepSubjects: (() -> Void)?
 
-    /// A crop was made, undone or redone. Gives the part of the image that
-    /// was visible before, and how far the view was scrolled then.
     var onPictureResize: ((_ previous: CGRect, _ scrolledTo: CGPoint) -> Void)?
     private var shownPicture: CGRect
 
@@ -332,7 +330,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         context.restoreGState()
     }
 
-    /// The edges of a crop frame can also be grabbed from just outside the
     override func hitTest(_ point: NSPoint) -> NSView? {
         if let hit = super.hitTest(point) { return hit }
         guard let superview else { return nil }
@@ -500,8 +497,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         }
     }
 
-    /// Puts what is being drawn, moved or resized into the document. A crop
-    /// frame stays, to be adjusted.
     private func finishDrag() {
         let finishedResize = activeResize
         let finishedMove = moveStart != nil ? moveOffset : nil
@@ -1012,7 +1007,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         updateCursor(at: unclampedImagePoint(of: event))
     }
 
-    /// The pointer is on the paper around the picture.
     func pointerMovedOutside(with event: NSEvent) {
         guard window?.isKeyWindow == true else { return }
         let point = unclampedImagePoint(of: event)

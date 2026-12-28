@@ -98,7 +98,6 @@ final class EditorPrintView: NSView {
 
     override var isFlipped: Bool { true }
 
-    /// The canvas follows the pointer only as far as its own edge.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)

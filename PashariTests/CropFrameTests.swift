@@ -7,7 +7,6 @@ import Testing
 
 @MainActor
 struct CropFrameTests {
-    /// 100 x 60 points at 2x, with a frame from (20, 10) to (80, 50).
     private func framed() -> CanvasHarness {
         let harness = CanvasHarness()
         harness.model.tool = .crop
@@ -33,7 +32,6 @@ struct CropFrameTests {
     }
 
     @Test(arguments: [
-        // Along the whole edge, not only at the dots.
         (CGPoint(x: 20, y: 22), CGRect(x: 25, y: 10, width: 55, height: 40)),
         (CGPoint(x: 80, y: 38), CGRect(x: 20, y: 10, width: 65, height: 40)),
         (CGPoint(x: 38, y: 10), CGRect(x: 20, y: 13, width: 60, height: 37)),
@@ -42,7 +40,6 @@ struct CropFrameTests {
         (CGPoint(x: 80, y: 10), CGRect(x: 20, y: 13, width: 65, height: 37)),
         (CGPoint(x: 80, y: 50), CGRect(x: 20, y: 10, width: 65, height: 43)),
         (CGPoint(x: 20, y: 50), CGRect(x: 25, y: 10, width: 55, height: 43)),
-        // Off the edge by a few points: the edge does not jump to the pointer.
         (CGPoint(x: 86, y: 34), CGRect(x: 20, y: 10, width: 65, height: 40)),
         (CGPoint(x: 50, y: 30), CGRect(x: 25, y: 13, width: 60, height: 40)),
     ])
@@ -172,7 +169,6 @@ struct CropFrameTests {
     }
 }
 
-/// The frame in the real window, with its scroll view and toolbar.
 @MainActor
 struct CropFrameWindowTests {
     private func framed(frame: CGRect = CGRect(x: 20, y: 10, width: 60, height: 40)) -> AnnotationEditorWindowController {
@@ -185,7 +181,6 @@ struct CropFrameWindowTests {
         return editor
     }
 
-    /// What is outside the frame may be there to be hidden.
     @Test func closingCopyingAndPinningLeaveOutWhatTheFrameLeavesOut() async throws {
         var results: [Screenshot?] = []
         let closed = framed()
@@ -237,7 +232,6 @@ struct CropFrameWindowTests {
         editor.onClose = nil
         let scrollView = try #require(editor.canvas.enclosingScrollView)
         scrollView.magnification = zoom
-        // The paper around the picture is 12 points wide at 100%.
         let outside = min(8, 11 * zoom) / zoom
 
         for x in [-outside, min(8 / zoom, 100 / 5)] {
@@ -265,7 +259,6 @@ struct CropFrameWindowTests {
         #expect(toolbar.fittingSize.width <= editor.window.contentMinSize.width)
     }
 
-    /// A Bool on its own: a failed comparison would print the whole view tree.
     private func isOnCanvas(_ event: NSEvent, in editor: AnnotationEditorWindowController) -> Bool {
         guard let content = editor.window.contentView else { return false }
         return content.hitTest(content.convert(event.locationInWindow, from: nil)) === editor.canvas

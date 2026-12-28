@@ -16,8 +16,6 @@ struct EditorZoomTests {
         return (editor, try #require(editor.canvas.enclosingScrollView))
     }
 
-    /// `keyboardType` 40 is a US keyboard and 42 a Japanese one. The layout
-    /// is the one in use on the Mac that runs the test.
     private func key(
         _ keyCode: Int, _ flags: CGEventFlags = .maskCommand, keyboardType: Int64 = 40
     ) throws -> NSEvent {
@@ -37,8 +35,6 @@ struct EditorZoomTests {
         event.flags = flags
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-        // An event made here has no window. Its place on screen then stands
-        // for the place in the window.
         let place = position(of: point, in: editor)
         event.location = CGPoint(x: place.x, y: ScreenGeometry.primaryScreenHeight - place.y)
         return try #require(NSEvent(cgEvent: event))
@@ -78,12 +74,10 @@ struct EditorZoomTests {
         for flags: CGEventFlags in [[], .maskShift, [.maskCommand, .maskAlternate], [.maskCommand, .maskControl]] {
             _ = editor.window.performKeyEquivalent(with: try key(kVK_ANSI_Equal, flags))
         }
-        // On a US keyboard this key types ; and :.
         _ = editor.window.performKeyEquivalent(with: try key(kVK_ANSI_Semicolon))
         #expect(scrollView.magnification == before)
     }
 
-    /// At 100% the picture is as sharp as it gets.
     @Test func theKeysStopAt100Percent() throws {
         let (editor, scrollView) = try open()
         var seen: [CGFloat] = []
@@ -127,8 +121,6 @@ struct EditorZoomTests {
         #expect(scrollView.magnification == 1)
     }
 
-    /// A scroll that is still rolling when ⌘C is pressed must not zoom, and
-    /// a zoom must not go on as a scroll.
     @Test func momentumBelongsToTheGestureThatStartedIt() throws {
         let (editor, scrollView) = try open()
         let point = CGPoint(x: 1000, y: 700)
@@ -186,8 +178,6 @@ struct EditorZoomTests {
         #expect(editor.model.pendingCrop == CGRect(x: 100, y: 100, width: 500, height: 400))
     }
 
-    // MARK: - After a crop
-
     private func crop(_ editor: AnnotationEditorWindowController, to rect: CGRect) {
         editor.model.tool = .crop
         editor.model.pendingCrop = rect
@@ -209,8 +199,6 @@ struct EditorZoomTests {
         #expect(scrollView.magnification == 1)
     }
 
-    /// Zoomed in to place an edge exactly: the crop stays that large, as far
-    /// as all of it can be seen.
     @Test func aCropKeepsTheUsersZoomAsFarAsItFits() throws {
         let (editor, scrollView) = try open()
         scrollView.setMagnification(1.5, centeredAt: CGPoint(x: 1100, y: 900))
@@ -272,7 +260,6 @@ struct EditorZoomTests {
         #expect(editor.canvas.visibleRect.contains(CGRect(x: 0, y: 4000, width: 390, height: 200)))
     }
 
-    /// With kana typing the keys give no Latin characters.
     @Test func theKeysHaveAFallbackForKanaTyping() {
         #expect(KeyLetter.onLatinLayout(keyCode: UInt16(kVK_ANSI_0)) == "0")
         #expect(KeyLetter.onLatinLayout(keyCode: UInt16(kVK_ANSI_KeypadPlus)) == "+")

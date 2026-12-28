@@ -1,7 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Which letter or character a key stands for, for shortcuts.
 enum KeyLetter {
     static func letter(of event: NSEvent) -> Character? {
         let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
@@ -11,7 +10,6 @@ enum KeyLetter {
         return onLatinLayout(keyCode: event.keyCode).flatMap { $0.isLetter ? $0 : nil }
     }
 
-    /// Whether the key types `character`, with or without Shift.
     static func types(_ character: Character, _ event: NSEvent) -> Bool {
         [false, true].contains { shift in
             let typed = event.characters(byApplyingModifiers: shift ? .shift : []) ?? ""

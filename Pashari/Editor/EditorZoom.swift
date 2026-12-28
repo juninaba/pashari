@@ -1,6 +1,5 @@
 import AppKit
 
-/// The zoom keys and ⌘-scrolling. Pinching is the scroll view's own.
 final class EditorZoom {
     private static let step: CGFloat = 1.25
 
@@ -11,7 +10,6 @@ final class EditorZoom {
         self.scrollView = scrollView
     }
 
-    /// Returns nil when the key is not for zooming.
     static func action(for event: NSEvent) -> Action? {
         guard event.type == .keyDown, event.modifierFlags.contains(.command),
               event.modifierFlags.isDisjoint(with: [.control, .option])
@@ -34,7 +32,6 @@ final class EditorZoom {
     private func step(by factor: CGFloat) {
         let old = scrollView.magnification
         var new = old * factor
-        // Stops at 100% on the way, where the picture is sharpest.
         if (old < 1 && new > 1) || (old > 1 && new < 1) { new = 1 }
         let shown = scrollView.contentView.bounds
         zoom(to: new, around: CGPoint(x: shown.midX, y: shown.midY))
@@ -50,7 +47,6 @@ final class EditorZoom {
         }
         guard isScrollingToZoom else { return false }
         if event.momentumPhase.isEmpty, event.scrollingDeltaY != 0 {
-            // As for pinned screenshots.
             let delta = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.008 : 0.1)
             zoom(
                 to: scrollView.magnification * exp(delta),

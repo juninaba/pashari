@@ -1,26 +1,18 @@
 import CoreGraphics
 
-/// A drag that draws a crop frame, or adjusts the one that is there. In
-/// image points, on whole pixels, so that the frame shows exactly what the
-/// crop will keep.
 struct CropDrag {
     enum Grip: Equatable {
         case inside
-        /// `edge` is the point of the frame that was taken hold of.
         case handle(Annotation.Handle, edge: CGPoint)
     }
 
-    /// How far to either side of an edge a press takes hold of it, on screen.
     static let reach: CGFloat = 10
-    /// A shorter drag is taken for a slip of the mouse, on screen.
     static let minimumSide: CGFloat = 8
     static let clickSlop: CGFloat = 3
 
     let start: CGPoint
-    /// nil while a new frame is drawn.
     let grip: Grip?
     private let original: CGRect?
-    /// nil until the drag has changed something.
     private(set) var rect: CGRect?
 
     init(at point: CGPoint, frame: CGRect?, magnification: CGFloat) {

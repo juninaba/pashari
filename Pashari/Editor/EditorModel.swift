@@ -65,8 +65,6 @@ final class EditorModel {
         }
     }
 
-    /// The crop frame while it can still be adjusted, in image points. It is
-    /// on top of the document and not part of the undo history.
     var pendingCrop: CGRect? {
         didSet { onDocumentChange?() }
     }
