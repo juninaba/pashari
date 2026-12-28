@@ -4,9 +4,12 @@ import SwiftUI
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let model = SettingsModel()
+    private let conflicts: ShortcutConflicts
 
-    override init() {
+    init(conflicts: ShortcutConflicts = ShortcutConflicts()) {
+        self.conflicts = conflicts
         super.init()
+        conflicts.isShown = { [weak self] in self?.window?.isVisible == true }
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowDidChangeScreen(_:)),
             name: NSApplication.didChangeScreenParametersNotification, object: nil
@@ -32,9 +35,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func show() {
         model.reload()
+        conflicts.refresh()
         let screen = NSScreen.underMouse ?? NSScreen.main
         if window == nil {
-            let hostingController = NSHostingController(rootView: SettingsView(model: model))
+            let hostingController = NSHostingController(rootView: SettingsView(model: model, conflicts: conflicts))
             let window = NSWindow(contentViewController: hostingController)
             window.title = String(localized: "Pashari Settings")
             window.styleMask = [.titled, .closable]

@@ -601,6 +601,16 @@
         }
       }
     },
+    "macOS uses these keys too" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOSも同じキーを使っています"
+          }
+        }
+      }
+    },
     "Medium" : {
       "localizations" : {
         "ja" : {
@@ -767,6 +777,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開く"
+          }
+        }
+      }
+    },
+    "Open Keyboard Settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボード設定を開く"
           }
         }
       }
@@ -1647,6 +1667,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "システム設定の「プライバシーとセキュリティ」>「マイク」でPashariをオンにするか、マイクなしで録画を続けてください。"
+          }
+        }
+      }
+    },
+    "Turn them off in macOS, or choose other keys here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS側をオフにするか、\n別のキーを選んでください。"
           }
         }
       }

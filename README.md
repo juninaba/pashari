@@ -73,9 +73,10 @@ Assign or change shortcuts in [Settings](#settings).
 
 Press Escape or right-click to cancel while selecting an area or window.
 
-macOS also uses ⇧⌘3 and ⇧⌘4. Choose different shortcuts in Pashari or
-turn off the conflicting ones in **System Settings → Keyboard → Keyboard
-Shortcuts → Screenshots**.
+macOS uses ⇧⌘3 and ⇧⌘4 for its own screenshots. [Settings](#settings) marks
+the keys that are still turned on there. Click **Open Keyboard Settings** to
+turn them off under **Keyboard Shortcuts → Screenshots**, or choose other
+keys in Pashari.
 
 ### Thumbnails
 
