@@ -57,6 +57,17 @@ struct BlurPatchTests {
         #expect(try contrast(of: screenshot, blurring: [text], over: text) < 5)
     }
 
+    @Test func aMarkUnderABlurDoesNotShowThroughInATranslucentWindow() throws {
+        let screenshot = stems(in: CGRect(x: 0, y: 0, width: 400, height: 20), scale: 1, opacity: 0.25)
+        let model = EditorModel(screenshot: screenshot)
+        model.add(.line(from: CGPoint(x: 50, y: 150), to: CGPoint(x: 350, y: 150)))
+        model.add(.blur(CGRect(x: 40, y: 100, width: 320, height: 100)))
+        let pixel = try TestImages.pixelReader(for: model.flattened().image)
+
+        #expect(pixel(200, 150) == pixel(200, 120))
+        #expect(pixel(200, 120).alpha == 255)
+    }
+
     @Test(arguments: [0, 4] as [CGFloat])
     func stripsOverOneHeadingBlurItAsAWhole(gap: CGFloat) throws {
         let text = CGRect(x: 0, y: 40, width: 400, height: 120)

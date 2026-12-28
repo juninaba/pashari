@@ -61,24 +61,22 @@ struct BlurPatch {
         // Core Image is slow and inexact with a large sigma: blur a small copy.
         let sigma = sigma(for: rect) * scale
         let reduction = min(16 / sigma, 1)
+        let shrink = CGAffineTransform(scaleX: reduction, y: reduction)
         var output = input
             .cropped(to: source)
             .clampedToExtent()
-            .transformed(by: CGAffineTransform(scaleX: reduction, y: reduction), highQualityDownsample: true)
+            .transformed(by: shrink, highQualityDownsample: true)
             .applyingGaussianBlur(sigma: Double(sigma * reduction))
-            .transformed(by: CGAffineTransform(scaleX: 1 / reduction, y: 1 / reduction))
+            .unpremultiplyingAlpha()
+            // Before enlarging: an image Core Image knows to be opaque draws
+            // several times slower when it is a long scroll capture.
+            .settingAlphaOne(in: extent.applying(shrink).insetBy(dx: -4, dy: -4))
+            .transformed(by: shrink.inverted())
             .cropped(to: extent)
+        // Only in a cutout: in a translucent window the transparency has the
+        // shape of the text, and bringing it back would show the text.
         if screenshot.isCutout {
-            output = output.unpremultiplyingAlpha()
-                .settingAlphaOne(in: extent)
-                .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
-        } else {
-            // In a translucent window the transparency has the shape of the
-            // text, so it stays blurred too. Stacking the patch on itself
-            // makes it solid again beside the round corners of a window.
-            for _ in 0..<3 {
-                output = output.composited(over: output)
-            }
+            output = output.applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
         }
         guard let image = context.createCGImage(output, from: extent) else { return nil }
         let imageRect = CGRect(
