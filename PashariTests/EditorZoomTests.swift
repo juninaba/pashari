@@ -243,6 +243,20 @@ struct EditorZoomTests {
         #expect(scrollView.magnification == 1)
     }
 
+    @Test func momentumAfterFittingDoesNotCountAsTheUsersZoom() throws {
+        let (editor, scrollView) = try open()
+        let fitted = scrollView.magnification
+        crop(editor, to: CGRect(x: 1500, y: 1200, width: 300, height: 200))
+        let point = CGPoint(x: 150, y: 100)
+        editor.window.sendEvent(try scroll(5, at: point, in: editor, phase: 1))
+        #expect(scrollView.magnification > 1)
+        _ = editor.window.performKeyEquivalent(with: try key(kVK_ANSI_0))
+        editor.window.sendEvent(try scroll(5, at: point, in: editor, momentum: 2))
+        #expect(scrollView.magnification == 1)
+        editor.canvas.undo(nil)
+        #expect(scrollView.magnification == fitted)
+    }
+
     @Test func nothingElseChangesTheZoom() throws {
         let (editor, scrollView) = try open()
         scrollView.setMagnification(2, centeredAt: CGPoint(x: 1100, y: 900))

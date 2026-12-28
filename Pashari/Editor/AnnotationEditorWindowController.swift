@@ -152,16 +152,18 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
 
     private func zoom(with event: NSEvent) -> Bool {
         if event.type == .scrollWheel {
+            let before = scrollView.magnification
             guard zoom.scroll(with: event) else { return false }
-        } else {
-            switch EditorZoom.action(for: event) {
-            case .zoomIn: zoom.zoomIn()
-            case .zoomOut: zoom.zoomOut()
-            case .fit:
-                zoomToFit()
-                return true
-            case nil: return false
-            }
+            if scrollView.magnification != before { fittedMagnification = nil }
+            return true
+        }
+        switch EditorZoom.action(for: event) {
+        case .zoomIn: zoom.zoomIn()
+        case .zoomOut: zoom.zoomOut()
+        case .fit:
+            zoomToFit()
+            return true
+        case nil: return false
         }
         fittedMagnification = nil
         return true
