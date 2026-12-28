@@ -2,7 +2,6 @@ import AppKit
 
 enum TextCaptureFeedback: Equatable {
     case copied
-    /// `link` is the web page that the message offers to open.
     case codesCopied(count: Int, link: URL?)
     case noText
     case captureFailed
@@ -10,7 +9,6 @@ enum TextCaptureFeedback: Equatable {
     case copyFailed
 
     static let duration: Duration = .seconds(2)
-    /// Long enough to read the address and reach the button.
     static let linkDuration: Duration = .seconds(8)
     private static var panel: NSPanel?
 
@@ -72,7 +70,6 @@ enum TextCaptureFeedback: Equatable {
         panel.orderFrontRegardless()
         Task {
             try? await Task.sleep(for: link == nil ? Self.duration : Self.linkDuration)
-            // Leave the button in place while the pointer is on its way to it.
             while link != nil, Self.panel === panel, panel.frame.contains(NSEvent.mouseLocation) {
                 try? await Task.sleep(for: .milliseconds(200))
             }

@@ -2,17 +2,7 @@ import AVFoundation
 import CoreMedia
 import ScreenCaptureKit
 
-/// Records a display, an area, or a single window into an MP4 file: what
-/// happens there, the pointer included, with Pashari's own panels left
-/// out, and optionally system audio and microphone input.
-///
-/// ScreenCaptureKit (and AVFoundation's microphone fallback on macOS 14) hand
-/// over samples on `queue`, a thread of their own, and `writer` is only
-/// touched there, which is what makes it safe to share this object between
-/// threads (`@unchecked Sendable` tells Swift that this was checked by hand).
 nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-    /// The longer side of a recording, in pixels: the most the Mac's H.264
-    /// encoder takes. Larger captures are scaled to fit.
     static let maximumSide = 4096
 
     let url: URL
@@ -35,16 +25,8 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
     private var activeStreamID: ObjectIdentifier?
     private var hasStarted = false
     private var hasFailed = false
-    /// When the recording ended. Stopping can come later, say once a
-    /// dialog that opened meanwhile has closed; frames after this are left
-    /// out.
     private var endTime: CMTime?
 
-    /// With no `area`, records the entire display. An area starts at the
-    /// display's top-left origin and must lie on whole points to avoid
-    /// blurring. See `ScreenCapturer.recordingFilter` for the display filter.
-    /// `onStart` is called with the first frame, which is where the
-    /// recording begins.
     convenience init(
         area: CGRect? = nil,
         filter: SCContentFilter,
@@ -80,9 +62,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         )
     }
 
-    /// Records one window on its own, without whatever is in front of or
-    /// behind it. `onStart` is called with the first frame, which is where
-    /// the recording begins.
     convenience init(
         window: SCWindow,
         url: URL,
@@ -100,11 +79,7 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         let size = Self.pixelSize(of: contentSize, scale: scale)
         let configuration = Self.makeConfiguration(width: size.width, height: size.height, audio: effectiveAudio)
         configuration.ignoreShadowsSingleWindow = true
-        // Keep recording the whole window even if the user drags part of it
-        // past the edge of a display.
         configuration.ignoreGlobalClipSingleWindow = true
-        // When the window is resized mid-recording, fit it inside the video's
-        // size without stretching it, rather than clipping it.
         configuration.scalesToFit = true
         configuration.preservesAspectRatio = true
         try self.init(
@@ -157,8 +132,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         return (audio, device)
     }
 
-    /// What ScreenCaptureKit hands over: frames of `width` × `height`
-    /// pixels with the pointer in them, and the sound `audio` asks for.
     static func makeConfiguration(
         width: Int,
         height: Int,
@@ -168,18 +141,10 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         configuration.width = width
         configuration.height = height
         configuration.captureResolution = .best
-        // RGB frames, which the encoder turns into video colours itself.
-        // Only these, in sRGB (below), were checked against screenshots.
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
-        // In the display's own colours, which the encoder would take for
-        // video colours: red came out orange and green yellowish. In sRGB,
-        // the encoder converts them, and the video matches a screenshot.
         configuration.colorSpaceName = CGColorSpace.sRGB
-        // The pointer, but no rings around clicks (`showMouseClicks`).
         configuration.showsCursor = true
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: 60)
-        // A few frames for the encoder to work on while new ones arrive.
-        // Each frame of a large area takes tens of MB.
         configuration.queueDepth = 6
         if audio.systemAudio {
             configuration.capturesAudio = true
@@ -195,9 +160,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         return configuration
     }
 
-    /// The video's size in pixels for a capture of `size` points:
-    /// its own pixels, at most `maximumSide` long, and even, because video
-    /// stores colour for blocks of two by two pixels.
     static func pixelSize(of size: CGSize, scale: CGFloat) -> (width: Int, height: Int) {
         let width = size.width * scale
         let height = size.height * scale
@@ -208,10 +170,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         return (even(width), even(height))
     }
 
-    /// The part of `area` the video shows. On a standard display an area
-    /// can be an odd number of pixels across: it loses its last column or
-    /// row, rather than having the rest scaled to fit, which would blur it.
-    /// A larger area than the encoder takes is scaled down all the same.
     static func sourceRect(of area: CGRect, width: Int, height: Int, scale: CGFloat) -> CGRect {
         let shown = CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
         let pixel = 1 / scale + 0.001
@@ -221,9 +179,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         return CGRect(origin: area.origin, size: shown)
     }
 
-    /// How much of the recording is on disk so far, in bytes. While
-    /// recording, AVFoundation writes into a file of its own next to `url`,
-    /// and moves it there only once it is finished.
     nonisolated static func bytesWritten(to url: URL) -> Int {
         let folder = url.deletingLastPathComponent()
         let files = (try? FileManager.default.contentsOfDirectory(
@@ -275,7 +230,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         } catch {
             await microphoneCapture?.stop()
             microphoneCapture = nil
-            // The stream holds on to this object as its output.
             self.stream = nil
             queue.async {
                 self.activeStreamID = nil
@@ -332,7 +286,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
             && nsError.code == SCStreamError.Code.failedToStartMicrophoneCapture.rawValue
     }
 
-    /// Ends the recording now, though `stop()` may come only later.
     func end() {
         let now = CMClockGetTime(CMClockGetHostTimeClock())
         queue.async {
@@ -340,18 +293,12 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
         }
     }
 
-    /// Stops recording and finishes the file. Gives the recording's length,
-    /// or nil when not a single frame came, in which case there is no file.
     func stop() async throws -> TimeInterval? {
-        // Unless it already ended, the recording ends now, not once the
-        // stream has stopped.
         end()
         try? await stream?.stopCapture()
         stream = nil
         await microphoneCapture?.stop()
         microphoneCapture = nil
-        // Frames and audio buffers that arrived before the stop may still
-        // wait on the queue. This runs after them.
         return try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 self.activeStreamID = nil
@@ -360,8 +307,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
             }
         }
     }
-
-    // MARK: - SCStreamOutput
 
     func stream(
         _ stream: SCStream,
@@ -417,8 +362,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
             onFailure(error)
         }
     }
-
-    // MARK: - SCStreamDelegate
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         let streamID = ObjectIdentifier(stream)

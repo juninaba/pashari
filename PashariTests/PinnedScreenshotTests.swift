@@ -248,14 +248,12 @@ struct PinnedScreenshotTests {
 
         panel.onCopy?()
         #expect(Clipboard.copy(text: "Newer", to: fixture.pasteboard))
-        // Unpinning does nothing until the copy is over.
         try await waitFor {
             panel.onUnpin?()
             return fixture.pins.panels.isEmpty
         }
 
         #expect(fixture.pasteboard.string(forType: .string) == "Newer")
-        // Still unsaved work, so it goes back to the thumbnails.
         #expect(fixture.thumbnails.hasPendingCaptures)
         #expect(FileManager.default.fileExists(atPath: try await capture.fileURL().path))
     }
@@ -325,7 +323,6 @@ struct PinnedScreenshotTests {
         let panel = try fixture.show(capture)
         #expect(panel.isVisible)
 
-        // With no windows to pick, the selection waits until it is cancelled.
         let selection = Task { await WindowSelectionSession().run(with: []) == nil }
         try await waitFor { WindowSelectionSession.isActive }
         #expect(!panel.isVisible)

@@ -74,8 +74,6 @@ struct ScreenshotWriterTests {
     @Test func timeCodeKeepsRisingWhenTheClocksGoBack() throws {
         var london = Calendar(identifier: .gregorian)
         london.timeZone = try #require(TimeZone(identifier: "Europe/London"))
-        // On 25 October 2026 the UK clocks go back from 2:00 to 1:00, so they
-        // show 1:30 twice: at 0:30 UTC and again at 1:30 UTC.
         let first = utcCalendar.date(
             from: DateComponents(year: 2026, month: 10, day: 25, hour: 0, minute: 30)
         )!
@@ -129,8 +127,6 @@ struct ScreenshotWriterTests {
         }
     }
 
-    // MARK: - Helpers
-
     private var sampleDate: Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
@@ -140,7 +136,6 @@ struct ScreenshotWriterTests {
         return calendar.date(from: components)!
     }
 
-    /// A calendar in UTC, so the expected codes are the same on any machine.
     private var utcCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

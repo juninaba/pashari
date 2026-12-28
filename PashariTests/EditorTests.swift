@@ -21,15 +21,10 @@ struct MainMenuTests {
         #expect(action("c") == #selector(NSText.copy(_:)))
         #expect(action("v") == #selector(NSText.paste(_:)))
         #expect(action("a") == #selector(NSText.selectAll(_:)))
-        // No Quit: it would throw away a screenshot left in the editor.
         #expect(action("q") == nil)
     }
 }
 
-/// Where the main menu's shortcuts end up in the editor. The menu sends each
-/// action to the first object that has a method for it, asking the view with
-/// keyboard focus first, then the views around it, the window, and last the
-/// window's delegate. `receiver(of:in:)` asks them in the same order.
 @MainActor
 struct EditorShortcutTests {
     @Test func theEditorHandlesTheShortcuts() {
@@ -200,7 +195,7 @@ struct EditorModelTests {
     }
 
     @Test func cropIsClippedToTheImageAndCanBeUndone() {
-        let model = makeModel()  // 100 x 60 points
+        let model = makeModel()
 
         model.crop(to: CGRect(x: 50, y: 20, width: 500, height: 500))
 
@@ -210,9 +205,8 @@ struct EditorModelTests {
     }
 
     @Test func cropEdgesLandOnWholePixels() {
-        let model = makeModel()  // 2 pixels per point
+        let model = makeModel()
 
-        // A drag in a zoomed-out editor ends between pixels.
         model.crop(to: CGRect(x: 10.3, y: 5.2, width: 40.4, height: 20.1))
 
         #expect(model.visibleRect == CGRect(x: 10.5, y: 5, width: 40, height: 20.5))
@@ -338,12 +332,10 @@ struct AnnotationCanvasViewTests {
         let harness = CanvasHarness()
         harness.model.tool = .redact
 
-        // 50 by 2 points: too thin to keep, so it is not drawn.
         harness.mouseDown(at: CGPoint(x: 10, y: 20))
         harness.mouseDragged(to: CGPoint(x: 60, y: 22))
         #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 21)) == .blue)
 
-        // 50 by 10 points is drawn, and copying now would keep it.
         harness.mouseDragged(to: CGPoint(x: 60, y: 30))
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
         #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 25)) == black)
@@ -358,11 +350,9 @@ struct AnnotationCanvasViewTests {
 
         harness.mouseDown(at: CGPoint(x: 20, y: 20))
         harness.mouseDragged(to: CGPoint(x: 40, y: 30))
-        // Copy, Save and Close call this first.
         harness.canvas.finishEditing()
         #expect(harness.shapes == [.redaction(CGRect(x: 30, y: 20, width: 30, height: 20))])
 
-        // Letting go of the button afterwards moves it no further.
         harness.mouseUp(at: CGPoint(x: 40, y: 30))
         #expect(harness.shapes == [.redaction(CGRect(x: 30, y: 20, width: 30, height: 20))])
     }
@@ -373,8 +363,6 @@ struct AnnotationCanvasViewTests {
         harness.model.tool = .select
         harness.model.select(at: CGPoint(x: 40, y: 20))
 
-        // The bottom-right handle, dragged left past the box's left edge and
-        // down below it. The box stops at 3 points wide.
         harness.mouseDown(at: CGPoint(x: 60, y: 30))
         harness.mouseDragged(to: CGPoint(x: 18, y: 55))
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
@@ -389,7 +377,6 @@ struct AnnotationCanvasViewTests {
         harness.model.tool = .select
         harness.model.select(at: CGPoint(x: 35, y: 30))
 
-        // The tip, dragged to 1 point from the tail: too short to keep.
         harness.mouseDown(at: CGPoint(x: 60, y: 30))
         harness.mouseDragged(to: CGPoint(x: 11, y: 30))
         #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 30)) != .blue)
@@ -431,15 +418,13 @@ struct AnnotationCanvasViewTests {
     }
 
     @Test func croppingShrinksTheCanvasAndShiftsLaterMarks() {
-        let harness = CanvasHarness()  // 100 x 60 points
+        let harness = CanvasHarness()
         harness.model.tool = .crop
         harness.drag(from: CGPoint(x: 20, y: 10), to: CGPoint(x: 80, y: 50))
 
         #expect(harness.model.visibleRect == CGRect(x: 20, y: 10, width: 60, height: 40))
         #expect(harness.canvas.frame.size == CGSize(width: 60, height: 40))
 
-        // The canvas now starts at the crop's corner, so a drag from the
-        // view's (5, 5) is a drag from the image's (25, 15).
         harness.model.tool = .line
         harness.drag(from: CGPoint(x: 5, y: 5), to: CGPoint(x: 35, y: 25))
 
@@ -483,7 +468,6 @@ struct EditorWindowTests {
         model.add(.line(from: CGPoint(x: 100, y: 35), to: CGPoint(x: 130, y: 35)))
         model.add(.blur(CGRect(x: 105, y: 30, width: 20, height: 20)))
         let before = model.document
-        // Warm the blur cache with the original, opaque background.
         _ = try model.flattened()
 
         let task = try #require(editor.removeBackground { image in
@@ -576,7 +560,6 @@ struct EditorWindowTests {
     }
 
     @Test func theWindowIsNeverNarrowerThanItsToolbar() throws {
-        // A tiny image would otherwise get the smallest possible window.
         let screenshot = Screenshot(
             image: TestImages.make(width: 40, height: 40),
             scale: 2,
@@ -618,7 +601,6 @@ struct EditorWindowTests {
         editor.zoomToFit()
 
         let scrollView = try #require(editor.window.contentView?.subviews.first { $0 is NSScrollView } as? NSScrollView)
-        // 400 points wide fit in the window as they are.
         #expect(scrollView.magnification == 1)
         #expect(scrollView.documentVisibleRect.minY == 0)
     }
@@ -708,18 +690,15 @@ struct EditorWindowTests {
                 pressure: 1
             )!
         }
-        // ⌘W, ⌘C and ⌘S work while the mouse button is still held down.
         editor.canvas.mouseDown(with: mouse(.leftMouseDown, at: CGPoint(x: 10, y: 10)))
         editor.canvas.mouseDragged(with: mouse(.leftMouseDragged, at: CGPoint(x: 40, y: 30)))
 
         editor.window.close()
 
         let result = try #require(results.first ?? nil)
-        // Pixels x 20..<80, y 20..<60.
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
         #expect(TestImages.pixel(of: result.image, x: 50, y: 40) == black)
 
-        // Letting go of the button afterwards does not add it twice.
         editor.canvas.mouseUp(with: mouse(.leftMouseUp, at: CGPoint(x: 40, y: 30)))
         #expect(editor.model.document.annotations.count == 1)
     }
@@ -953,7 +932,6 @@ struct QuitTests {
 
         #expect(delegate.applicationShouldTerminate(NSApp) == .terminateCancel)
         #expect(questions == 1)
-        // Cancelling keeps even the captures waiting outside the visible stack.
         #expect(thumbnails.pendingCount == ThumbnailLayout.maximumCount + 2)
         answer = true
         #expect(delegate.applicationShouldTerminate(NSApp) == .terminateNow)
@@ -968,8 +946,6 @@ struct QuitTests {
         }
     }
 }
-
-// MARK: - Helpers
 
 @MainActor
 func makeScreenshot() -> Screenshot {
@@ -996,8 +972,6 @@ final class CanvasHarness {
             defer: true
         )
         window.isReleasedWhenClosed = false
-        // A flipped container, so the canvas keeps its top-left origin when
-        // it changes size.
         let container = FlippedView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
         container.addSubview(canvas)
         window.contentView = container
@@ -1007,7 +981,6 @@ final class CanvasHarness {
         model.document.annotations.map(\.shape)
     }
 
-    /// Points are in the canvas's own coordinates.
     func drag(from: CGPoint, to: CGPoint, modifiers: NSEvent.ModifierFlags = []) {
         stroke(through: [from, to], modifiers: modifiers)
     }
@@ -1025,7 +998,6 @@ final class CanvasHarness {
         canvas.mouseUp(with: event(.leftMouseUp, at: point))
     }
 
-    /// Presses the button without letting go.
     func mouseDown(at point: CGPoint) {
         canvas.mouseDown(with: event(.leftMouseDown, at: point))
     }
@@ -1038,7 +1010,6 @@ final class CanvasHarness {
         canvas.mouseUp(with: event(.leftMouseUp, at: point))
     }
 
-    /// The colour the canvas draws at `point`, one pixel per point.
     func renderedPixel(at point: CGPoint) -> TestImages.RGBA {
         let bounds = canvas.bounds
         let context = CGContext(
@@ -1081,8 +1052,6 @@ final class CanvasHarness {
         modifiers: NSEvent.ModifierFlags = [],
         isRepeat: Bool = false
     ) -> NSEvent {
-        // A real arrow key always has a character. AppKit reads it when
-        // nothing in the editor wants the key.
         let arrows = [
             kVK_LeftArrow: NSLeftArrowFunctionKey, kVK_RightArrow: NSRightArrowFunctionKey,
             kVK_UpArrow: NSUpArrowFunctionKey, kVK_DownArrow: NSDownArrowFunctionKey,

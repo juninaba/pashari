@@ -1,12 +1,6 @@
 import AVFoundation
 import CoreMedia
 
-/// Captures microphone audio through AVFoundation on macOS 14, where
-/// ScreenCaptureKit does not yet capture microphone input.
-///
-/// Sample buffers arrive on `sampleQueue`, with timestamps converted onto
-/// `targetClock` (the host time clock shared with `SCStream`) so the
-/// microphone stays synchronized with the screen video and system audio.
 nonisolated final class MicrophoneCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let session = AVCaptureSession()
     private let controlQueue = DispatchQueue(label: "io.github.juninaba.pashari.microphone-control")

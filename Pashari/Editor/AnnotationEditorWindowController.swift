@@ -2,9 +2,6 @@ import AppKit
 import SwiftUI
 
 final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
-    /// Called once when the window closes. The argument is the edited
-    /// screenshot when it still needs a home (the window was simply closed),
-    /// or nil when it was pinned, copied, saved or discarded.
     var onClose: ((Screenshot?) -> Void)?
     var onPin: ((Screenshot) async throws -> Void)?
 
@@ -19,10 +16,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private lazy var toolbar = NSHostingView(
         rootView: EditorToolbarView(
             model: model,
-            // The same as ⌘Z and ⇧⌘Z. While text is being typed, they take
-            // back the typing; going past it to the picture underneath would
-            // leave the text field over the wrong spot, say after a crop is
-            // undone. (Clicking a toolbar button does not end the typing.)
             onUndo: { [weak self] in self?.canvas.undo(nil) },
             onRedo: { [weak self] in self?.canvas.redo(nil) },
             onRemoveBackground: { [weak self] in self?.removeBackground() },
@@ -40,9 +33,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     )
     private var thumbnailResult: Screenshot?
 
-    /// A starting point for the narrowest the window may be. The real limit
-    /// is whatever the toolbar needs, which depends on the language and is
-    /// measured once the toolbar exists (see `init`).
     private static let minimumContentWidth: CGFloat = 900
     private static let minimumCanvasHeight: CGFloat = 280
     private static let canvasPadding: CGFloat = 24
@@ -78,9 +68,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         canvas.onKeepSubjects = { [weak self] in self?.keepSelectedSubjects() }
 
         window.title = String(localized: "Annotate Screenshot")
-        // The title bar takes the toolbar's colour, so that the two read as
-        // one. The title still names the window in the Window menu and in
-        // Mission Control.
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.backgroundColor = EditorStyle.header
@@ -107,23 +94,13 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        // A menu bar app is not the active app, so its window would open
-        // behind everything else without this.
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(canvas)
         zoomToFit()
     }
 
-    /// Zooms out when the image does not fit in the window. Smaller images
-    /// are shown at their real size.
-    ///
-    /// A picture far taller than the window, such as a scroll capture, would
-    /// shrink to a thin strip to fit whole. It is fitted to the window's
-    /// width instead, and shown from its top, to be scrolled through.
     func zoomToFit() {
-        // Make sure the window has worked out its layout, so the scroll
-        // view's size is the real one.
         window.layoutIfNeeded()
         let available = scrollView.contentSize
         let padded = printView.frame.insetBy(dx: -Self.canvasPadding, dy: -Self.canvasPadding)
@@ -139,15 +116,12 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    // MARK: - Building the window
-
     private func makeContentView() -> NSView {
         scrollView.contentView = CenteringClipView()
         scrollView.documentView = printView
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
-        // The desk behind it shows through.
         scrollView.drawsBackground = false
         scrollView.allowsMagnification = true
         scrollView.minMagnification = 0.1
@@ -205,10 +179,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         )
     }
 
-    // MARK: - Menu shortcuts
-
-    // `@objc(copy:)` is the name the menu asks for. The Swift name is
-    // different because every NSObject already has a `copy()` method.
     @objc(copy:) func copyImage(_ sender: Any?) {
         copyToClipboard()
     }
@@ -216,8 +186,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     @objc func saveDocument(_ sender: Any?) {
         saveToDisk()
     }
-
-    // MARK: - Actions
 
     @discardableResult
     func removeBackground(
@@ -232,14 +200,12 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             }
             let subjects = try await find(source.image)
             guard subjects.outlines.count > 1 else { return try await subjects.cut([0]) }
-            // The arrow keys, Space and Return go to the canvas.
             self.window.makeFirstResponder(self.canvas)
             self.model.subjectReview = SubjectReview(subjects: subjects, area: area)
             return nil
         }
     }
 
-    /// The second step when several subjects were found.
     @discardableResult
     func keepSelectedSubjects() -> Task<Void, Never>? {
         guard let review = model.subjectReview, !review.selected.isEmpty, !model.isBusy else { return nil }
@@ -247,8 +213,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         return cutOut { try await review.subjects.cut(review.selected) }
     }
 
-    /// Runs one step of removing the background. It returns nil when the user
-    /// has to choose first.
     private func cutOut(_ step: @escaping () async throws -> CGImage?) -> Task<Void, Never> {
         model.isRemovingBackground = true
         return Task {
@@ -271,7 +235,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     private func copyToClipboard() {
-        // A click that `deliver` ignores must not replace the running copy.
         guard model.canEdit, window.attachedSheet == nil else { return }
         let request = ClipboardRequest(for: pasteboard)
         deliver(errorTitle: String(localized: "The screenshot could not be copied")) { [pasteboard] screenshot in
@@ -292,8 +255,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         errorTitle: String,
         to output: @escaping (Screenshot) async throws -> Void
     ) -> Task<Void, Never>? {
-        // Encoding a large screenshot takes a moment. A second click on Save
-        // (or a held-down ⌘S) in that time would save it twice.
         guard model.canEdit, window.attachedSheet == nil else { return nil }
         canvas.finishEditing()
         let screenshot: Screenshot
@@ -310,7 +271,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
                 try await output(screenshot)
                 window.closeNow()
             } catch is CancellationError {
-                // Something newer is on the clipboard. The edits stay here.
                 model.isExporting = false
             } catch {
                 model.isExporting = false
@@ -318,8 +278,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
             }
         }
     }
-
-    // MARK: - Closing
 
     private func requestClose() {
         guard !model.isBusy, window.attachedSheet == nil else { return }
@@ -358,8 +316,6 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     final class Window: NSWindow {
-        // The close button and ⌘W reach close() through performClose(_:).
-        // Direct calls to close() bypass the windowShouldClose delegate hook.
         override func close() {
             if let editor = delegate as? AnnotationEditorWindowController {
                 editor.requestClose()

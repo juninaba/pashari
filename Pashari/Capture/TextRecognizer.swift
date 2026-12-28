@@ -5,7 +5,6 @@ enum TextRecognizer {
     nonisolated struct Fragment {
         let text: String
         var bounds: CGRect
-        /// Finds a part of the text. Its horizontal extent must match `bounds`.
         private let locate: ((Range<String.Index>) -> CGRect?)?
 
         init(_ text: String, _ bounds: CGRect, locate: ((Range<String.Index>) -> CGRect?)? = nil) {
@@ -14,10 +13,6 @@ enum TextRecognizer {
             self.locate = locate
         }
 
-        /// Use the full line height, including ascenders and descenders. Only
-        /// the horizontal extent is needed from Vision, since it is the same
-        /// in a scroll capture band and in the full image. Columns of a wide
-        /// image map it when they join.
         func bounds(for range: Range<String.Index>) -> CGRect? {
             guard let locate, range != text.startIndex..<text.endIndex else { return bounds }
             guard let box = locate(range), !box.isEmpty else { return nil }
@@ -65,8 +60,6 @@ enum TextRecognizer {
             ))
         }
 
-        // If a tall glyph touched synthetic cuts in adjacent bands and left no
-        // surviving candidate, re-read once with a band centered on that cut.
         var triedBridges = Set(bands)
         for skipped in skippedEdges {
             guard !fragments.contains(where: { overlaps($0.fragment.bounds, skipped.bounds) }) else {
@@ -87,16 +80,10 @@ enum TextRecognizer {
         try recognizeColumns(in: image, reading: recognizeTile)
     }
 
-    /// Detecting the language reads English and code correctly, where the
-    /// Japanese model turns "(" into "（". But it can take a line that is mostly
-    /// English, such as "Settings 設定", as English only and read "Settings E&r".
-    /// Compare lines without any Japanese with the Japanese model's reading,
-    /// which also finds short words that detection misses.
     private nonisolated static func recognizeTile(_ image: CGImage) throws -> [Fragment] {
         let readings = try read(image, with: .detectedLanguage)
         let japanese = readings.filter { containsJapanese($0.text) && !isMissingAtSign($0.text) }
         try Task.checkCancellation()
-        // The time depends on the amount of text, so hide what is settled.
         let rest = covering(japanese.map(\.bounds), in: image) ?? image
         return comparing(readings, with: try read(rest, with: .japanese))
     }
@@ -109,7 +96,6 @@ enum TextRecognizer {
         let size = CGSize(width: image.width, height: image.height)
         context.draw(image, in: CGRect(origin: .zero, size: size))
         context.setFillColor(gray: 0.5, alpha: 1)
-        // Both Vision and Core Graphics start at the bottom left.
         context.fill(boxes.map { box in
             CGRect(
                 x: box.minX * size.width, y: box.minY * size.height,
@@ -121,8 +107,6 @@ enum TextRecognizer {
 
     nonisolated static func comparing(_ readings: [Fragment], with japanese: [Fragment]) -> [Fragment] {
         var result = readings
-        // The Japanese model can divide a line at a wide space. Once the piece
-        // with Japanese has replaced the line, the other pieces are added.
         for line in japanese.filter({ containsJapanese($0.text) }) + japanese {
             let same = result.indices.filter { overlaps(result[$0].bounds, line.bounds) }
             if let index = same.first, same.count == 1, isMissingAtSign(result[index].text),
@@ -132,8 +116,6 @@ enum TextRecognizer {
                 continue
             }
             if !containsJapanese(line.text), !same.isEmpty {
-                // The other model gives a whole word one box, such as two
-                // addresses with only a comma between them.
                 for index in same { result[index] = result[index].located(by: line) }
                 continue
             }
@@ -152,16 +134,12 @@ enum TextRecognizer {
         return result
     }
 
-    /// Language detection can take the "@" of an address for a letter.
     private nonisolated static func isMissingAtSign(_ text: String) -> Bool {
         text.replacing(/\.\s/, with: ".").split(separator: " ").contains {
             !$0.contains("@") && $0.contains(/[A-Za-z0-9]\.[A-Za-z]{2}/)
         }
     }
 
-    /// Leaves out "ー" and "・": the Japanese model also reads dashes and
-    /// bullets in English text as those. Counts Hangul, because the Japanese
-    /// model would only garble a Korean line.
     private nonisolated static func containsJapanese(_ text: String) -> Bool {
         text.unicodeScalars.contains { scalar in
             switch scalar.value {
@@ -188,8 +166,6 @@ enum TextRecognizer {
             // Japanese must come first, or Vision cannot read it at all.
             request.recognitionLanguages = ["ja-JP", "en-US"]
             request.automaticallyDetectsLanguage = model == .detectedLanguage
-            // Correction more than doubles the time without reading the
-            // mixed lines any better.
             request.usesLanguageCorrection = model == .detectedLanguage
         }
         try VNImageRequestHandler(cgImage: image).perform([request])
@@ -203,8 +179,6 @@ enum TextRecognizer {
         }
     }
 
-    /// The fast recognizer gives character boxes. Only borrow its geometry
-    /// when it agrees with the accurate reading of the same line.
     nonisolated static func characterBoxes(for fragment: Fragment, in image: CGImage) -> [CGRect]? {
         let bounds = fragment.bounds
         let height = CGFloat(image.height)
@@ -216,7 +190,6 @@ enum TextRecognizer {
         guard let crop = image.cropping(to: strip),
               let readings = try? autoreleasepool(invoking: { try read(crop, with: .fast) })
         else { return nil }
-        // The strip spans the image width, so normalized x stays unchanged.
         let expected = CGRect(
             x: bounds.minX, y: (strip.maxY - line.maxY) / strip.height,
             width: bounds.width, height: line.height / strip.height
@@ -254,7 +227,6 @@ enum TextRecognizer {
         var skipped: [SkippedEdge] = []
         for fragment in fragments {
             let bounds = fragment.bounds
-            // Vision's origin is at the bottom left of the band.
             let bottomDistance = isLast ? CGFloat.infinity : bounds.minY * bandHeight
             let topDistance = isFirst ? CGFloat.infinity : (1 - bounds.maxY) * bandHeight
             let edgeDistance = min(bottomDistance, topDistance)
@@ -264,7 +236,6 @@ enum TextRecognizer {
                 width: bounds.width,
                 height: (bounds.height * bandHeight) / totalHeight
             )
-            // Skip fragments clipped by a synthetic band cut; the adjacent band sees them whole.
             if edgeDistance < bandEdgeMargin {
                 let cut = bottomDistance < topDistance ? band.upperBound : band.lowerBound
                 skipped.append(SkippedEdge(bounds: fullBounds, cut: cut))
@@ -275,11 +246,6 @@ enum TextRecognizer {
             incoming.append(BandFragment(fragment: mapped, edgeDistance: edgeDistance))
         }
 
-        // Two-pass replacement against the unmutated prior set: a prior fragment
-        // is replaced when every overlapping incoming fragment is farther from
-        // its cut (or a 1-to-1 incoming match is a wider strict superstring that
-        // extends beyond the prior band's covered width), accepted consistently,
-        // and collectively covers its width.
         let priorOverlaps: [[Int]] = collected.map { prior in
             incoming.indices.filter { overlaps(prior.fragment.bounds, incoming[$0].fragment.bounds) }
         }
@@ -379,8 +345,6 @@ enum TextRecognizer {
         return text.isEmpty ? nil : text
     }
 
-    /// Keep the original fragments so a match spanning a row can still be
-    /// located on the image. Vision's origin is at the bottom left.
     nonisolated static func rows(in fragments: [Fragment]) -> [[Fragment]] {
         let ordered = fragments.sorted { $0.bounds.midY > $1.bounds.midY }
         var rows: [[Fragment]] = []

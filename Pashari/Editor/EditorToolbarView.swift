@@ -76,8 +76,6 @@ struct EditorToolbarView: View {
                 .disabled(!model.canRedo)
         }
         iconButton("pin", label: String(localized: "Pin to Screen"), action: onPin)
-        // `fixedSize` keeps these two at their natural width, so their
-        // titles are never shortened to "Co…" in a narrow window.
         Button(String(localized: "Copy"), action: onCopy)
             .buttonStyle(PillButtonStyle(isProminent: false))
             .fixedSize()
@@ -166,8 +164,6 @@ struct EditorToolbarView: View {
         .background(Capsule().fill(Color.primary.opacity(0.06)))
     }
 
-    // MARK: - Buttons
-
     private func toolButton(_ tool: EditorTool) -> some View {
         iconButton(tool.symbolName, label: tool.label, help: tool.help, isSelected: model.tool == tool) {
             model.tool = tool
@@ -234,16 +230,12 @@ struct EditorToolbarView: View {
     }
 }
 
-/// Lights up under the pointer, and dims while pressed or unavailable. The
-/// recording player's toolbar uses it too.
 struct ToolButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         ToolButtonBody(configuration: configuration)
     }
 }
 
-/// A view of its own, because only a view can keep state such as whether
-/// the pointer is over it.
 private struct ToolButtonBody: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
@@ -257,8 +249,6 @@ private struct ToolButtonBody: View {
     }
 }
 
-/// Copy and Save: rounded, the more important one filled with the accent.
-/// Settings uses it too.
 struct PillButtonStyle: ButtonStyle {
     let isProminent: Bool
     @Environment(\.isEnabled) private var isEnabled

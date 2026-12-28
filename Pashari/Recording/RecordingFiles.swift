@@ -2,20 +2,14 @@ import AVFoundation
 import Foundation
 
 enum RecordingFiles {
-    /// Companion GIF URL beside a working MP4 recording.
     nonisolated static func gifURL(for mp4URL: URL) -> URL {
         mp4URL.deletingPathExtension().appendingPathExtension(RecordingFormat.gif.pathExtension)
     }
 
-    /// Moves a recording into `directory`, under the same name, or with
-    /// "-2", "-3"... when the name is taken. A recording can be hundreds of
-    /// MB: moving it is instant on the same disk, and `@concurrent` keeps
-    /// the copy to another disk off the main thread.
     @concurrent
     static func move(_ url: URL, into directory: URL, named name: String? = nil) async throws -> URL {
         let destination = ScreenshotWriter.availableURL(in: directory, named: name ?? url.lastPathComponent)
         do {
-            // Fails rather than replace a file that took the name meanwhile.
             try FileManager.default.moveItem(at: url, to: destination)
         } catch {
             throw CaptureError.cannotSaveRecording(destination)
@@ -23,11 +17,8 @@ enum RecordingFiles {
         return destination
     }
 
-    /// Cuts the recording at `url` down to `range`, in place.
     @concurrent
     static func trim(_ url: URL, to range: CMTimeRange) async throws {
-        // Next to the recording, in its own folder, and not named like one,
-        // so that it is never taken for a recording to restore.
         let trimmed = url.deletingLastPathComponent().appending(path: "trimming-\(UUID().uuidString).mp4")
         do {
             try await export(url, range, to: trimmed)
@@ -38,13 +29,6 @@ enum RecordingFiles {
         }
     }
 
-    /// Cuts the recording at `url` down to `range` into `directory`, under
-    /// the same name, or with "-2", "-3"... when the name is taken. The
-    /// recording itself stays as it is.
-    ///
-    /// The cut is made next to the recording, and moved in only once it is
-    /// whole: should it fail, nothing in `directory` is touched, and a file
-    /// that took the name meanwhile is not written over.
     @concurrent
     static func trim(_ url: URL, to range: CMTimeRange, into directory: URL) async throws {
         let cut = url.deletingLastPathComponent().appending(path: "trimming-\(UUID().uuidString).mp4")
@@ -57,7 +41,6 @@ enum RecordingFiles {
         }
     }
 
-    /// Atomically publishes a completed temporary GIF to `destination`.
     nonisolated static func publishTemporaryGIF(_ temp: URL, to destination: URL) throws {
         let manager = FileManager.default
         if manager.fileExists(atPath: destination.path) {
@@ -67,8 +50,6 @@ enum RecordingFiles {
         }
     }
 
-    /// Converts the recording at `url` (or `range` of it) into a GIF at
-    /// `destination`, replacing any existing file only once complete.
     @concurrent
     static func exportGIF(_ url: URL, range: CMTimeRange? = nil, to destination: URL) async throws {
         let temp = destination.deletingLastPathComponent().appending(path: "encoding-\(UUID().uuidString).gif")
@@ -85,9 +66,6 @@ enum RecordingFiles {
         }
     }
 
-    /// Converts the recording at `url` (or `range` of it) into a GIF inside
-    /// `directory`, under the recording's base name (or with "-2", "-3"...).
-    /// Encodes beside the source first so a failure never touches `directory`.
     @concurrent
     static func exportGIF(_ url: URL, range: CMTimeRange? = nil, into directory: URL) async throws -> URL {
         let temp = url.deletingLastPathComponent().appending(path: "encoding-\(UUID().uuidString).gif")
@@ -101,10 +79,6 @@ enum RecordingFiles {
         }
     }
 
-    /// Encodes `range` of the recording at `url` anew into `destination`,
-    /// as a recording is encoded. Copying the frames as they are would be
-    /// quicker, but would leave those cut away since the last key frame in
-    /// the file, only hidden: what was cut away could be seen again.
     @concurrent
     private static func export(_ url: URL, _ range: CMTimeRange, to destination: URL) async throws {
         let asset = AVURLAsset(url: url)
@@ -115,7 +89,6 @@ enum RecordingFiles {
         let size = try await track.load(.naturalSize)
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = range
-        // In the video's own colours, which go into the new file as they are.
         let videoOutput = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
         ])
@@ -159,8 +132,6 @@ enum RecordingFiles {
             return nil
         }
 
-        // The frame that shows where the cut begins may have come earlier.
-        // It starts the new recording.
         var opening: CVPixelBuffer?
         var pendingVideo: (frame: CVPixelBuffer, time: CMTime)?
         while let candidate = nextVideoFrame() {
@@ -193,10 +164,6 @@ enum RecordingFiles {
         do {
             try append(firstVideo.frame, at: firstVideo.time, to: writer)
 
-            // Drive whichever track is ready for more media data, preferring
-            // the earlier timestamp when both are ready, and mark each track
-            // finished as soon as its reader runs dry so a long static screen
-            // never blocks the continuous audio track (or vice versa).
             var videoFinished = false
             var pendingAudio = nextAudioBuffer()
             var audioFinished = audioOutput == nil

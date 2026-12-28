@@ -1,42 +1,20 @@
 import CoreGraphics
 
-/// A dot on or beside the mark just drawn, to correct it by while its tool
-/// is still chosen. (The select tool has `Annotation.Handle` instead.)
-///
-/// A drag with a drawing tool is almost always the next mark, and that one
-/// often starts on or next to the last: a line goes on from where the last
-/// one ended, several arrows share a start, black boxes follow the lines of
-/// a text. So only these dots pick a mark up. They leave the likely starting
-/// points alone: the ends, the corners, and the whole outline.
 enum MarkGrip: Equatable {
     case move
     case resize(Annotation.Handle)
 }
 
 extension Annotation {
-    /// From the end of a mark to the dot that moves that end, on screen.
     static let gripDistance: CGFloat = 18
     static let gripDiameter: CGFloat = 11
-    /// Out to the edge of the ring around a dot and no further, so that a
-    /// press beside a dot draws.
     static let gripHitRadius = (gripDiameter + handleLineWidth) / 2
-    /// A shorter mark has no dot in its middle, on screen. It would leave no
-    /// room to draw from the mark itself.
     static let minimumLengthForMoveGrip: CGFloat = 40
 
-    /// The dots of this mark, in image points. A dot outside `visible` is
-    /// left out: it could be neither seen nor reached.
-    ///
-    /// Only the two ends a box is dragged out between get a dot. The next
-    /// box in a list or a row starts near one of the other two corners.
-    ///
-    /// Pen strokes have none, because the strokes of a letter cross anywhere.
-    /// Text and numbers are picked up directly, see `isInside(_:)`.
     func grips(magnification: CGFloat = 1, within visible: CGRect) -> [(grip: MarkGrip, point: CGPoint)] {
         let scale = max(magnification, 0.01)
         let first: (handle: Handle, point: CGPoint)
         let last: (handle: Handle, point: CGPoint)
-        /// Points away from the mark at `last`, with a length of 1.
         let outward: CGPoint
         switch shape {
         case .arrow(let from, let to), .line(let from, let to):
@@ -79,8 +57,6 @@ extension Annotation {
             .grip
     }
 
-    /// Whether `point` is on a text or a number itself, with no margin: the
-    /// next one may well go right beside it.
     func isInside(_ point: CGPoint) -> Bool {
         switch shape {
         case .text:

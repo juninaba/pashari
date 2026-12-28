@@ -2,10 +2,6 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// `@Observable` makes SwiftUI views that read these properties redraw when
-/// they change. The AppKit canvas is not SwiftUI, so it is told through
-/// `onDocumentChange` (the document or the selection changed),
-/// `onToolChange` and `onStyleChange` instead.
 @Observable
 final class EditorModel {
     private struct State: Equatable {
@@ -14,7 +10,6 @@ final class EditorModel {
     }
 
     private var history: History<State>
-    /// The picture right after the last arrow key moved a mark.
     @ObservationIgnored private var nudged: State?
     var screenshot: Screenshot { history.current.screenshot }
     private let renderBlur: @MainActor (Screenshot) -> CGImage?
@@ -44,9 +39,6 @@ final class EditorModel {
         }
     }
 
-    /// True while Pin, Copy or Save turns the picture into a PNG. The picture
-    /// cannot change meanwhile: a change would be missing from the result,
-    /// and lost when the window closes after it.
     var isExporting = false
     var isRemovingBackground = false
     var isBusy: Bool { isExporting || isRemovingBackground }
@@ -72,9 +64,6 @@ final class EditorModel {
 
     var canEdit: Bool { !isBusy && redactionReview == nil && subjectReview == nil }
 
-    /// The mark picked with the select tool, or the one just drawn. Not part
-    /// of the undo history: selecting something is not a change to the
-    /// picture.
     private(set) var selectedID: UUID?
 
     private struct TextEditingState: Equatable {
@@ -83,23 +72,14 @@ final class EditorModel {
         var size: StrokeSize
     }
 
-    /// An existing text mark currently open for inline re-editing, with its
-    /// uncommitted style so toolbar changes take effect live and commit in one
-    /// undo step together with the text.
     private var editingText: TextEditingState?
 
     var editingTextID: UUID? { editingText?.id }
 
-    /// The mark the toolbar's colours and sizes are for. While drawing they
-    /// are for the next mark, although the last one is still selected:
-    /// someone who draws on in blue should not turn it blue as well.
     private var styledAnnotation: Annotation? {
         tool == .select ? selectedAnnotation : nil
     }
 
-    /// The colour and size shown as active in the toolbar: the mark being
-    /// edited or selected (nil when it has no colour or size, such as a blur),
-    /// or the default style for new marks.
     var displayedColor: AnnotationColor? {
         if let editingText { return editingText.color }
         if let selected = styledAnnotation {
@@ -126,8 +106,6 @@ final class EditorModel {
         var canRedo: Bool
     }
 
-    /// While an inline text view is open, toolbar Undo/Redo reflect its
-    /// typing stack rather than the document history underneath.
     private var typingUndo: TypingUndoState?
 
     @ObservationIgnored var onDocumentChange: (() -> Void)?
@@ -135,8 +113,6 @@ final class EditorModel {
     @ObservationIgnored var onToolChange: (() -> Void)?
     @ObservationIgnored var onStyleChange: (() -> Void)?
 
-    /// For the Pick Color tool. It reads the finished picture, so it cannot
-    /// give away what a mark covers.
     @ObservationIgnored private(set) lazy var eyedropper = Eyedropper(defaults: defaults) { [weak self] in
         guard let self else { throw CaptureError.cannotApplyEdits }
         return try flattened().image
@@ -147,8 +123,6 @@ final class EditorModel {
     @ObservationIgnored private var blurSource: CGImage?
     @ObservationIgnored private var cachedBlurredImage: CGImage?
 
-    /// `defaults` has no default value on purpose: tests run inside the real
-    /// app, and must not change the user's settings by leaving it out.
     init(
         screenshot: Screenshot,
         renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:),
@@ -160,8 +134,6 @@ final class EditorModel {
         color = Preferences.annotationColor(in: defaults)
         size = Preferences.annotationSize(in: defaults)
     }
-
-    // MARK: - Document
 
     var document: AnnotationDocument { history.current.document }
     var canUndo: Bool { typingUndo?.canUndo ?? history.canUndo }
@@ -186,7 +158,6 @@ final class EditorModel {
         document.cropRect ?? imageBounds
     }
 
-    /// `selecting` keeps hold of the new mark, to be corrected right away.
     func add(_ shape: Annotation.Shape, selecting: Bool = false) {
         guard canEdit else { return }
         let annotation = Annotation(shape: shape, color: color, size: size)
@@ -198,11 +169,6 @@ final class EditorModel {
         apply(document)
     }
 
-    /// Crops to `rect` (in image points), within what is visible now.
-    ///
-    /// Each edge first moves to the nearest whole pixel. In a zoomed editor
-    /// the mouse lands between pixels, and an image cut there would have to
-    /// be resampled to be saved, which blurs it.
     func crop(to rect: CGRect) {
         let clipped = rect.snappedToPixels(scale: screenshot.scale).intersection(visibleRect)
         guard !clipped.isNull, clipped.width >= 1, clipped.height >= 1 else { return }
@@ -211,8 +177,6 @@ final class EditorModel {
         apply(document)
     }
 
-    /// The cutout replaces the visible part of the image. Keep annotations
-    /// editable in the new coordinates, including any redactions.
     func applyCutout(_ image: CGImage) {
         var document = self.document
         var frame = screenshot.screenFrame
@@ -244,15 +208,12 @@ final class EditorModel {
         onDocumentChange?()
     }
 
-    // MARK: - Smart redaction
-
     private var redactions: [CGRect] {
         document.annotations.compactMap { annotation in
             if case .redaction(let box) = annotation.shape { box } else { nil }
         }
     }
 
-    /// Pick an earlier box with Select, or use the last box drawn with Redact.
     var redactionSource: CGRect? {
         if case .redaction(let box) = selectedAnnotation?.shape { return box }
         guard tool == .redact else { return nil }
@@ -297,21 +258,15 @@ final class EditorModel {
         for index in review.boxes.indices where review.selected.contains(index) {
             document.annotations.append(Annotation(shape: .redaction(review.boxes[index]), color: color, size: size))
         }
-        // The next search goes on from the last box, unless the user picked
-        // one with Select.
         if tool == .redact { selectedID = nil }
         cancelSmartRedaction()
         apply(document)
     }
 
-    // MARK: - Selection
-
     var selectedAnnotation: Annotation? {
         document.annotations.first { $0.id == selectedID }
     }
 
-    /// Selects the topmost mark at `point` (in image points), or clears the
-    /// selection when there is none. Returns whether something was hit.
     @discardableResult
     func select(at point: CGPoint) -> Bool {
         setSelection(document.topmostAnnotation(at: point)?.id)
@@ -322,9 +277,6 @@ final class EditorModel {
         setSelection(nil)
     }
 
-    /// Applies a colour picked from the toolbar: restyles the mark picked with
-    /// the select tool (when it has a colour) or the text being edited, and
-    /// becomes the default for new marks.
     func chooseColor(_ newColor: AnnotationColor) {
         guard canEdit else { return }
         if editingText != nil {
@@ -338,9 +290,6 @@ final class EditorModel {
         useForNewMarks(newColor)
     }
 
-    /// Applies a size picked from the toolbar: restyles the mark picked with
-    /// the select tool (when it has a size) or the text being edited, and
-    /// becomes the default for new marks.
     func chooseSize(_ newSize: StrokeSize) {
         guard canEdit else { return }
         if editingText != nil {
@@ -354,8 +303,6 @@ final class EditorModel {
         useForNewMarks(newSize)
     }
 
-    // Here and in the next editor.
-
     private func useForNewMarks(_ newColor: AnnotationColor) {
         color = newColor
         Preferences.setAnnotationColor(newColor, in: defaults)
@@ -366,28 +313,20 @@ final class EditorModel {
         Preferences.setAnnotationSize(newSize, in: defaults)
     }
 
-    /// Moves the selected mark. One call is one undo step.
     func moveSelected(by offset: CGSize) {
         guard offset != .zero else { return }
         updateSelected { $0 = $0.translated(by: offset) }
     }
 
-    /// A new press of an arrow key is an undo step of its own.
     func beginNudge() {
         nudged = nil
     }
 
-    /// Moves the selected mark by an arrow key. While the key is held down,
-    /// from one `beginNudge()` to the next, the whole way is one undo step.
-    ///
-    /// The mark stops before it is out of sight, where it could not be
-    /// picked up again.
     func nudgeSelected(by offset: CGSize) {
         guard canEdit, let selected = selectedAnnotation else { return }
         let moved = selected.translated(by: offset)
         guard moved.bounds.intersects(visibleRect) || !selected.bounds.intersects(visibleRect) else { return }
 
-        // Another change in between, such as an undo, keeps a step of its own.
         if history.current == nudged {
             var document = self.document
             document.annotations = document.annotations.map { $0.id == moved.id ? moved : $0 }
@@ -399,8 +338,6 @@ final class EditorModel {
         nudged = history.current
     }
 
-    /// Replaces the selected mark's shape (for example after a handle drag).
-    /// One call is one undo step.
     func updateSelectedShape(_ shape: Annotation.Shape) {
         updateSelected { $0.shape = shape }
     }
@@ -425,8 +362,6 @@ final class EditorModel {
         onDocumentChange?()
     }
 
-    /// Commits an inline edit to an existing text mark. Empty text removes
-    /// the mark. One call is at most one undo step.
     func finishEditingText(id: UUID, text: String) {
         let style = editingText?.id == id ? editingText : nil
         editingText = nil
@@ -473,7 +408,6 @@ final class EditorModel {
         onDocumentChange?()
     }
 
-    /// After undo or redo the selected mark may no longer exist.
     private func dropStaleSelection() {
         if selectedAnnotation == nil {
             selectedID = nil
@@ -489,10 +423,6 @@ final class EditorModel {
         onDocumentChange?()
     }
 
-    // MARK: - Rendering
-
-    /// Generates the blurred copy when a blur mark first needs it. The
-    /// canvas remembers a failure across redraws. Flattening can retry it.
     func blurredImage(for annotations: [Annotation], retryOnFailure: Bool = false) -> CGImage? {
         guard annotations.contains(where: \.isBlur) else { return nil }
         if blurSource !== screenshot.image || (retryOnFailure && cachedBlurredImage == nil) {
@@ -502,8 +432,6 @@ final class EditorModel {
         return cachedBlurredImage
     }
 
-    /// The screenshot with everything baked in, ready to pin, copy or save.
-    /// Returns the untouched original when nothing was changed.
     func flattened() throws -> Screenshot {
         guard !document.isEmpty else { return screenshot }
         return try AnnotationRenderer.flatten(

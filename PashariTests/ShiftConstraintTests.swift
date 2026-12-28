@@ -40,7 +40,6 @@ struct ShiftConstraintTests {
     }
 
     @Test func linesSnapInAllEightDirections() {
-        // One drag aimed 10 degrees off each of the eight directions.
         for step in 0..<8 {
             let exact = CGFloat(step) * .pi / 4
             let rough = exact + 10 * .pi / 180
@@ -49,7 +48,6 @@ struct ShiftConstraintTests {
             let end = EditorTool.line.constrainedEnd(from: start, to: pointer, within: bounds)
 
             let angle = atan2(end.y - 500, end.x - 500)
-            // Compare directions as vectors, which sidesteps -180 vs 180.
             #expect(abs(cos(angle) - cos(exact)) < 0.0001)
             #expect(abs(sin(angle) - sin(exact)) < 0.0001)
         }
@@ -84,7 +82,6 @@ struct ShiftConstraintTests {
             within: bounds
         )
 
-        // Only 50 points of room to the right, so the square is 50 wide.
         #expect(end == CGPoint(x: 1000, y: 550))
     }
 

@@ -2,21 +2,12 @@ import Accelerate
 import CoreGraphics
 import CoreVideo
 
-/// Cuts a subject out along Vision's mask, without the old background's
-/// colour along its edge.
-///
-/// A pixel on the edge shows a mix: `pixel = share × subject + (1 − share) ×
-/// background`. Making it transparent alone keeps that mix, so a green
-/// background leaves a green outline. Here the plain subject and background
-/// colours are taken from both sides of the edge, and the background's part
-/// is subtracted. Pixels that are surely the subject keep their exact colours.
 nonisolated enum CutoutEdge {
     static func cut(_ image: CGImage, along mask: CVPixelBuffer) throws -> CGImage {
         let width = image.width
         let height = image.height
         guard CVPixelBufferGetWidth(mask) == width, CVPixelBufferGetHeight(mask) == height,
               CVPixelBufferGetPixelFormatType(mask) == kCVPixelFormatType_OneComponent32Float,
-              // The image's own colour space, so that no colour is converted.
               let context = makeContext(width: width, height: height, space: image.colorSpace)
                 ?? makeContext(width: width, height: height, space: CGColorSpace(name: CGColorSpace.sRGB)),
               let pixels = context.data?.assumingMemoryBound(to: SIMD4<UInt8>.self)
@@ -36,10 +27,6 @@ nonisolated enum CutoutEdge {
             rowBytes: CVPixelBufferGetBytesPerRow(mask)
         )
 
-        // Vision works on a copy of the image squeezed into 512 × 512 pixels,
-        // and stretches its mask. The blur and error along the edge grow with
-        // the image, and so do the distances here. In a tall scroll capture
-        // they are longer down than across.
         let across = max(1, Int((Double(width) / 512).rounded()))
         let down = max(1, Int((Double(height) / 512).rounded()))
         var lowest = try vImage_Buffer(width: width, height: height, bitsPerPixel: 32)
@@ -62,9 +49,6 @@ nonisolated enum CutoutEdge {
             let shares = opacity.row(y)
             let low = lowest.row(y)
             let high = highest.row(y)
-            // Close to the edge a pixel may be mixed even where the mask is
-            // sure, so it counts for less. It still has to count: a strap or
-            // a stalk is all edge, and would borrow its colour from afar.
             for x in 0..<width where row[x].w == 255 {
                 if shares[x] > solid {
                     subject.add(color(of: row[x]), weight: low[x] > solid ? 1 : 0.25, x: x, y: y)
@@ -81,10 +65,6 @@ nonisolated enum CutoutEdge {
             let shares = opacity.row(y)
             let high = highest.row(y)
             for x in 0..<width {
-                // Where the mask is sure, the subject keeps its own colours,
-                // however thin its details are. And what shines through a
-                // see-through screenshot is unknown. In both cases the mask
-                // is applied as it is.
                 guard let subjects, let backgrounds, row[x].w == 255, shares[x] <= solid, high[x] >= clear else {
                     row[x] = premultiplied(SIMD4<Float>(row[x]) / 255, by: shares[x])
                     continue
@@ -93,7 +73,6 @@ nonisolated enum CutoutEdge {
                     color(of: row[x]), share: shares[x],
                     subject: subjects[0].sample(x: x, y: y),
                     background: backgrounds[0].sample(x: x, y: y),
-                    // A wider look, to tell a plain background from a pattern.
                     surroundings: backgrounds[min(2, backgrounds.count - 1)].sample(x: x, y: y)
                 )
             }
@@ -102,7 +81,6 @@ nonisolated enum CutoutEdge {
         return result
     }
 
-    /// Opacities this close to 1 or 0 count as only subject or only background.
     private static let solid: Float = 0.98
     private static let clear: Float = 0.02
 
@@ -110,11 +88,6 @@ nonisolated enum CutoutEdge {
         _ pixel: SIMD3<Float>, share maskShare: Float,
         subject: ColorGrid.Sample, background: ColorGrid.Sample, surroundings: ColorGrid.Sample
     ) -> SIMD4<UInt8> {
-        // Where the pixel lies between the two colours tells the subject's
-        // share more sharply than the mask does, but only when both sides are
-        // plain and differ. The more they vary, the more the mask counts. It
-        // also counts where it is almost sure, and for a colour that no mix
-        // of the two gives: both hint at a thin detail of the subject.
         let difference = subject.color - background.color
         let offset = pixel - background.color
         let contrast = (difference * difference).sum()
@@ -123,10 +96,8 @@ nonisolated enum CutoutEdge {
         let trustInMask = 0.05 + 30 * surroundings.variance + 3 * subject.variance
             + 3 * pow(maskShare, 16) + max(60, 600 * pow(maskShare, 6)) * (stray * stray).sum()
         let estimate = (along + trustInMask * maskShare) / (contrast + trustInMask)
-        // Near misses count as all or nothing, or they leave specks.
         let share = min(max((estimate - 0.04) / 0.92, 0), 1)
 
-        // What the two colours do not explain is the subject's own detail.
         let detail = pixel - subject.color * share - background.color * (1 - share)
         let color = (subject.color + detail).clamped(lowerBound: .zero, upperBound: .one)
         return premultiplied(SIMD4(color, 1), by: share)
@@ -149,22 +120,16 @@ nonisolated enum CutoutEdge {
     }
 }
 
-/// Average colours in square cells. Cells without a colour of their own
-/// borrow it from ever larger cells around them.
 private nonisolated struct ColorGrid {
     struct Sample {
         let color: SIMD3<Float>
-        /// How much the colour varies around here; 0 for a plain area.
         let variance: Float
     }
 
     private let columns: Int
     private let rows: Int
-    /// The side of a cell, in pixels.
     private let cell: Int
-    /// Red, green, blue and the sum of their squares, times the weight.
     private var values: [SIMD4<Float>]
-    /// The covered part of each cell, 0 to 1.
     private var weights: [Float]
 
     init(width: Int, height: Int, cell: Int) {
@@ -186,8 +151,6 @@ private nonisolated struct ColorGrid {
         weights[index] += weight
     }
 
-    /// Grids without gaps, each with cells twice as large as the one before.
-    /// Nil when no colour was added at all.
     func filled() -> [ColorGrid]? {
         var result = self
         guard columns > 1 || rows > 1 else {
@@ -203,7 +166,6 @@ private nonisolated struct ColorGrid {
         }
         guard let larger = half.filled() else { return nil }
         for index in values.indices {
-            // An eighth of a cell is enough to speak for itself.
             let own = min(weights[index] * 8, 1)
             guard own < 1 else {
                 result.values[index] /= weights[index]
@@ -217,7 +179,6 @@ private nonisolated struct ColorGrid {
         return [result] + larger
     }
 
-    /// The colour around a pixel, blended between the nearest cells.
     func sample(x: Int, y: Int) -> Sample {
         let value = value(x: Float(x) + 0.5, y: Float(y) + 0.5)
         let color = SIMD3(value.x, value.y, value.z)

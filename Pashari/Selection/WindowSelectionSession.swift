@@ -4,7 +4,6 @@ import ScreenCaptureKit
 final class WindowSelectionSession {
     private let cursor: NSCursor
     private var windows: [SCWindow] = []
-    /// Frames of `windows` in AppKit screen coordinates, in the same order.
     private var frames: [CGRect] = []
     private var highlightedIndex: Int?
 
@@ -12,28 +11,19 @@ final class WindowSelectionSession {
     private var views: [WindowSelectionView] = []
     private var continuation: CheckedContinuation<Int?, Never>?
     private var spaceObserver: SpaceChangeObserver?
-    /// Counts Space changes, so a window list that arrives late, after the
-    /// user has already moved on to yet another Space, can be told apart.
     private var spaceChanges = 0
 
     init(cursor: NSCursor = .camera) {
         self.cursor = cursor
     }
 
-    /// `windows` must be ordered front to back. Returns the window the user
-    /// clicked, or nil when they cancelled.
     func run(with windows: [SCWindow]) async -> SCWindow? {
         setWindows(windows)
 
-        // The continuation carries the window's position in `windows` rather
-        // than the window itself: `SCWindow` is not marked as safe to hand
-        // between threads (`Sendable`), while an `Int` always is.
         let selectedIndex = await withCheckedContinuation { continuation in
             self.continuation = continuation
             show()
         }
-        // `self.windows`, not the argument: the list is replaced when the
-        // user moves to another Space.
         return selectedIndex.map { self.windows[$0] }
     }
 
@@ -45,11 +35,8 @@ final class WindowSelectionSession {
         }
     }
 
-    /// Posted when a window selection comes on screen and when it goes.
     static let activityDidChangeNotification = Notification.Name("PashariWindowSelectionActivityDidChange")
 
-    /// True while a window selection is on screen. Pins hide meanwhile: they
-    /// cannot be picked, and area selection does not show them either.
     static var isActive: Bool { activeSessions > 0 }
 
     private static var activeSessions = 0 {
@@ -82,11 +69,8 @@ final class WindowSelectionSession {
     }
 
     private func spaceDidChange() {
-        // A notification can still arrive just after the user finished.
         guard continuation != nil else { return }
 
-        // Pick nothing until the new list arrives. A click in the meantime
-        // would otherwise capture a window of the Space the user left.
         setWindows([])
         updateHighlight()
         spaceChanges += 1
@@ -94,13 +78,9 @@ final class WindowSelectionSession {
 
         Task {
             let windows = (try? await ScreenCapturer.selectableWindows()) ?? []
-            // Drop the list if the user finished, or moved on to yet another
-            // Space, while it was loading.
             guard continuation != nil, change == spaceChanges else { return }
             setWindows(windows)
             updateHighlight()
-            // The app on the new Space has become active and taken the
-            // keyboard. Take it back, so Escape still cancels.
             OverlayPanel.focus(panels)
             Log.selection.info("Moved to another Space: \(windows.count) window(s) to pick from")
         }
@@ -111,8 +91,6 @@ final class WindowSelectionSession {
         let highlight = highlightedIndex.map { frames[$0] }
 
         for (panel, view) in zip(panels, views) {
-            // Screen coordinates to this view's coordinates: the view's
-            // origin is the panel's bottom-left corner.
             view.highlightFrame = highlight?.offsetBy(
                 dx: -panel.frame.minX,
                 dy: -panel.frame.minY
@@ -143,8 +121,6 @@ final class WindowSelectionSession {
         continuation.resume(returning: result)
     }
 
-    /// `frames` is ordered front to back, so the first hit is the window the
-    /// user actually sees at that point.
     static func indexOfFrontmostFrame(at point: CGPoint, in frames: [CGRect]) -> Int? {
         frames.firstIndex { NSMouseInRect(point, $0, false) }
     }

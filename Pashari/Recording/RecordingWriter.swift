@@ -1,22 +1,11 @@
 import AVFoundation
 import CoreVideo
 
-/// Writes the frames of a recording into an MP4 file as they arrive.
-///
-/// The screen sends a frame only when something in the area changes, so
-/// frames come at uneven times, and none at all while nothing moves. Each
-/// frame shows until the next one, and the last one until the recording
-/// stops.
-///
-/// It is used from one queue at a time, the recorder's (`@unchecked
-/// Sendable` tells Swift that this was checked by hand).
+// Callers must serialize access to each writer.
 nonisolated final class RecordingWriter: @unchecked Sendable {
     enum Outcome: Equatable {
         case appended
-        /// The encoder was still busy with earlier frames, or the frame
-        /// came out of order.
         case dropped
-        /// The recording is as long as it may get. The frame was not added.
         case full
     }
 
@@ -43,12 +32,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     var hasPendingAudio: Bool { !isAudioFinished && (audioMixer?.hasPendingAudio == true) }
     var isWriting: Bool { writer.status == .writing }
 
-    /// `width` and `height` are the frames' size in pixels. While
-    /// recording (`isRealTime`), a frame the encoder has no room for is
-    /// dropped: the screen does not wait. Encoding a recording that
-    /// exists, as trimming does, each frame waits for room instead.
-    ///
-    /// Pass non-empty `audioSources` to add a stereo 48 kHz AAC audio track.
     init(
         url: URL,
         width: Int,
@@ -61,8 +44,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         self.maximumDuration = maximumDuration
         self.isRealTime = isRealTime
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        // The index goes at the front of the file, so that a browser can
-        // start playing it before all of it has arrived.
         writer.shouldOptimizeForNetworkUse = true
         input = AVAssetWriterInput(
             mediaType: .video,
@@ -93,8 +74,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         }
     }
 
-    /// Adds a frame that shows from `time` on. The first frame starts the
-    /// recording.
     func append(_ buffer: CVPixelBuffer, at time: CMTime) throws -> Outcome {
         let start: CMTime
         if let startTime {
@@ -113,16 +92,10 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         return .appended
     }
 
-    /// Drops an expected audio source (e.g. when microphone startup fails and
-    /// recording continues with system audio only).
     func disableAudioSource(_ source: AudioMixer.Source) {
         audioMixer?.removeSource(source)
     }
 
-    /// Adds PCM audio from `source`, truncating at `endTime` when provided.
-    /// Audio arriving before the first video frame or when no audio track was
-    /// configured is ignored. Never blocks on audio backpressure; unemitted
-    /// chunks remain queued in `AudioMixer` for `drainAudio(upTo:)` or `finish(at:)`.
     func appendAudio(
         _ sampleBuffer: CMSampleBuffer,
         from source: AudioMixer.Source,
@@ -136,8 +109,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         }
     }
 
-    /// Drains queued audio chunks without blocking; used by offline trimming
-    /// when a large decoded buffer produced more than one chunk.
     func drainAudio(upTo endTime: CMTime) throws {
         guard let audioInput, let audioMixer, let startTime, !isAudioFinished, writer.status == .writing else { return }
         try audioMixer.drainReady(startTime: startTime, upTo: endTime) { chunk in
@@ -145,22 +116,12 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         }
     }
 
-    /// Ends the video track at `time` (appending the last frame as a hold
-    /// frame if needed) and marks the video input finished so an offline
-    /// audio track can keep writing past a static screen.
     func finishVideo(at time: CMTime) throws {
         guard !isVideoFinished, let startTime, let lastFrame else { return }
         let end = max(min(time, startTime + maximumDuration), lastFrame.time)
-        // The file says how long each frame shows by when the next one
-        // starts. Without one more at the end, the last frame would get the
-        // length of a single frame, and some players would show nothing for
-        // the rest of the recording. This one only ends the last.
         if end > lastFrame.time {
             let ended = waitUntilReady(input, seconds: isRealTime ? 1 : 10)
                 && adaptor.append(lastFrame.buffer, withPresentationTime: end)
-            // A recording is kept without it, its last frame then showing
-            // only briefly. A recording encoded anew must be whole, or the
-            // one it comes from stays as it is.
             if !ended, !isRealTime {
                 throw failure
             }
@@ -171,7 +132,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         input.markAsFinished()
     }
 
-    /// Flushes remaining audio up to `time` and marks the audio input finished.
     func finishAudio(at time: CMTime) throws {
         guard !isAudioFinished, let audioInput, let audioMixer, let startTime else { return }
         let end = min(time, startTime + maximumDuration)
@@ -184,10 +144,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         }
     }
 
-    /// Ends the file at `time`, or `maximumDuration` after the first frame if
-    /// that comes first, with the last frame showing until then. Gives how
-    /// long the recording is, or nil when no frame came, in which case
-    /// there is no file.
     func finish(at time: CMTime, completion: @escaping @Sendable (Result<TimeInterval?, Error>) -> Void) {
         guard let startTime, lastFrame != nil || isVideoFinished else {
             cancel()
@@ -226,7 +182,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         }
     }
 
-    /// Stops writing and deletes the file.
     func cancel() {
         if writer.status == .writing {
             writer.cancelWriting()
@@ -260,8 +215,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         return true
     }
 
-    /// The encoder takes a moment for the frames before. A writer that
-    /// failed is never ready again.
     private func waitUntilReady(_ writerInput: AVAssetWriterInput, seconds: Int) -> Bool {
         for _ in 0..<(seconds * 200) {
             if writerInput.isReadyForMoreMediaData { return true }
@@ -271,8 +224,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         return false
     }
 
-    /// Stereo 48 kHz AAC at 128 kbit/s: universally supported by QuickTime,
-    /// browsers and messaging apps such as Slack.
     private static func audioOutputSettings() -> [String: Any] {
         var layout = AudioChannelLayout()
         layout.mChannelLayoutTag = kAudioChannelLayoutTag_Stereo
@@ -286,14 +237,6 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         ]
     }
 
-    /// H.264, which every player and browser plays. The quality is set
-    /// rather than a bit rate: text stays as sharp while it scrolls as
-    /// a fixed 8 or 16 Mbit/s keeps it, in about two thirds of the size,
-    /// and a screen that stands still costs next to nothing.
-    ///
-    /// A key frame at least every two seconds lets players seek. Frames
-    /// stay in order: the encoder would otherwise hold a frame back until
-    /// the next one comes, which on a screen that stands still can be long.
     private static func outputSettings(width: Int, height: Int) -> [String: Any] {
         [
             AVVideoCodecKey: AVVideoCodecType.h264,

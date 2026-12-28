@@ -1,6 +1,3 @@
-# XcodeGen spec. Run `xcodegen generate` to create Pashari.xcodeproj.
-# The generated project is git-ignored; this file is the source of truth.
-
 name: Pashari
 
 options:
@@ -9,10 +6,6 @@ options:
   developmentLanguage: en
   createIntermediateGroups: true
 
-# Signing, the app's bundle ID and the version live in the xcconfig so that
-# they can be overridden locally. Do not set CODE_SIGN_* or DEVELOPMENT_TEAM
-# under `settings` below: values written there end up in the project file and
-# would win over the xcconfig.
 configFiles:
   Debug: Config/Base.xcconfig
   Release: Config/Base.xcconfig
@@ -22,11 +15,8 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     SWIFT_APPROACHABLE_CONCURRENCY: YES
-    # Required for notarization later; harmless during development.
     ENABLE_HARDENED_RUNTIME: YES
 
-# Swift packages. The version is pinned exactly because the generated project
-# (and with it Package.resolved) is not checked in.
 packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts

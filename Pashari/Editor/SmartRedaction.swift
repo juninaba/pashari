@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// Find other occurrences of the text under a redaction, using the original
-/// pixels in the current crop. Only rectangles leave the recognition task.
 nonisolated struct SmartRedaction {
     let source: CGRect
 
@@ -53,7 +51,6 @@ nonisolated struct SmartRedaction {
         return results.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
     }
 
-    /// Compare gaps in line heights, independent of Retina scale or crop size.
     static func gap(
         from previous: TextRecognizer.Fragment, to next: TextRecognizer.Fragment, in crop: CGRect
     ) -> CGFloat {
@@ -62,7 +59,6 @@ nonisolated struct SmartRedaction {
     }
 
     private func groups(in row: [TextRecognizer.Fragment], crop: CGRect) -> [[TextRecognizer.Fragment]] {
-        // First and last names can occupy separate fields.
         let maxGap: CGFloat = 8
         var groups: [[TextRecognizer.Fragment]] = []
         for fragment in row {
@@ -75,7 +71,6 @@ nonisolated struct SmartRedaction {
         return groups
     }
 
-    /// Vision's normalized origin is at the bottom left of the cropped image.
     static func imageRect(_ bounds: CGRect, in crop: CGRect) -> CGRect {
         CGRect(
             x: crop.minX + bounds.minX * crop.width,
@@ -86,8 +81,6 @@ nonisolated struct SmartRedaction {
     }
 }
 
-/// Keep word boundaries between OCR fragments and map each match back to
-/// the original text so Vision can locate the first and last characters.
 private nonisolated struct SearchText {
     private(set) var characters: [Character] = []
     private let fragments: [TextRecognizer.Fragment]
@@ -106,7 +99,6 @@ private nonisolated struct SearchText {
             let covered = fragment.range(under: source, in: crop) {
                 boxes(for: number, using: characterBoxes)
             }
-            // Vision splits a phrase at gaps of up to about one line height.
             let isColumn = number > 0 && SmartRedaction.gap(from: fragments[number - 1], to: fragment, in: crop) > 1.5
             var separated = true
             for index in part.indices {
@@ -115,8 +107,6 @@ private nonisolated struct SearchText {
                     separated = true
                     continue
                 }
-                // Keep boundaries between English words. Vision may insert
-                // spaces where a Japanese name switches scripts, or split an email.
                 let startsColumn = isColumn && positions.last?.fragment != number
                 if separated, let previous {
                     let left = startsColumn ? SameTextSearch.fold(previous) : previous
@@ -142,7 +132,6 @@ private nonisolated struct SearchText {
         sourceRange.map { Array(characters[$0]) }
     }
 
-    // Only run fast OCR once when a fragment contains several partial matches.
     private mutating func boxes(
         for index: Int, using recognize: (TextRecognizer.Fragment) -> [CGRect]?
     ) -> [CGRect] {
@@ -158,7 +147,6 @@ private nonisolated struct SearchText {
         var startsInsideWord = false
         var endsInsideWord = false
 
-        /// Leave room for imprecise OCR without padding over the next character.
         func padded(_ rect: CGRect) -> CGRect {
             let dx = max(2, rect.height * 0.25)
             let left = startsInsideWord ? 0 : dx
@@ -171,8 +159,6 @@ private nonisolated struct SearchText {
     mutating func match(
         for range: Range<Int>, characterBoxes: (TextRecognizer.Fragment) -> [CGRect]?
     ) -> Match? {
-        // A word's midpoint can lie outside the source when only a prefix
-        // is covered. Exclude that occurrence by its text position.
         if sourceRange?.contains(range) == true { return nil }
         let first = positions[range.lowerBound]
         let last = positions[range.upperBound - 1]
@@ -189,7 +175,6 @@ private nonisolated struct SearchText {
                 if partialEnd { match.endsInsideWord = true }
                 let characters = boxes(for: index, using: characterBoxes)
                 let offset = text.distance(from: text.startIndex, to: start)
-                // Vision can return the entire line for a space with no ink.
                 for (character, box) in zip(text[start..<end], characters[offset...]) where !character.isWhitespace {
                     match.bounds = match.bounds.union(box)
                 }
@@ -203,8 +188,6 @@ private nonisolated struct SearchText {
 }
 
 private extension TextRecognizer.Fragment {
-    /// Read the covered part of a line in context. A separate OCR pass on a
-    /// tightly cropped box can mistake a clipped neighbour for another letter.
     nonisolated func range(
         under source: CGRect, in crop: CGRect, characterBoxes: () -> [CGRect]
     ) -> Range<String.Index>? {

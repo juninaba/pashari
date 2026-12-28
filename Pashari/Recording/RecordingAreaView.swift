@@ -1,28 +1,17 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// One screen's overlay while the area to record is chosen. Unlike area
-/// selection, there is no frozen screenshot underneath: the screen goes on
-/// as it is, dimmed outside the frame, so that the user sees what will be
-/// recorded.
-///
-/// The frame, and what drags do to it, live in `RecordingFrameEditor`,
-/// which the recording session holds for all screens. This view draws the
-/// frame when it is on this screen, and passes the mouse on.
 final class RecordingAreaView: SelectionOverlayView {
-    /// The frame on this screen, in this view's coordinates, or nil.
     var frameRect: CGRect? {
         didSet {
             if frameRect != oldValue { needsDisplay = true }
         }
     }
 
-    /// What a press at a point would take hold of.
     var region: ((CGPoint) -> RecordingFrameEditor.Region)?
     var onMouseDown: ((CGPoint) -> Void)?
     var onMouseDragged: ((CGPoint) -> Void)?
     var onMouseUp: (() -> Void)?
-    /// Return or Enter.
     var onRecord: (() -> Void)?
 
     private var pointer: CGPoint?
@@ -44,8 +33,6 @@ final class RecordingAreaView: SelectionOverlayView {
         }
     }
 
-    // MARK: - Drawing
-
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
 
@@ -54,12 +41,10 @@ final class RecordingAreaView: SelectionOverlayView {
             context.fill(bounds)
             return
         }
-        // With the even-odd rule, the frame becomes a hole in the dimming.
         context.addRect(bounds)
         context.addRect(frameRect)
         context.fillPath(using: .evenOdd)
 
-        // A one-point border just outside the recorded pixels.
         context.setStrokeColor(NSColor.white.cgColor)
         context.setLineWidth(1)
         context.stroke(frameRect.insetBy(dx: -0.5, dy: -0.5))
@@ -74,7 +59,6 @@ final class RecordingAreaView: SelectionOverlayView {
         }
     }
 
-    /// The corners and the middle of each edge.
     static func handlePoints(of rect: CGRect) -> [CGPoint] {
         [
             CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.midX, y: rect.minY),
@@ -83,8 +67,6 @@ final class RecordingAreaView: SelectionOverlayView {
             CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.midY),
         ]
     }
-
-    // MARK: - Mouse and keyboard
 
     override func mouseMoved(with event: NSEvent) {
         pointer = location(of: event)
@@ -137,7 +119,6 @@ final class RecordingAreaView: SelectionOverlayView {
             }
             return .overlayFrameResize(position: position)
         }
-        // macOS 14 has no cursors for the corners.
         switch handle {
         case .left, .right: return .overlayResizeLeftRight
         case .top, .bottom: return .overlayResizeUpDown
