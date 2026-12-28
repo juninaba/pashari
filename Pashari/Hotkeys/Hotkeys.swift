@@ -33,6 +33,8 @@ enum Hotkeys {
         (.recordFullscreen, { $0.recordFullscreen() }),
     ]
 
+    static var names: [KeyboardShortcuts.Name] { actions.map(\.name) }
+
     static func validate(
         _ shortcut: KeyboardShortcuts.Shortcut,
         for name: KeyboardShortcuts.Name,

@@ -37,10 +37,12 @@ final class PermissionGuideController {
         self.style = style
     }
 
-    func show() {
+    func show(openingSettings: Bool = true) {
         guard card?.isDragging != true else { return }
         prepare()
-        environment.openSettings()
+        if openingSettings {
+            environment.openSettings()
+        }
         tracking = Task { [weak self] in
             while !Task.isCancelled, let self, self.isActive {
                 self.update()

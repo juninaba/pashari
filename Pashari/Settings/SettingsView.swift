@@ -9,6 +9,7 @@ struct SettingsView: View {
     private static let windowWidth: CGFloat = 840
 
     @Bindable var model: SettingsModel
+    var conflicts = ShortcutConflicts()
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -231,12 +232,12 @@ struct SettingsView: View {
             shortcutRecorder("Record Window", name: .recordWindow)
             Divider()
             shortcutRecorder("Record Fullscreen", name: .recordFullscreen)
+            ShortcutConflictHelp(conflicts: conflicts)
         }
     }
 
     private func shortcutRecorder(_ title: LocalizedStringKey, name: KeyboardShortcuts.Name) -> some View {
-        KeyboardShortcuts.Recorder(title, name: name)
-            .shortcutValidation { Hotkeys.validate($0, for: name) }
+        ShortcutRow(title: title, name: name, conflicts: conflicts)
     }
 
     private func section<Content: View>(
@@ -311,7 +312,7 @@ struct SettingsView: View {
     }
 }
 
-private struct SettingsRowStyle: LabeledContentStyle {
+struct SettingsRowStyle: LabeledContentStyle {
     static let verticalPadding: CGFloat = 9
 
     func makeBody(configuration: Configuration) -> some View {
@@ -326,7 +327,7 @@ private struct SettingsRowStyle: LabeledContentStyle {
     }
 }
 
-private struct SettingsCard: View {
+struct SettingsCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: ThumbnailStyle.cornerRadius, style: .continuous)
         shape
@@ -336,7 +337,7 @@ private struct SettingsCard: View {
     }
 }
 
-private struct SettingsDesk: NSViewRepresentable {
+struct SettingsDesk: NSViewRepresentable {
     func makeNSView(context: Context) -> EditorDeskView {
         EditorDeskView()
     }

@@ -2,6 +2,9 @@ import AppKit
 
 final class CaptureCoordinator {
     var onRecordingChange: ((Bool) -> Void)?
+    var onCaptureBegin: (() -> Void)?
+    var onCaptureEnd: (() -> Void)?
+    var onNewThumbnail: (() -> Void)?
     weak var pinController: PinnedScreenshotController?
 
     private let thumbnailController: ThumbnailController
@@ -131,6 +134,7 @@ final class CaptureCoordinator {
                 return
             }
             thumbnailController.show(recording)
+            onNewThumbnail?()
         }
         guard let task else { return nil }
         recordingTask = task
@@ -159,6 +163,7 @@ final class CaptureCoordinator {
             Log.capture.info("Captured \(screenshot.image.width)x\(screenshot.image.height) px")
             playShutterSound()
             thumbnailController.show(screenshot)
+            onNewThumbnail?()
         }
     }
 
@@ -225,9 +230,13 @@ final class CaptureCoordinator {
         }
         Log.capture.info("Capture started")
         TextCaptureFeedback.dismiss()
+        onCaptureBegin?()
 
         return Task {
-            defer { isCapturing = false }
+            defer {
+                isCapturing = false
+                onCaptureEnd?()
+            }
             do {
                 try await capture()
             } catch {
