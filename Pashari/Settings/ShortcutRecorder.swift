@@ -7,16 +7,18 @@ import SwiftUI
 struct ShortcutRecorder: View {
     let title: LocalizedStringKey
     let name: KeyboardShortcuts.Name
+    let onChange: () -> Void
 
     var body: some View {
         LabeledContent(title) {
-            ShortcutField(name: name)
+            ShortcutField(name: name, onChange: onChange)
         }
     }
 }
 
 private struct ShortcutField: NSViewRepresentable {
     let name: KeyboardShortcuts.Name
+    let onChange: () -> Void
 
     final class Coordinator {
         var placeholderObservation: NSKeyValueObservation?
@@ -27,7 +29,7 @@ private struct ShortcutField: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> KeyboardShortcuts.RecorderCocoa {
-        let recorder = KeyboardShortcuts.RecorderCocoa(for: name)
+        let recorder = KeyboardShortcuts.RecorderCocoa(for: name) { _ in onChange() }
         context.coordinator.placeholderObservation = recorder.replaceEmptyPlaceholder(
             with: String(localized: "Set Shortcut")
         )
