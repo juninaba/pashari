@@ -33,8 +33,9 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         )
     )
     private var thumbnailResult: Screenshot?
-    /// Any other magnification is one the user chose.
-    private var fittedMagnification: CGFloat = 1
+    /// Any other magnification is one the user chose. nil after zooming with
+    /// the keys or by scrolling, which can end at the fitted one again.
+    private var fittedMagnification: CGFloat?
 
     private static let minimumContentWidth: CGFloat = 900
     private static let minimumCanvasHeight: CGFloat = 280
@@ -134,7 +135,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     /// alone, and the picture where it was.
     private func pictureDidResize(from previous: CGRect, scrolledTo: CGPoint) {
         let current = model.visibleRect
-        let isUsersZoom = abs(scrollView.magnification - fittedMagnification) > 0.001
+        let isUsersZoom = scrollView.magnification != fittedMagnification
         let isCrop = previous.contains(current)
         if isUsersZoom, !isCrop {
             printView.scroll(CGPoint(
@@ -150,13 +151,19 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     private func zoom(with event: NSEvent) -> Bool {
-        if event.type == .scrollWheel { return zoom.scroll(with: event) }
-        switch EditorZoom.action(for: event) {
-        case .zoomIn: zoom.zoomIn()
-        case .zoomOut: zoom.zoomOut()
-        case .fit: zoomToFit()
-        case nil: return false
+        if event.type == .scrollWheel {
+            guard zoom.scroll(with: event) else { return false }
+        } else {
+            switch EditorZoom.action(for: event) {
+            case .zoomIn: zoom.zoomIn()
+            case .zoomOut: zoom.zoomOut()
+            case .fit:
+                zoomToFit()
+                return true
+            case nil: return false
+            }
         }
+        fittedMagnification = nil
         return true
     }
 

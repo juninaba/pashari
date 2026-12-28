@@ -68,6 +68,21 @@ struct CropFrameTests {
         #expect((harness.model.pendingCrop?.width ?? 0) >= 1)
     }
 
+    @Test func draggingACornerStraightDownKeepsTheWidthOfANarrowFrame() {
+        let harness = framed()
+        harness.model.pendingCrop = CGRect(x: 20, y: 10, width: 2, height: 20)
+        harness.drag(from: CGPoint(x: 22, y: 30), to: CGPoint(x: 22, y: 40))
+        #expect(harness.model.pendingCrop == CGRect(x: 20, y: 10, width: 2, height: 30))
+    }
+
+    @Test func theEdgeEndsWhereTheMouseIsReleased() {
+        let harness = framed()
+        harness.mouseDown(at: CGPoint(x: 80, y: 30))
+        harness.mouseDragged(to: CGPoint(x: 85, y: 30))
+        harness.mouseUp(at: CGPoint(x: 90, y: 30))
+        #expect(harness.model.pendingCrop == CGRect(x: 20, y: 10, width: 70, height: 40))
+    }
+
     @Test func aDragOutsideDrawsAnotherFrameAndASlipKeepsTheFirst() {
         let harness = framed()
         harness.drag(from: CGPoint(x: 2, y: 2), to: CGPoint(x: 6, y: 5))

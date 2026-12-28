@@ -34,7 +34,7 @@ final class EditorZoom {
         var new = old * factor
         if (old < 1 && new > 1) || (old > 1 && new < 1) { new = 1 }
         let shown = scrollView.contentView.bounds
-        zoom(to: new, around: CGPoint(x: shown.midX, y: shown.midY))
+        scrollView.setMagnification(new, centeredAt: CGPoint(x: shown.midX, y: shown.midY))
     }
 
     /// Returns whether the event was used up. A gesture zooms or scrolls as
@@ -48,17 +48,11 @@ final class EditorZoom {
         guard isScrollingToZoom else { return false }
         if event.momentumPhase.isEmpty, event.scrollingDeltaY != 0 {
             let delta = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 0.008 : 0.1)
-            zoom(
-                to: scrollView.magnification * exp(delta),
-                around: scrollView.contentView.convert(event.locationInWindow, from: nil)
+            scrollView.setMagnification(
+                scrollView.magnification * exp(delta),
+                centeredAt: scrollView.contentView.convert(event.locationInWindow, from: nil)
             )
         }
         return true
-    }
-
-    private func zoom(to magnification: CGFloat, around point: CGPoint) {
-        scrollView.setMagnification(
-            min(max(magnification, scrollView.minMagnification), scrollView.maxMagnification), centeredAt: point
-        )
     }
 }

@@ -199,9 +199,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         context.setLineWidth(1 / zoomScale)
         context.stroke(frame)
 
-        // Dots on the picture's own edge move in, or half of them would be cut off.
+        // Dots on the picture's own edge move in, or half of them would be
+        // cut off, but not past where the frame can be grabbed.
         let radius = (Annotation.handleDiameter + Annotation.handleLineWidth) / 2 / zoomScale
-        let room = visible.insetBy(dx: min(radius, visible.width / 2), dy: min(radius, visible.height / 2))
+        let room = visible.insetBy(dx: min(radius, frame.width / 4), dy: min(radius, frame.height / 4))
         let handles = Annotation(shape: .rectangle(frame), color: .white, size: .small).handles(magnification: zoomScale)
         drawHandles(handles.map { Annotation.clamped($0.point, to: room) }, scale: zoomScale, in: context)
     }
@@ -457,12 +458,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             isPossiblyClick = false
             moveOffset = CGSize(width: point.x - moveStart.x, height: point.y - moveStart.y)
         } else if cropDrag != nil {
-            cropDrag?.move(
-                to: unclampedImagePoint(of: event),
-                within: model.visibleRect,
-                scale: model.screenshot.scale,
-                magnification: zoomScale
-            )
+            moveCrop(with: event)
         } else if let dragStart {
             let end = event.modifierFlags.contains(.shift)
                 ? model.tool.constrainedEnd(from: dragStart, to: point, within: model.visibleRect)
@@ -479,6 +475,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let resize = activeResize, resize.didDrag {
             updateResize(to: unclampedImagePoint(of: event), constrained: event.modifierFlags.contains(.shift))
         }
+        moveCrop(with: event)
         if isPossiblyClick { mouseDragged(with: event) }
         let clickPoint = isPossiblyClick ? moveStart : nil
         let confirmsCrop = event.clickCount == 2 && cropDrag?.grip == .inside && cropDrag?.rect == nil
@@ -495,6 +492,15 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         } else if window?.isKeyWindow == true {
             NSCursor.arrow.set()
         }
+    }
+
+    private func moveCrop(with event: NSEvent) {
+        cropDrag?.move(
+            to: unclampedImagePoint(of: event),
+            within: model.visibleRect,
+            scale: model.screenshot.scale,
+            magnification: zoomScale
+        )
     }
 
     private func finishDrag() {

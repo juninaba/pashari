@@ -236,9 +236,9 @@ extension Annotation {
         dragging handle: Handle,
         to point: CGPoint,
         square: Bool,
-        within bounds: CGRect
+        within bounds: CGRect,
+        minSide: CGFloat = minimumResizeSide
     ) -> CGRect {
-        let minSide = minimumResizeSide
         if square, let (anchor, sx, sy) = cornerAnchor(for: handle, in: rect) {
             let dx = (point.x - anchor.x) * sx
             let dy = (point.y - anchor.y) * sy

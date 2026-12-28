@@ -233,6 +233,16 @@ struct EditorZoomTests {
         #expect(editor.canvas.visibleRect.intersection(shown).height > shown.height - 2)
     }
 
+    @Test func aZoomChosenByKeyIsKeptAlsoWhenItIsTheFittedOne() throws {
+        let (editor, scrollView) = try open()
+        crop(editor, to: CGRect(x: 1500, y: 1200, width: 300, height: 200))
+        _ = editor.window.performKeyEquivalent(with: try key(kVK_ANSI_Equal))
+        _ = editor.window.performKeyEquivalent(with: try key(kVK_ANSI_Minus))
+        #expect(scrollView.magnification == 1)
+        editor.canvas.undo(nil)
+        #expect(scrollView.magnification == 1)
+    }
+
     @Test func nothingElseChangesTheZoom() throws {
         let (editor, scrollView) = try open()
         scrollView.setMagnification(2, centeredAt: CGPoint(x: 1100, y: 900))

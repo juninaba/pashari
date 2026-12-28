@@ -64,9 +64,11 @@ struct CropDrag {
             let target = Annotation.clamped(
                 CGPoint(x: edge.x + offset.width, y: edge.y + offset.height), to: visible
             )
-            rect = Annotation.resizedRect(original, dragging: handle, to: target, square: false, within: visible)
-                .snappedToPixels(scale: scale)
-                .intersection(visible)
+            rect = Annotation.resizedRect(
+                original, dragging: handle, to: target, square: false, within: visible, minSide: 1
+            )
+            .snappedToPixels(scale: scale)
+            .intersection(visible)
         default:
             let drawn = CGRect(
                 corner: Annotation.clamped(start, to: visible),
