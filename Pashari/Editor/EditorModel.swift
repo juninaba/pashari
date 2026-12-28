@@ -16,6 +16,9 @@ final class EditorModel {
 
     var tool: EditorTool = .arrow {
         didSet {
+            if tool != .crop {
+                applyPendingCrop()
+            }
             if tool != .select {
                 deselect()
             }
@@ -60,6 +63,12 @@ final class EditorModel {
                 onRevealRedaction?(box)
             }
         }
+    }
+
+    /// The crop frame while it can still be adjusted, in image points. It is
+    /// on top of the document and not part of the undo history.
+    var pendingCrop: CGRect? {
+        didSet { onDocumentChange?() }
     }
 
     var canEdit: Bool { !isBusy && redactionReview == nil && subjectReview == nil }
@@ -136,8 +145,8 @@ final class EditorModel {
     }
 
     var document: AnnotationDocument { history.current.document }
-    var canUndo: Bool { typingUndo?.canUndo ?? history.canUndo }
-    var canRedo: Bool { typingUndo?.canRedo ?? history.canRedo }
+    var canUndo: Bool { typingUndo?.canUndo ?? (pendingCrop != nil || history.canUndo) }
+    var canRedo: Bool { typingUndo?.canRedo ?? (pendingCrop == nil && history.canRedo) }
 
     func setTypingUndoState(canUndo: Bool, canRedo: Bool) {
         let next = TypingUndoState(canUndo: canUndo, canRedo: canRedo)
@@ -171,10 +180,18 @@ final class EditorModel {
 
     func crop(to rect: CGRect) {
         let clipped = rect.snappedToPixels(scale: screenshot.scale).intersection(visibleRect)
-        guard !clipped.isNull, clipped.width >= 1, clipped.height >= 1 else { return }
+        guard !clipped.isNull, clipped.width >= 1, clipped.height >= 1, clipped != visibleRect else { return }
         var document = self.document
         document.cropRect = clipped
         apply(document)
+    }
+
+    /// Copy, Save, Pin, closing and choosing another tool confirm the frame
+    /// too. What it leaves out may be there to be hidden, and looks gone.
+    func applyPendingCrop() {
+        guard let rect = pendingCrop else { return }
+        pendingCrop = nil
+        crop(to: rect)
     }
 
     func applyCutout(_ image: CGImage) {
@@ -196,13 +213,17 @@ final class EditorModel {
 
     func undo() {
         guard canEdit else { return }
+        guard pendingCrop == nil else {
+            pendingCrop = nil
+            return
+        }
         history.undo()
         dropStaleSelection()
         onDocumentChange?()
     }
 
     func redo() {
-        guard canEdit else { return }
+        guard canEdit, pendingCrop == nil else { return }
         history.redo()
         dropStaleSelection()
         onDocumentChange?()

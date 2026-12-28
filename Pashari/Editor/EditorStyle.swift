@@ -98,6 +98,21 @@ final class EditorPrintView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// The canvas follows the pointer only as far as its own edge.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(
+            NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .inVisibleRect, .mouseMoved], owner: self)
+        )
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if !canvas.frame.contains(convert(event.locationInWindow, from: nil)) {
+            canvas.pointerMovedOutside(with: event)
+        }
+    }
+
     @objc private func canvasFrameDidChange(_ notification: Notification) {
         fitCanvas()
     }

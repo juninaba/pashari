@@ -207,7 +207,7 @@ extension Annotation {
         return copy
     }
 
-    private static func clamped(_ point: CGPoint, to bounds: CGRect) -> CGPoint {
+    static func clamped(_ point: CGPoint, to bounds: CGRect) -> CGPoint {
         CGPoint(
             x: min(max(point.x, bounds.minX), bounds.maxX),
             y: min(max(point.y, bounds.minY), bounds.maxY)
@@ -231,7 +231,7 @@ extension Annotation {
         return isInside(snapped, bounds: bounds) ? snapped : fallback
     }
 
-    private static func resizedRect(
+    static func resizedRect(
         _ rect: CGRect,
         dragging handle: Handle,
         to point: CGPoint,

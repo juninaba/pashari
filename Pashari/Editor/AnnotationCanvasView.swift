@@ -9,7 +9,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private(set) lazy var eyedropper = EyedropperController(model: model, canvas: self)
 
     private var draft: Annotation?
-    private var cropDraft: CGRect?
+    private var cropDrag: CropDrag?
     private var dragStart: CGPoint?
 
     private var moveStart: CGPoint?
@@ -173,16 +173,27 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
         }
 
-        if let cropDraft {
-            context.setFillColor(NSColor.black.withAlphaComponent(0.5).cgColor)
-            context.addRect(visible)
-            context.addRect(cropDraft)
-            context.fillPath(using: .evenOdd)
-            context.setStrokeColor(NSColor.white.cgColor)
-            context.setLineWidth(1 / zoomScale)
-            context.stroke(cropDraft)
+        if let frame = cropDrag?.rect ?? model.pendingCrop {
+            drawCropFrame(frame, in: context)
         }
         context.restoreGState()
+    }
+
+    private func drawCropFrame(_ frame: CGRect, in context: CGContext) {
+        let visible = model.visibleRect
+        context.setFillColor(NSColor.black.withAlphaComponent(0.5).cgColor)
+        context.addRect(visible)
+        context.addRect(frame)
+        context.fillPath(using: .evenOdd)
+        context.setStrokeColor(NSColor.white.cgColor)
+        context.setLineWidth(1 / zoomScale)
+        context.stroke(frame)
+
+        // Dots on the picture's own edge move in, or half of them would be cut off.
+        let radius = (Annotation.handleDiameter + Annotation.handleLineWidth) / 2 / zoomScale
+        let room = visible.insetBy(dx: min(radius, visible.width / 2), dy: min(radius, visible.height / 2))
+        let handles = Annotation(shape: .rectangle(frame), color: .white, size: .small).handles(magnification: zoomScale)
+        drawHandles(handles.map { Annotation.clamped($0.point, to: room) }, scale: zoomScale, in: context)
     }
 
     private static let transparencyGrid = NSColor(patternImage: NSImage(
@@ -309,6 +320,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         context.restoreGState()
     }
 
+    /// The edges of a crop frame can also be grabbed from just outside the
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let hit = super.hitTest(point) { return hit }
+        guard let superview else { return nil }
+        return cropGrip(at: imagePoint(from: convert(point, from: superview))) == nil ? nil : self
+    }
+
+    private func cropGrip(at point: CGPoint) -> CropDrag.Grip? {
+        model.pendingCrop.flatMap { CropDrag.grip(of: $0, at: point, magnification: zoomScale) }
+    }
+
     override func mouseDown(with event: NSEvent) {
         guard !model.isBusy else { return }
         if textView != nil {
@@ -356,8 +378,11 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             place(at: point)
         case .pen:
             draft = makeDraft(.pen([point]))
-        case .arrow, .line, .rectangle, .ellipse, .blur, .redact, .crop:
+        case .arrow, .line, .rectangle, .ellipse, .blur, .redact:
             dragStart = point
+        case .crop:
+            cropDrag = CropDrag(at: unclampedImagePoint(of: event), frame: model.pendingCrop, magnification: zoomScale)
+            updateCursor(at: unclampedImagePoint(of: event))
         case .eyedropper:
             eyedropper.mouseDown(with: event)
         }
@@ -422,16 +447,19 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             isPossiblyClick = false
             moveOffset = CGSize(width: point.x - moveStart.x, height: point.y - moveStart.y)
+        } else if cropDrag != nil {
+            cropDrag?.move(
+                to: unclampedImagePoint(of: event),
+                within: model.visibleRect,
+                scale: model.screenshot.scale,
+                magnification: zoomScale
+            )
         } else if let dragStart {
-            if model.tool == .crop {
-                cropDraft = CGRect(corner: dragStart, oppositeCorner: point)
-            } else {
-                let end = event.modifierFlags.contains(.shift)
-                    ? model.tool.constrainedEnd(from: dragStart, to: point, within: model.visibleRect)
-                    : point
-                if let shape = model.tool.shape(from: dragStart, to: end) {
-                    draft = makeDraft(shape)
-                }
+            let end = event.modifierFlags.contains(.shift)
+                ? model.tool.constrainedEnd(from: dragStart, to: point, within: model.visibleRect)
+                : point
+            if let shape = model.tool.shape(from: dragStart, to: end) {
+                draft = makeDraft(shape)
             }
         }
         needsDisplay = true
@@ -444,28 +472,32 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         }
         if isPossiblyClick { mouseDragged(with: event) }
         let clickPoint = isPossiblyClick ? moveStart : nil
+        let confirmsCrop = event.clickCount == 2 && cropDrag?.grip == .inside && cropDrag?.rect == nil
         finishDrag()
+        if confirmsCrop { model.applyPendingCrop() }
         if let clickPoint {
             model.deselect()
             place(at: clickPoint)
         }
 
         let viewPoint = convert(event.locationInWindow, from: nil)
-        if visibleRect.contains(viewPoint) {
-            updateCursor(at: imagePoint(of: event))
+        if visibleRect.contains(viewPoint) || cropGrip(at: unclampedImagePoint(of: event)) != nil {
+            updateCursor(at: unclampedImagePoint(of: event))
         } else if window?.isKeyWindow == true {
             NSCursor.arrow.set()
         }
     }
 
+    /// Puts what is being drawn, moved or resized into the document. A crop
+    /// frame stays, to be adjusted.
     private func finishDrag() {
         let finishedResize = activeResize
         let finishedMove = moveStart != nil ? moveOffset : nil
-        let finishedCrop = cropDraft
+        let finishedCrop = cropDrag?.rect
         let finishedDraft = draft
 
         draft = nil
-        cropDraft = nil
+        cropDrag = nil
         dragStart = nil
         moveStart = nil
         moveOffset = .zero
@@ -479,9 +511,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         } else if let finishedMove {
             model.moveSelected(by: finishedMove)
         } else if let finishedCrop {
-            if finishedCrop.width >= 8, finishedCrop.height >= 8 {
-                model.crop(to: finishedCrop)
-            }
+            model.pendingCrop = finishedCrop
         } else if let finishedDraft, Self.isLargeEnough(finishedDraft.shape) {
             if case .pen = finishedDraft.shape { delayPenFrame() }
             model.add(finishedDraft.shape, selecting: true)
@@ -524,7 +554,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     private func unclampedImagePoint(of event: NSEvent) -> CGPoint {
-        let point = convert(event.locationInWindow, from: nil)
+        imagePoint(from: convert(event.locationInWindow, from: nil))
+    }
+
+    private func imagePoint(from point: CGPoint) -> CGPoint {
         let visible = model.visibleRect
         return CGPoint(x: point.x + visible.minX, y: point.y + visible.minY)
     }
@@ -558,6 +591,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                 applyTextStyle()
             }
             syncTypingUndoState()
+        } else if cropDrag != nil {
+            cancelDrag()
         } else {
             changeHistory(model.undo)
         }
@@ -570,7 +605,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
                 applyTextStyle()
             }
             syncTypingUndoState()
-        } else {
+        } else if cropDrag == nil {
             changeHistory(model.redo)
         }
     }
@@ -587,7 +622,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         dragStart?.x += dx
         dragStart?.y += dy
         draft = draft?.translated(by: CGSize(width: dx, height: dy))
-        cropDraft = cropDraft?.offsetBy(dx: dx, dy: dy)
     }
 
     override func flagsChanged(with event: NSEvent) {
@@ -627,20 +661,30 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             return
         }
-        if chooseTool(with: event) || eyedropper.keyDown(with: event) || nudge(with: event) { return }
+        if confirmCrop(with: event) || chooseTool(with: event) || eyedropper.keyDown(with: event) || nudge(with: event) { return }
         switch Int(event.keyCode) {
         case kVK_Delete, kVK_ForwardDelete:
             cancelDrag()
             model.deleteSelected()
         case kVK_Escape:
-            if activeResize != nil || moveStart != nil {
+            if activeResize != nil || moveStart != nil || cropDrag != nil {
                 cancelDrag()
+            } else if model.pendingCrop != nil {
+                model.pendingCrop = nil
             } else {
                 model.deselect()
             }
         default:
             super.keyDown(with: event)
         }
+    }
+
+    private func confirmCrop(with event: NSEvent) -> Bool {
+        guard [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)),
+              cropDrag?.rect != nil || model.pendingCrop != nil
+        else { return false }
+        finishEditing()
+        return true
     }
 
     private func chooseTool(with event: NSEvent) -> Bool {
@@ -676,8 +720,9 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     private func cancelDrag() {
-        guard activeResize != nil || moveStart != nil else { return }
+        guard activeResize != nil || moveStart != nil || cropDrag != nil else { return }
         activeResize = nil
+        cropDrag = nil
         moveStart = nil
         moveOffset = .zero
         isPossiblyClick = false
@@ -828,6 +873,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     func finishEditing() {
         commitText()
         finishDrag()
+        model.applyPendingCrop()
         eyedropper.cancelDrag()
     }
 
@@ -951,18 +997,25 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     override func cursorUpdate(with event: NSEvent) {
-        updateCursor(at: imagePoint(of: event))
+        updateCursor(at: unclampedImagePoint(of: event))
+    }
+
+    /// The pointer is on the paper around the picture.
+    func pointerMovedOutside(with event: NSEvent) {
+        guard window?.isKeyWindow == true else { return }
+        let point = unclampedImagePoint(of: event)
+        (cropGrip(at: point) == nil ? .arrow : cursor(at: point)).set()
     }
 
     override func mouseMoved(with event: NSEvent) {
-        updateCursor(at: imagePoint(of: event))
+        updateCursor(at: unclampedImagePoint(of: event))
         eyedropper.mouseMoved(with: event)
     }
 
     override func mouseExited(with event: NSEvent) {
         eyedropper.mouseExited()
         if window?.isKeyWindow == true,
-           activeResize == nil, moveStart == nil, dragStart == nil, draft == nil
+           activeResize == nil, moveStart == nil, dragStart == nil, draft == nil, cropDrag == nil
         {
             NSCursor.arrow.set()
         }
@@ -1021,6 +1074,12 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             return .arrow
         case .text:
             return .iBeam
+        case .crop:
+            switch cropDrag.map(\.grip) ?? cropGrip(at: point) {
+            case .handle(let handle, _): return Self.cursor(for: handle)
+            case .inside: return cropDrag == nil ? .openHand : .closedHand
+            case nil: return .crosshair
+            }
         default:
             return .crosshair
         }
