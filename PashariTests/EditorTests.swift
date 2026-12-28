@@ -419,6 +419,7 @@ struct AnnotationCanvasViewTests {
         let harness = CanvasHarness()
         harness.model.tool = .crop
         harness.drag(from: CGPoint(x: 20, y: 10), to: CGPoint(x: 80, y: 50))
+        harness.press(keyCode: kVK_Return)
 
         #expect(harness.model.visibleRect == CGRect(x: 20, y: 10, width: 60, height: 40))
         #expect(harness.canvas.frame.size == CGSize(width: 60, height: 40))
@@ -433,6 +434,7 @@ struct AnnotationCanvasViewTests {
         let harness = CanvasHarness()
         harness.model.tool = .crop
         harness.drag(from: CGPoint(x: 20, y: 10), to: CGPoint(x: 80, y: 50))
+        harness.press(keyCode: kVK_Return)
 
         harness.model.undo()
 

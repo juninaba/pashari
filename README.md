@@ -188,6 +188,11 @@ area in solid black. **Blur** softens the pixels underneath.
   change nothing, as with Blur or Crop. The next editor starts with both.
 - Press an arrow key to move the selected mark by one point, or by ten with
   Shift.
+- After dragging a crop, adjust it by its edges and corners, or drag inside
+  to move it. Press Return, double-click or click **Crop** to apply it, or
+  Escape to drop it. Copying, saving, pinning or closing applies it too.
+- Zoom with ⌘+ and ⌘−, by pinching, or by scrolling with ⌘ held down. ⌘0
+  goes back to the fitted view.
 - Hold Shift to snap arrows and lines in 45° steps or draw squares and
   circles. This also works when dragging an endpoint or corner.
 - Use ⌘Z to undo and ⇧⌘Z to redo. The crop and marks become part of the
