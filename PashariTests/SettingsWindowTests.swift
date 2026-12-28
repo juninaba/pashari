@@ -31,6 +31,13 @@ struct SettingsWindowTests {
         #expect(window.frame.maxY == shortenedFrame.maxY)
     }
 
+    @Test func theNoteAboutGIFAudioDoesNotChangeTheWindowSize() {
+        let sizes = [RecordingFormat.mp4, .gif].map { format in
+            NSHostingView(rootView: SettingsView(model: SettingsModel(readRecordingFormat: { format }))).fittingSize
+        }
+        #expect(sizes[0] == sizes[1])
+    }
+
     @Test func theCardsFollowAnAppearanceChangeWhileSettingsAreOpen() async throws {
         let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: SettingsModel())))
         SettingsWindowController.fit(window, in: nil)

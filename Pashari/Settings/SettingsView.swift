@@ -150,17 +150,23 @@ struct SettingsView: View {
     private var recordingSection: some View {
         section("Recording") {
             LabeledContent("Format") {
-                Picker("Format", selection: Binding(
-                    get: { model.recordingFormat },
-                    set: { setRecordingFormat($0) }
-                )) {
-                    ForEach(RecordingFormat.allCases) { format in
-                        Text(format.label).tag(format)
+                HStack(spacing: 8) {
+                    if !model.recordingFormat.supportsAudio {
+                        Text("Audio is not available for GIF")
+                            .foregroundStyle(Self.quietText)
                     }
+                    Picker("Format", selection: Binding(
+                        get: { model.recordingFormat },
+                        set: { setRecordingFormat($0) }
+                    )) {
+                        ForEach(RecordingFormat.allCases) { format in
+                            Text(format.label).tag(format)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
             }
 
             Divider()
