@@ -961,6 +961,16 @@
         }
       }
     },
+    "Play Shutter Sound" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シャッター音を再生"
+          }
+        }
+      }
+    },
     "Previous Match" : {
       "localizations" : {
         "ja" : {
