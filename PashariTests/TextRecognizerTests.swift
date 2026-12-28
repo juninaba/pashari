@@ -181,6 +181,7 @@ struct TextRecognizerTests {
         model.tool = .redact
         model.add(.redaction(source))
         await model.startSmartRedaction()?.value
+        #expect(model.redactionReview?.terms == ["株式会社パシャリ"])
 
         let boxes = try #require(model.redactionReview?.boxes)
         #expect(boxes.count == 1)
@@ -310,7 +311,8 @@ struct TextRecognizerTests {
         #expect(model.select(at: CGPoint(x: 30, y: 90)))
         await model.startSmartRedaction()?.value
         #expect(model.redactionReview?.boxes.isEmpty == true)
-        #expect(model.redactionReview?.message == String(localized: "No new matches found. Check the image before sharing."))
+        #expect(model.redactionReview?.terms == ["Pashari"])
+        #expect(model.redactionReview?.message == String(localized: "Check the image before sharing."))
     }
 
     private func makeImage(

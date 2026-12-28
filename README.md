@@ -193,6 +193,11 @@ within the current crop. Pashari searches on your Mac, even in long scroll
 captures. It can match character variants such as 高橋 for 髙橋 and common
 misreadings such as "Ilinois" for "Illinois".
 
+The toolbar shows the text Pashari read under the box and the number of
+matches. If it was read wrongly, matches may be missing: cancel and adjust
+the box, or cover the rest yourself. When the text is shortened to fit, rest
+the pointer on it to see all of it.
+
 All matches start selected. Click a highlight to include or exclude it,
 or move between matches with the left and right arrow keys and press
 Space to toggle the current one.

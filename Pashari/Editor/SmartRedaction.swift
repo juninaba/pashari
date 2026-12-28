@@ -8,28 +8,34 @@ nonisolated struct SmartRedaction {
         case noSourceText
     }
 
+    struct Matches {
+        let terms: [String]
+        let boxes: [CGRect]
+    }
+
     @concurrent
-    func find(in image: CGImage, visibleRect: CGRect, excluding redactions: [CGRect]) async throws -> [CGRect] {
+    func find(in image: CGImage, visibleRect: CGRect, excluding redactions: [CGRect]) async throws -> Matches {
         let fragments = try TextRecognizer.fragments(in: image)
-        return try boxes(in: fragments, visibleRect: visibleRect, excluding: redactions) {
+        return try matches(in: fragments, visibleRect: visibleRect, excluding: redactions) {
             TextRecognizer.characterBoxes(for: $0, in: image)
         }
     }
 
-    func boxes(
+    func matches(
         in fragments: [TextRecognizer.Fragment],
         visibleRect: CGRect,
         excluding redactions: [CGRect],
         characterBoxes: (TextRecognizer.Fragment) -> [CGRect]? = { _ in nil }
-    ) throws -> [CGRect] {
+    ) throws -> Matches {
         let groups = TextRecognizer.rows(in: fragments).flatMap { self.groups(in: $0, crop: visibleRect) }
         let lines = try groups.map { group in
             try Task.checkCancellation()
             return SearchText(group, source: source, crop: visibleRect, characterBoxes: characterBoxes)
         }
-        let terms = Set(lines.compactMap(\.sourceText))
-        guard !terms.isEmpty else { throw SearchError.noSourceText }
-        let searches = terms.map(SameTextSearch.init)
+        var seen: Set<[Character]> = []
+        let sources = lines.compactMap(\.source).filter { seen.insert($0.term).inserted }
+        guard !sources.isEmpty else { throw SearchError.noSourceText }
+        let searches = sources.map { SameTextSearch(for: $0.term) }
 
         var results: [CGRect] = []
         for var line in lines {
@@ -48,7 +54,10 @@ nonisolated struct SmartRedaction {
                 if !results.contains(box) { results.append(box) }
             }
         }
-        return results.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
+        return Matches(
+            terms: sources.map(\.text),
+            boxes: results.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
+        )
     }
 
     static func gap(
@@ -128,8 +137,18 @@ private nonisolated struct SearchText {
         }
     }
 
-    var sourceText: [Character]? {
-        sourceRange.map { Array(characters[$0]) }
+    /// `term` is folded for searching. `text` is what was read, for people to check.
+    var source: (term: [Character], text: String)? {
+        guard let sourceRange else { return nil }
+        let first = positions[sourceRange.lowerBound]
+        let last = positions[sourceRange.upperBound - 1]
+        let text = (first.fragment...last.fragment).map { number in
+            let text = fragments[number].text
+            let start = number == first.fragment ? first.index : text.startIndex
+            let end = number == last.fragment ? text.index(after: last.index) : text.endIndex
+            return String(text[start..<end])
+        }.joined(separator: " ")
+        return (Array(characters[sourceRange]), text)
     }
 
     private mutating func boxes(

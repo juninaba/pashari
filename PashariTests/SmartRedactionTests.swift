@@ -270,6 +270,22 @@ struct SmartRedactionTests {
         ])
     }
 
+    @Test func reportsTheSearchedTextAsItWasReadFromTopToBottom() throws {
+        let fragments: [TextRecognizer.Fragment] = [
+            .init("０３ー１２３４", CGRect(x: 0.1, y: 0.6, width: 0.4, height: 0.1)),
+            .init("山田", CGRect(x: 0.1, y: 0.8, width: 0.2, height: 0.1)),
+            .init("太郎 様", CGRect(x: 0.35, y: 0.8, width: 0.3, height: 0.1)),
+            .init("山田太郎様", CGRect(x: 0.1, y: 0.4, width: 0.5, height: 0.1)),
+        ]
+        let source = CGRect(x: 75, y: 115, width: 300, height: 110)
+        let matches = try SmartRedaction(source: source).matches(in: fragments, visibleRect: crop, excluding: [source])
+        #expect(matches.terms == ["山田 太郎 様", "０３ー１２３４"])
+        #expect(matches.boxes.isEmpty)
+
+        let title = RedactionReview(terms: matches.terms).title
+        #expect(title.contains("“山田 太郎 様”") && title.contains("“０３ー１２３４”"))
+    }
+
     @Test func reportsWhenThereIsNoReadableTextUnderTheSource() {
         let search = SmartRedaction(source: CGRect(x: 40, y: 250, width: 50, height: 20))
         #expect(throws: SmartRedaction.SearchError.noSourceText) {
@@ -278,6 +294,19 @@ struct SmartRedactionTests {
                 visibleRect: crop, excluding: []
             )
         }
+    }
+}
+
+private extension SmartRedaction {
+    func boxes(
+        in fragments: [TextRecognizer.Fragment],
+        visibleRect: CGRect,
+        excluding redactions: [CGRect],
+        characterBoxes: (TextRecognizer.Fragment) -> [CGRect]? = { _ in nil }
+    ) throws -> [CGRect] {
+        try matches(
+            in: fragments, visibleRect: visibleRect, excluding: redactions, characterBoxes: characterBoxes
+        ).boxes
     }
 }
 
