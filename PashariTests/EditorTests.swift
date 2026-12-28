@@ -573,8 +573,11 @@ struct EditorWindowTests {
         let toolbar = try #require(
             editor.window.contentView?.subviews.first { $0 is NSHostingView<EditorToolbarView> }
         )
-        #expect(toolbar.frame.width >= toolbar.fittingSize.width - 0.5)
-        #expect(editor.window.contentMinSize.width >= toolbar.fittingSize.width - 0.5)
+        for tool in EditorTool.allCases {
+            editor.model.tool = tool
+            #expect(toolbar.frame.width >= toolbar.fittingSize.width - 0.5)
+            #expect(editor.window.contentMinSize.width >= toolbar.fittingSize.width - 0.5)
+        }
     }
 
     @Test func thePrintKeepsItsPaperBorderAroundACroppedPicture() throws {
