@@ -228,10 +228,12 @@ final class EditorModel {
         redactionTask = Task { [weak self] in
             let review: RedactionReview
             do {
-                let boxes = try await search.find(in: image, visibleRect: crop, excluding: existing)
-                review = boxes.isEmpty
-                    ? RedactionReview(message: String(localized: "No new matches found. Check the image before sharing."))
-                    : RedactionReview(boxes: boxes)
+                let found = try await search.find(in: image, visibleRect: crop, excluding: existing)
+                review = RedactionReview(
+                    terms: found.terms,
+                    boxes: found.boxes,
+                    message: found.boxes.isEmpty ? String(localized: "Check the image before sharing.") : nil
+                )
             } catch SmartRedaction.SearchError.noSourceText {
                 review = RedactionReview(message: String(localized: "No text found under the redaction"))
             } catch {

@@ -97,35 +97,57 @@ struct EditorToolbarView: View {
 
     @ViewBuilder
     private func reviewControls(_ review: RedactionReview) -> some View {
-        Label(String(localized: "Smart Redaction"), systemImage: "sparkles")
-            .font(.headline)
         if let message = review.message {
-            Text(message).foregroundStyle(.secondary)
+            reviewTitle(review, detail: message)
             Spacer()
             Button(String(localized: "Done"), action: model.cancelSmartRedaction)
                 .buttonStyle(PillButtonStyle(isProminent: false))
+                .fixedSize()
         } else {
             if review.boxes.isEmpty {
+                reviewTitle(review, detail: String(localized: "Finding matches on this Mac…"))
                 ProgressView().controlSize(.small)
-                Text(String(localized: "Finding matches on this Mac…")).foregroundStyle(.secondary)
                 Spacer()
             } else {
+                reviewTitle(review, detail: String(localized: "Click to toggle matches. Check for missed text."))
                 stepper(
                     review, previous: String(localized: "Previous Match"), next: String(localized: "Next Match")
                 ) { model.redactionReview?.advance(by: $0) }
-                Text(String(localized: "Click to toggle matches. Check for missed text."))
-                    .foregroundStyle(.secondary)
+                    .fixedSize()
                 Spacer()
                 toggleAllButton(review) { model.redactionReview?.toggleAll() }
+                    .fixedSize()
             }
             Button(String(localized: "Cancel"), action: model.cancelSmartRedaction)
                 .buttonStyle(PillButtonStyle(isProminent: false))
+                .fixedSize()
             if !review.boxes.isEmpty {
                 Button(String(localized: "Redact (\(review.selected.count))"), action: model.applySmartRedaction)
                     .buttonStyle(PillButtonStyle(isProminent: true))
+                    .fixedSize()
                     .disabled(review.selected.isEmpty)
             }
         }
+    }
+
+    private func reviewTitle(_ review: RedactionReview, detail: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.headline)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(review.title)
+                    .font(.headline)
+                    // Keeps both the start of the text and the count.
+                    .truncationMode(.middle)
+                    .help(review.title)
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+        }
+        .layoutPriority(1)
     }
 
     @ViewBuilder
