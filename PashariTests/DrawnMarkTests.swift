@@ -292,9 +292,8 @@ struct DrawnMarkTests {
 
     @Test(arguments: [EditorTool.blur, .redact, .crop, .eyedropper])
     func coloursAndSizesAreOffForAToolThatUsesNeither(tool: EditorTool) {
-        let harness = drawnArrow()
+        let harness = harness(tool)
         let (color, size) = (harness.model.color, harness.model.size)
-        harness.model.tool = tool
 
         #expect(!harness.model.canEditStyle)
         #expect(harness.model.displayedColor == nil)
