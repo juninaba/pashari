@@ -159,7 +159,6 @@ struct CaptureStorageTests {
         let otherPNG = dropDirectory.appending(path: otherName)
         try oldDrop.data.write(to: otherPNG)
 
-        // This process was already running when the drop's owner was interrupted.
         alreadyRunning.removeFiles()
         #expect(try Data(contentsOf: oldDrop.url) == oldDrop.data)
         #expect(manager.fileExists(atPath: olderDrop.path))

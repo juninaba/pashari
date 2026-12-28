@@ -4,16 +4,12 @@ import Testing
 
 @testable import Pashari
 
-/// The mark just drawn can be corrected while its tool is still chosen, but
-/// never gets in the way of drawing the next one.
 @MainActor
 struct DrawnMarkTests {
-    /// Drawn from (20, 30) to (70, 30), so its grips are at (2, 30), (45, 30)
-    /// and (88, 30).
     private let arrow = Annotation.Shape.arrow(from: CGPoint(x: 20, y: 30), to: CGPoint(x: 70, y: 30))
 
     private func harness(_ tool: EditorTool) -> CanvasHarness {
-        let harness = CanvasHarness()  // 100 x 60 points
+        let harness = CanvasHarness()
         harness.model.tool = tool
         return harness
     }
@@ -23,8 +19,6 @@ struct DrawnMarkTests {
         harness.drag(from: CGPoint(x: 20, y: 30), to: CGPoint(x: 70, y: 30))
         return harness
     }
-
-    // MARK: - Correcting
 
     @Test(arguments: [EditorTool.arrow, .line, .rectangle, .ellipse, .pen, .blur, .redact])
     func aDrawnMarkStaysSelectedAndTheToolStaysChosen(tool: EditorTool) {
@@ -88,7 +82,6 @@ struct DrawnMarkTests {
         #expect(abs(bounds.minX - wanted.minX) < 0.01 && abs(bounds.minY - wanted.minY) < 0.01)
     }
 
-    /// The grips keep their distance and their reach on screen.
     @Test(arguments: [0.25, 1, 4])
     func theGripsFollowTheZoom(zoom: CGFloat) {
         let visible = CGRect(x: 0, y: 0, width: 4000, height: 4000)
@@ -112,9 +105,7 @@ struct DrawnMarkTests {
             Annotation(shape: .arrow(from: from, to: to), color: .red, size: .medium).grips(within: visible).map(\.grip)
         }
 
-        // Its tip is at the edge of the picture.
         #expect(grips(from: CGPoint(x: 30, y: 30), to: CGPoint(x: 95, y: 30)) == [.resize(.start), .move])
-        // Too short for a grip in the middle.
         #expect(grips(from: CGPoint(x: 40, y: 30), to: CGPoint(x: 60, y: 30)) == [.resize(.start), .resize(.end)])
     }
 
@@ -130,16 +121,14 @@ struct DrawnMarkTests {
         #expect(harness.model.selectedID != nil)
     }
 
-    // MARK: - Drawing on
-
     @Test(arguments: [
-        CGPoint(x: 70, y: 30),  // on the tip, to go on from there
-        CGPoint(x: 74, y: 33),  // just past it
-        CGPoint(x: 20, y: 30),  // from the same start
+        CGPoint(x: 70, y: 30),
+        CGPoint(x: 74, y: 33),
+        CGPoint(x: 20, y: 30),
         CGPoint(x: 16, y: 28),
-        CGPoint(x: 32, y: 30),  // on the shaft
+        CGPoint(x: 32, y: 30),
         CGPoint(x: 58, y: 31),
-        CGPoint(x: 52, y: 30),  // right beside the grip in its middle
+        CGPoint(x: 52, y: 30),
         CGPoint(x: 45, y: 38),
     ])
     func anArrowStartedOnOrNearTheLastOneIsANewArrow(start: CGPoint) {
@@ -151,7 +140,6 @@ struct DrawnMarkTests {
         #expect(harness.shapes == [arrow, .arrow(from: start, to: end)])
     }
 
-    /// Lines of text blacked out one after the other, from their left edges.
     @Test(arguments: [EditorTool.redact, .blur, .rectangle])
     func boxesInACloselySpacedListAreAllDrawn(tool: EditorTool) {
         let harness = harness(tool)
@@ -166,7 +154,6 @@ struct DrawnMarkTests {
         #expect(harness.shapes == rows.map { tool.shape(from: $0.0, to: $0.1)! })
     }
 
-    /// The strokes of a letter cross and touch, also in their middle.
     @Test func thePenNeverPicksUpTheLastStroke() {
         let harness = harness(.pen)
         let strokes = [
@@ -181,12 +168,10 @@ struct DrawnMarkTests {
         #expect(harness.shapes == strokes.map { .pen($0) })
     }
 
-    /// A frame blinking around every stroke would be in the way of writing.
     @Test func theFrameAroundAPenStrokeWaitsForAPause() async throws {
         let harness = harness(.pen)
         harness.stroke(through: [CGPoint(x: 20, y: 20), CGPoint(x: 70, y: 40)])
 
-        // On the frame's left edge, 6 points from the first point.
         let edge = (0..<20).map { CGPoint(x: 14, y: 16 + CGFloat($0)) }
         #expect(edge.allSatisfy { harness.renderedPixel(at: $0) == .blue })
 
@@ -197,7 +182,6 @@ struct DrawnMarkTests {
     @Test func numbersCanBePlacedCloseTogether() {
         let harness = harness(.counter)
 
-        // Beside each other, overlapping, and by a click right on top.
         let centers = [CGPoint(x: 20, y: 20), CGPoint(x: 36, y: 20), CGPoint(x: 44, y: 26), CGPoint(x: 44, y: 26)]
         for center in centers { harness.click(at: center) }
 
@@ -224,7 +208,6 @@ struct DrawnMarkTests {
         #expect(harness.shapes == [.counter(1, center: CGPoint(x: 20, y: 20))])
     }
 
-    /// The mark cannot follow the pointer past the edge, but it was a drag.
     @Test func draggingANumberAgainstTheEdgePlacesNoOther() {
         let harness = harness(.counter)
         harness.click(at: CGPoint(x: 1, y: 20))
@@ -282,8 +265,6 @@ struct DrawnMarkTests {
         #expect(harness.model.selectedID == nil)
     }
 
-    // MARK: - Colour and size
-
     @Test func aColourPickedWhileDrawingIsForTheNextMark() {
         let harness = drawnArrow()
 
@@ -309,18 +290,21 @@ struct DrawnMarkTests {
         #expect(harness.model.document.annotations.map(\.color) == [.blue])
     }
 
-    @Test(arguments: [EditorTool.blur, .redact])
-    func theColourOfTheNextMarkCanBePickedAfterABoxWithoutOne(tool: EditorTool) {
+    @Test(arguments: [EditorTool.blur, .redact, .crop, .eyedropper])
+    func coloursAndSizesAreOffForAToolThatUsesNeither(tool: EditorTool) {
         let harness = harness(tool)
-        harness.drag(from: CGPoint(x: 20, y: 15), to: CGPoint(x: 70, y: 45))
+        let (color, size) = (harness.model.color, harness.model.size)
 
-        #expect(harness.model.canEditStyle)
+        #expect(!harness.model.canEditStyle)
+        #expect(harness.model.displayedColor == nil)
+        #expect(harness.model.displayedSize == nil)
         harness.model.chooseColor(.green)
+        harness.model.chooseSize(.large)
 
-        #expect(harness.model.color == .green)
+        harness.model.tool = .arrow
+        #expect(harness.model.displayedColor == color)
+        #expect(harness.model.displayedSize == size)
     }
-
-    // MARK: - Find Same Text
 
     @Test func theLastBlackBoxIsWhatFindSameTextLooksFor() {
         let harness = harness(.redact)
@@ -340,8 +324,6 @@ struct DrawnMarkTests {
         #expect(harness.model.redactionSource == nil)
     }
 
-    /// As before: the search goes on from the last box, not from the one
-    /// that was searched for.
     @Test func theLastFoundBoxIsTheNextSourceUnlessOneWasPickedWithSelect() {
         let drawn = CGRect(x: 10, y: 5, width: 50, height: 15)
         let found = CGRect(x: 10, y: 30, width: 20, height: 15)
@@ -357,10 +339,6 @@ struct DrawnMarkTests {
         }
     }
 
-    // MARK: - Output
-
-    /// What Copy, Save, Pin and Close hand on: a mark with dots, and one with
-    /// a frame.
     @Test(arguments: [
         Annotation.Shape.arrow(from: CGPoint(x: 20, y: 30), to: CGPoint(x: 70, y: 30)),
         .counter(1, center: CGPoint(x: 50, y: 30)),
@@ -374,7 +352,6 @@ struct DrawnMarkTests {
         plain.add(shape)
         let expected = try await ScreenshotWriter.pngData(for: plain.flattened())
 
-        // Copy and Save write this.
         #expect(try await ScreenshotWriter.pngData(for: model.flattened()) == expected)
 
         var pinned: Screenshot?
@@ -390,7 +367,6 @@ struct DrawnMarkTests {
         for x in [2, 45, 88] {
             #expect(harness.renderedPixel(at: CGPoint(x: x, y: 30)) != .blue)
         }
-        // The ends themselves stay free to be seen, and to draw from.
         #expect(harness.renderedPixel(at: CGPoint(x: 77, y: 30)) == .blue)
         harness.press(keyCode: kVK_Escape)
         #expect(harness.renderedPixel(at: CGPoint(x: 88, y: 30)) == .blue)

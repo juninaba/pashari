@@ -37,7 +37,6 @@ struct RecordingRecoveryTests {
         try await TestVideos.makeMP4(at: url, frames: [(.blue, 0), (.red, 1)], end: 2)
         let data = try Data(contentsOf: url)
         let start = try #require(data.range(of: Data("moov".utf8))).lowerBound - 4
-        // Its index missing, as when recording was cut short.
         try (data[..<start] + data[(start + 8)...]).write(to: url)
 
         #expect(RecordingFileInfo(contentsOf: url) == nil)
@@ -68,8 +67,6 @@ struct RecordingRecoveryTests {
         let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let file = try await writeRecordingAndReleaseRun(root: root, end: 1)
-        // What AVFoundation leaves while it writes: an empty file where the
-        // recording goes, and the media next to it.
         try Data().write(to: file)
         try Data(repeating: 1, count: 100).write(to: file.deletingLastPathComponent().appending(path: file.lastPathComponent + ".sb-1234"))
 
@@ -153,7 +150,6 @@ struct RecordingRecoveryTests {
     }
 
     @Test func aFinishedGIFRecordingWithDSStoreRestoresAtomicallyAndWithExtraFilesKeepsThem() async throws {
-        // .DS_Store still uses the atomic whole-folder move.
         do {
             let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: root) }
@@ -174,7 +170,6 @@ struct RecordingRecoveryTests {
             storage.removeFiles()
         }
 
-        // Unrelated user files stay untouched while GIF and sibling MP4 are restored together.
         do {
             let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: root) }
@@ -212,7 +207,6 @@ struct RecordingRecoveryTests {
             try await TestVideos.makeMP4(at: mp4, frames: [(.blue, 0)], end: 1.0)
             gif = RecordingFiles.gifURL(for: mp4)
             try await RecordingFiles.exportGIF(mp4, to: gif)
-            // Crash after recordDelivery(of: gif) but before deleting sibling MP4.
             run.recordDelivery(of: gif)
             withExtendedLifetime(run) {}
         }
@@ -231,8 +225,6 @@ struct RecordingRecoveryTests {
     }
 
     @Test func interruptedHardLinkRestoreDeduplicatesWithinOneRunAndNeverHidesUndeletableDuplicates() async throws {
-        // Simulate a crash inside the interrupted run after renaming the staging
-        // folder into `isolated` and before removing the original links beside `notes.txt`.
         do {
             let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: root) }
@@ -263,9 +255,6 @@ struct RecordingRecoveryTests {
             next.removeFiles()
         }
 
-        // If the shared MP4 inode is immutable, neither copy's MP4 can be unlinked:
-        // cleanup keeps both pairs intact and visible, and restore refuses to split
-        // either hard-linked copy into the active run.
         do {
             let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: root) }
@@ -296,8 +285,6 @@ struct RecordingRecoveryTests {
             #expect(!FileManager.default.fileExists(atPath: next.directory.path))
         }
 
-        // If the old folder itself is read-only (0o555), the writable isolated copy
-        // is removed instead and the surviving old pair remains visible (not hidden).
         do {
             let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: root) }
@@ -429,7 +416,6 @@ struct RecordingQuitTests {
     }
 }
 
-/// Quitting while recording, which needs the screen.
 @MainActor
 @Suite(
     .serialized,

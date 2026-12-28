@@ -6,25 +6,16 @@ extension Annotation {
         case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
     }
 
-    /// How far outside a mark a click may land and still count as hitting it.
     static let hitSlop: CGFloat = 4
-    /// Visual diameter of a resize handle on screen, in points.
     static let handleDiameter: CGFloat = 9
     static let handleLineWidth: CGFloat = 1.5
-    /// Hit radius around a resize handle's centre on screen, in points.
     static let handleHitRadius: CGFloat = 7
-    /// Minimum edge length on screen before side handles are shown, leaving
-    /// a free stroke gap between corner and side hit areas.
     static let minimumEdgeForSideHandle: CGFloat = 4 * handleHitRadius + 16
-    /// Smallest width or height a box may be resized down to, in image points.
     static let minimumResizeSide: CGFloat = 3
 
-    /// The smallest rectangle that contains the whole mark, including the
-    /// thickness of its stroke.
     var bounds: CGRect {
         switch shape {
         case .arrow(let from, let to):
-            // The head is wider than the shaft.
             let head = AnnotationRenderer.arrowHead(from: from, to: to, lineWidth: size.lineWidth)
             let points = [from, to, head.left, head.right]
             return Self.boundingBox(of: points).insetBy(dx: -size.lineWidth / 2, dy: -size.lineWidth / 2)
@@ -46,8 +37,6 @@ extension Annotation {
         }
     }
 
-    /// Outlines (rectangle, ellipse) are hit only near their stroke, not in
-    /// the empty middle, so that marks inside a big frame stay reachable.
     func isHit(at point: CGPoint) -> Bool {
         let reach = size.lineWidth / 2 + Self.hitSlop
 
@@ -61,8 +50,6 @@ extension Annotation {
             return Self.distance(from: point, toSegment: from, to) <= reach
         case .rectangle(let rect):
             let outer = rect.insetBy(dx: -reach, dy: -reach)
-            // `insetBy` returns the "null" rectangle when the inset would
-            // turn the rectangle inside out; nothing is inside that.
             let inner = rect.insetBy(dx: reach, dy: reach)
             return outer.contains(point) && !inner.contains(point)
         case .ellipse(let rect):
@@ -74,9 +61,6 @@ extension Annotation {
         }
     }
 
-    /// Resize handles for this mark, in image points. Side handles are omitted
-    /// when either side is too short on screen to leave room between corners
-    /// and across opposite edges.
     func handles(magnification: CGFloat = 1) -> [(handle: Handle, point: CGPoint)] {
         let scale = max(magnification, 0.01)
         switch shape {
@@ -101,9 +85,6 @@ extension Annotation {
         }
     }
 
-    /// The nearest resize handle within screen-constant reach of `point`.
-    /// Keeps the full visible handle reachable from outside while leaving the
-    /// middle of a short or zoomed-out mark free to drag and move.
     func handle(at point: CGPoint, magnification: CGFloat = 1) -> Handle? {
         let scale = max(magnification, 0.01)
         let radius = Self.handleHitRadius / scale
@@ -142,9 +123,6 @@ extension Annotation {
         return best?.handle
     }
 
-    /// A copy with `handle` dragged to `point`, staying inside `bounds`.
-    /// When `constrained` is true, arrows and lines snap in 45° steps, and
-    /// dragging a corner of a rectangle or ellipse makes it a square or circle.
     func resized(
         dragging handle: Handle,
         to point: CGPoint,
@@ -229,8 +207,6 @@ extension Annotation {
         return copy
     }
 
-    // MARK: - Helpers
-
     private static func clamped(_ point: CGPoint, to bounds: CGRect) -> CGPoint {
         CGPoint(
             x: min(max(point.x, bounds.minX), bounds.maxX),
@@ -244,8 +220,6 @@ extension Annotation {
             && point.y >= bounds.minY - epsilon && point.y <= bounds.maxY + epsilon
     }
 
-    /// Snaps a dragged endpoint to 45° steps, falling back to `fallback` if an
-    /// off-crop anchor would snap the dragged endpoint outside `bounds`.
     private static func constrainedEndpoint(
         tool: EditorTool,
         from anchor: CGPoint,
@@ -257,10 +231,6 @@ extension Annotation {
         return isInside(snapped, bounds: bounds) ? snapped : fallback
     }
 
-    /// Clamps dragged edges to `minimumResizeSide` instead of flipping the box
-    /// inside out, matching `RecordingFrameEditor.resized`. When `square` is
-    /// true and a corner fixed outside `bounds` would snap the dragged corner
-    /// outside `bounds` too, falls back to unconstrained resizing.
     private static func resizedRect(
         _ rect: CGRect,
         dragging handle: Handle,
@@ -329,13 +299,10 @@ extension Annotation {
         let lengthSquared = dx * dx + dy * dy
         guard lengthSquared > 0 else { return hypot(point.x - a.x, point.y - a.y) }
 
-        // How far along the segment the closest point lies: 0 at `a`, 1 at
-        // `b`, clamped so it never runs past either end.
         let t = max(0, min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared))
         return hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy))
     }
 
-    /// Whether `point` is within `reach` of the line drawn along `path`.
     static func isPoint(_ point: CGPoint, within reach: CGFloat, of path: CGPath) -> Bool {
         path.copy(strokingWithWidth: reach * 2, lineCap: .round, lineJoin: .round, miterLimit: 10)
             .contains(point)

@@ -1,12 +1,8 @@
 import AppKit
 
-/// Opens the Screen Recording list in System Settings and keeps a small guide
-/// next to its window until the permission is there, the user closes the
-/// guide, or System Settings quits.
 final class PermissionGuideController {
     static let shared = PermissionGuideController()
 
-    /// What the guide reads from the system. Tests replace it.
     struct Environment {
         var openSettings: () -> Void = {
             let pane = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
@@ -21,9 +17,6 @@ final class PermissionGuideController {
         var now: () -> ContinuousClock.Instant = { .now }
     }
 
-    /// How long the guide may stay hidden, because System Settings never
-    /// opened or the user went on to something else. Later it would come
-    /// back over a page that has nothing to do with it.
     private static let hiddenTimeout: Duration = .seconds(120)
 
     private let environment: Environment
@@ -47,16 +40,12 @@ final class PermissionGuideController {
     /// Without `openingSettings`, it waits for the user to open them, as
     /// macOS's own prompt offers.
     func show(openingSettings: Bool = true) {
-        // A capture shortcut pressed during a drag must not close the window
-        // that the drag comes from.
         guard card?.isDragging != true else { return }
         prepare()
         if openingSettings {
             environment.openSettings()
         }
         tracking = Task { [weak self] in
-            // Nothing announces that another app's window has moved, so
-            // look often enough for the guide to keep up with a drag.
             while !Task.isCancelled, let self, self.isActive {
                 self.update()
                 try? await Task.sleep(for: .milliseconds(self.isVisible ? 33 : 500))
@@ -64,7 +53,6 @@ final class PermissionGuideController {
         }
     }
 
-    /// Sets the guide up without opening System Settings or following it.
     func prepare() {
         close()
         let card = PermissionGuidePanel(style: style)
@@ -90,13 +78,10 @@ final class PermissionGuideController {
         hasBeenShown = false
     }
 
-    /// Follows the window once. A drag from the card must not lose its
-    /// window, so nothing changes while one runs.
     func update() {
         guard let card, !card.isDragging else { return }
         let now = environment.now()
 
-        // Before anything can show it again, such as after the Mac slept.
         if let hiddenSince, now - hiddenSince > Self.hiddenTimeout {
             Log.guide.info("Hidden for too long")
             close()
@@ -111,7 +96,6 @@ final class PermissionGuideController {
             }
         }
 
-        // Stay out of the way while the user works in another app.
         if environment.isSettingsFrontmost(), let settingsFrame = environment.settingsFrame() {
             hiddenSince = nil
             place(card, beside: settingsFrame)
@@ -151,7 +135,6 @@ final class PermissionGuideController {
         }
     }
 
-    /// The display that holds most of the window.
     private static func screen(for frame: CGRect) -> NSScreen? {
         func overlap(_ screen: NSScreen) -> CGFloat {
             let shared = screen.frame.intersection(frame)

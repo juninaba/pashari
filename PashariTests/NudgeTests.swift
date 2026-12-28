@@ -4,12 +4,10 @@ import Testing
 
 @testable import Pashari
 
-/// Moving the selected mark with the arrow keys.
 @MainActor
 struct NudgeTests {
-    /// A number at (50, 30), still selected.
     private func placedNumber() -> CanvasHarness {
-        let harness = CanvasHarness()  // 100 x 60 points
+        let harness = CanvasHarness()
         harness.model.tool = .counter
         harness.click(at: CGPoint(x: 50, y: 30))
         return harness
@@ -27,7 +25,6 @@ struct NudgeTests {
     func anArrowKeyMovesByAPointAndWithShiftByTen(keyCode: Int, direction: CGVector) {
         let harness = placedNumber()
 
-        // Real arrow keys carry these two flags as well.
         harness.press(keyCode: keyCode, modifiers: [.function, .numericPad])
         #expect(center(harness) == CGPoint(x: 50 + direction.dx, y: 30 + direction.dy))
 
@@ -55,7 +52,6 @@ struct NudgeTests {
         #expect(harness.shapes.isEmpty)
     }
 
-    /// The first step after an undo must not overwrite what was there.
     @Test func undoingWhileTheKeyIsHeldStartsANewStep() {
         let harness = placedNumber()
         harness.press(keyCode: kVK_RightArrow)
@@ -86,7 +82,6 @@ struct NudgeTests {
         #expect(harness.model.selectedAnnotation?.color == .red)
     }
 
-    /// Letting go of Shift while the key stays down goes on with a repeat.
     @Test func aPressTheEdgeStoppedDoesNotJoinTheStepBefore() {
         let harness = CanvasHarness()
         harness.model.tool = .counter
@@ -102,8 +97,6 @@ struct NudgeTests {
         #expect(center(harness) == CGPoint(x: -5, y: 30))
     }
 
-    /// The first press does nothing while the mouse has the mark; its
-    /// repeats move the mark once the button is up.
     @Test func aPressTheMouseHeldUpDoesNotJoinTheStepBefore() {
         let harness = placedNumber()
         harness.model.tool = .select
@@ -154,7 +147,6 @@ struct NudgeTests {
         #expect(center(harness) == CGPoint(x: 50, y: 30))
     }
 
-    /// The arrow keys go through the matches then, or through the pixels.
     @Test func reviewsAndPickColorKeepTheArrowKeys() {
         let harness = CanvasHarness()
         harness.model.tool = .redact

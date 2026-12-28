@@ -1,8 +1,5 @@
 import AppKit
 
-/// Whether Pashari's windows are light or dark: as in macOS, or as picked
-/// in Settings. The thumbnails turn dark too; the paper of the prints in
-/// the editor stays light either way.
 enum AppAppearance: String, CaseIterable, Identifiable {
     case system
     case light
@@ -18,9 +15,6 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Every window takes the app's appearance unless it has its own, as
-    /// the scroll capture bar does. Nil follows macOS, and keeps following
-    /// it when it changes there.
     func apply() {
         NSApp.appearance = switch self {
         case .system: nil

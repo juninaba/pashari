@@ -1,7 +1,5 @@
 import CoreGraphics
 
-/// Geometry in AppKit screen coordinates. The white border and the toolbar
-/// keep their size as the picture zooms.
 enum PinnedScreenshotLayout {
     static let border: CGFloat = 8
     static let toolbarHeight: CGFloat = 36
@@ -39,8 +37,6 @@ enum PinnedScreenshotLayout {
         let cardSize = cardSize(for: size)
         let location: CGPoint
         if let captureFrame, scale == 1, visibleFrame.contains(captureFrame) {
-            // Align the picture itself with the capture, then fit the paper
-            // edge if the selection was close to the edge of the screen.
             location = CGPoint(
                 x: captureFrame.minX - (cardSize.width - size.width) / 2,
                 y: captureFrame.maxY - size.height - toolbarHeight
@@ -53,7 +49,6 @@ enum PinnedScreenshotLayout {
         }
 
         func needsOffset(_ frame: CGRect) -> Bool {
-            // AppKit can round the window's position when it is displayed.
             let tolerance: CGFloat = 1
             let roundedFrame = frame.insetBy(dx: -tolerance, dy: -tolerance)
             return occupiedFrames.contains { earlier in
@@ -82,8 +77,6 @@ enum PinnedScreenshotLayout {
             return Placement(frame: freeFrame, imageSize: size)
         }
 
-        // If moving the pin cannot uncover the ones underneath, try smaller
-        // sizes with a wider margin around the new pin.
         var placement = Placement(frame: frame, imageSize: size)
         for step in 1...occupiedFrames.count {
             let margin = CGFloat(step) * cascadeStep
@@ -105,8 +98,6 @@ enum PinnedScreenshotLayout {
         return placement
     }
 
-    /// Keep the point beneath the pointer in place while the image zooms.
-    /// On the paper margin, zoom around the picture's centre.
     static func zoomed(
         _ placement: Placement,
         originalSize: CGSize,
@@ -116,7 +107,6 @@ enum PinnedScreenshotLayout {
     ) -> Placement {
         let currentScale = placement.imageSize.width / originalSize.width
         let minimumScale = min(1, minimumPictureSide / max(originalSize.width, originalSize.height))
-        // A zoom step and its inverse can land a rounding error away from 100%.
         let target = abs(requestedScale - 1) < 1e-9 ? 1 : requestedScale
         let scale = min(max(target, minimumScale), fittingScale(for: originalSize, in: visibleFrame))
         guard scale != currentScale else { return placement }
@@ -135,8 +125,6 @@ enum PinnedScreenshotLayout {
         )
     }
 
-    /// On a display change, move the pin into view and shrink it only if it
-    /// no longer fits.
     static func relocated(_ placement: Placement, in visibleFrame: CGRect) -> Placement {
         let scale = min(1, fittingScale(for: placement.imageSize, in: visibleFrame))
         let size = scaledSize(placement.imageSize, by: scale)

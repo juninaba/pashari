@@ -9,7 +9,6 @@ struct RecordingWriterTests {
         let url = try TestVideos.temporaryURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
-        // The screen changed three times, then stood still until Stop.
         let duration = try await TestVideos.makeMP4(
             at: url,
             frames: [(.blue, 0), (.red, 0.1), (.blue, 0.2)],
@@ -121,12 +120,10 @@ struct RecordingWriterTests {
         )
         let frame = TestVideos.frame(width: 64, height: 48, color: .blue)
 
-        // Audio arriving before the first video frame is ignored cleanly.
         let early = try TestVideos.audioBuffer(frames: 960, at: -0.05) { _, _ in 0.5 }
         try writer.appendAudio(early, from: .system)
 
         #expect(try writer.append(frame, at: TestVideos.time(0)) == .appended)
-        // 0.0..0.5 s: system tone on Left (440 Hz), silence on Right; mic mono tone on 0.5..1.0 s (880 Hz).
         for chunk in 0..<50 {
             let startSec = Double(chunk) * 0.02
             let system = try TestVideos.audioBuffer(frames: 960, at: startSec) { index, channel in
@@ -155,14 +152,11 @@ struct RecordingWriterTests {
         #expect(asbd.mChannelsPerFrame == 2)
 
         let samples = try await TestVideos.decodedAudioSamples(in: url)
-        // First half: system audio on Left, silent on Right.
         #expect(TestVideos.rms(of: samples, channel: 0, from: 0.1, to: 0.4) > 0.2)
         #expect(TestVideos.rms(of: samples, channel: 1, from: 0.1, to: 0.4) < 0.02)
-        // Second half: mono microphone centered on both Left and Right.
         #expect(TestVideos.rms(of: samples, channel: 0, from: 0.6, to: 0.9) > 0.2)
         #expect(TestVideos.rms(of: samples, channel: 1, from: 0.6, to: 0.9) > 0.2)
 
-        // Recovery metadata still parses video size and duration with an audio track present.
         let info = try #require(RecordingFileInfo(contentsOf: url))
         #expect(info.pixelSize == CGSize(width: 64, height: 48))
         #expect(abs(info.duration - 1) < 0.05)
@@ -230,7 +224,6 @@ struct RecordingWriterTests {
         }
         try writer.appendAudio(opening, from: .system)
 
-        // Twenty-second dropout, then audio resumes for one second on a real-time writer.
         for chunk in 0..<50 {
             let startSec = 20.0 + Double(chunk) * 0.02
             let resumed = try TestVideos.audioBuffer(frames: 960, at: startSec) { index, _ in
@@ -265,12 +258,10 @@ struct RecordingWriterTests {
         #expect(try writer.append(frame, at: TestVideos.time(0)) == .appended)
 
         let stopAt = TestVideos.time(0.21)
-        // First 200 ms: silent.
         for chunk in 0..<10 {
             let silent = try TestVideos.audioBuffer(frames: 960, at: Double(chunk) * 0.02) { _, _ in 0 }
             try writer.appendAudio(silent, from: .system, upTo: stopAt)
         }
-        // Buffer straddles stopAt (0.20..0.22): silent before 0.21, loud tone after 0.21.
         let straddling = try TestVideos.audioBuffer(frames: 960, at: 0.20) { index, _ in
             guard index >= 480 else { return 0 }
             return Float(sin(2 * .pi * 1000 * Double(index) / 48_000)) * 0.8
@@ -301,7 +292,6 @@ struct RecordingWriterTests {
             Float(sin(2 * .pi * 440 * Double(index) / 48_000)) * 0.5
         }
         try writer.appendAudio(system, from: .system)
-        // With microphone disabled, system audio emits immediately rather than waiting for the microphone.
         #expect(!writer.hasPendingAudio)
         _ = try await TestVideos.finish(writer, at: 0.1)
 

@@ -1,14 +1,8 @@
 import AppKit
 
-/// It is an `NSPanel` with `.nonactivatingPanel`, which lets it receive mouse
-/// and keyboard input without making Pashari the active app. Whatever app the
-/// user was working in stays active.
 final class OverlayPanel: NSPanel {
-    /// Above the menu bar, the Dock and any open menus. Screenshots leave out
-    /// Pashari's windows at this level (see `ScreenCapturer.ownWindowsToHide`).
     static let windowLevel: NSWindow.Level = .screenSaver
 
-    /// Ends the owning selection session, including its other display panels.
     var onCancel: (() -> Void)?
 
     private var cursorRefreshTask: Task<Void, Never>?
@@ -30,24 +24,14 @@ final class OverlayPanel: NSPanel {
         hasShadow = false
         animationBehavior = .none
 
-        // Panels hide themselves when their app is not active. Pashari never
-        // is, so that default would make the overlay vanish immediately.
         hidesOnDeactivate = false
-        // An error or Quit dialog can open after selection has started.
-        // Keep accepting input so the user can finish or cancel the overlay.
         worksWhenModal = true
         isReleasedWhenClosed = false
         acceptsMouseMovedEvents = true
-        // Take every click, even on parts of the overlay that are fully
-        // transparent. Unless this is set explicitly, macOS hands clicks on
-        // such parts to the window underneath. Window mode leaves the
-        // highlighted window clear, so a click on it went to that window's
-        // app, which then took the keyboard too, and Escape stopped working.
+        // Without this explicit setting, clicks on transparent areas pass through.
         ignoresMouseEvents = false
     }
 
-    // Borderless windows refuse keyboard focus by default. The overlay needs
-    // it to hear the Escape key.
     override var canBecomeKey: Bool { true }
 
     static func cancelSelection() {
@@ -62,14 +46,6 @@ final class OverlayPanel: NSPanel {
         super.orderOut(sender)
     }
 
-    /// Gives keyboard focus to whichever of `panels` is under the pointer
-    /// (or else the first), so that Escape reaches the overlay, and shows
-    /// that overlay's cursor.
-    ///
-    /// The view sets its cursor on every pointer move, but until the pointer
-    /// moves no event reaches it. That happens both when the overlay first
-    /// appears and after a Space change, where the newly active app may have
-    /// put its own cursor up.
     static func focus(_ panels: [OverlayPanel]) {
         for panel in panels {
             panel.cursorRefreshTask?.cancel()
@@ -82,8 +58,6 @@ final class OverlayPanel: NSPanel {
         panel?.scheduleCursorRefresh()
     }
 
-    /// Re-applies the overlay cursor once the window server has mapped the
-    /// full-screen panel above the active app underneath.
     private func scheduleCursorRefresh() {
         cursorRefreshTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(30))

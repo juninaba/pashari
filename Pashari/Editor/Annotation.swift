@@ -1,9 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// All coordinates are in points of the original image, with the origin at
-/// its top-left corner and y growing downwards. They do not depend on zoom
-/// or on how the image is cropped.
 struct Annotation: Equatable, Identifiable {
     enum Shape: Equatable {
         case arrow(from: CGPoint, to: CGPoint)
@@ -11,10 +8,8 @@ struct Annotation: Equatable, Identifiable {
         case rectangle(CGRect)
         case ellipse(CGRect)
         case pen([CGPoint])
-        /// `origin` is the top-left corner of the text.
         case text(String, origin: CGPoint)
         case blur(CGRect)
-        /// A solid black box, opaque so that nothing under it shows.
         case redaction(CGRect)
         case counter(Int, center: CGPoint)
     }

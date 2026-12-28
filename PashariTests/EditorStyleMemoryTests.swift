@@ -3,7 +3,6 @@ import Testing
 
 @testable import Pashari
 
-/// The colour and size chosen last are there in the next editor.
 @MainActor
 struct EditorStyleMemoryTests {
     private let defaults = MemoryDefaults()
@@ -45,7 +44,6 @@ struct EditorStyleMemoryTests {
         #expect(openEditor().color == .yellow)
     }
 
-    /// The colours are greyed out then, so nothing was chosen.
     @Test func aChoiceThatDoesNotCountIsNotRemembered() {
         let model = openEditor()
         model.add(.redaction(CGRect(x: 10, y: 10, width: 30, height: 20)))
@@ -68,7 +66,6 @@ struct EditorStyleMemoryTests {
         #expect(openEditor().size == .medium)
     }
 
-    /// The tests run inside the real app, with the user's own settings.
     @Test func theOtherTestsLeaveTheUsersSettingsAlone() {
         func stored() -> [String?] {
             ["annotationColor", "annotationSize"].map { UserDefaults.standard.string(forKey: $0) }

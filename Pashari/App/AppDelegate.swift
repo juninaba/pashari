@@ -16,7 +16,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     lazy var confirmQuit: () -> Bool = { [unowned self] in self.askToQuit() }
-    /// The answer to a quit that had to wait for a recording to end.
     lazy var replyToQuit: (Bool) -> Void = { NSApp.reply(toApplicationShouldTerminate: $0) }
 
     init(
@@ -37,8 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Before any window opens, such as the alert below that offers to
-        // recover screenshots.
         Preferences.appearance().apply()
         NSApp.mainMenu = MainMenu.make()
 
@@ -89,8 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             firstLaunchGuide?.show()
         }
         #if DEBUG
-        // Shows the guide even with the permission there:
-        // open Pashari.app --args -showPermissionGuide YES
         if UserDefaults.standard.bool(forKey: "showPermissionGuide") {
             var environment = PermissionGuideController.Environment()
             environment.isGranted = { false }
@@ -107,10 +102,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     }
 
-    /// Pashari answers by showing Settings, or the first launch guide if the
-    /// user has not finished or closed it. Otherwise the menu bar icon would
-    /// be the only way in, and macOS hides that icon when the menu bar is too
-    /// full to show it, for example next to the notch.
     func applicationShouldHandleReopen(
         _ sender: NSApplication,
         hasVisibleWindows flag: Bool
@@ -125,8 +116,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Say at logout: a recording that is running ends first, and joins
-        // the thumbnails like any other before the question.
         if captureCoordinator.isRecording {
             Task {
                 await captureCoordinator.finishRecording()
@@ -180,7 +169,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func canRecoverLegacyCaptures() -> Bool {
-        // Older builds did not lock their run directories.
         let bundle = Bundle.main
         let executableName = bundle.executableURL?.lastPathComponent ?? "Pashari"
         return !NSWorkspace.shared.runningApplications.contains { app in
@@ -212,7 +200,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = String(
             localized: "Unsaved work in thumbnails, pins, editors or players will be lost."
         )
-        // Return keeps the work; quitting requires an explicit choice.
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.addButton(withTitle: String(localized: "Quit")).hasDestructiveAction = true
 

@@ -11,6 +11,16 @@
         }
       }
     },
+    "Adjust" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "整える"
+          }
+        }
+      }
+    },
     "Allow screen recording" : {
       "localizations" : {
         "ja" : {
@@ -281,6 +291,16 @@
         }
       }
     },
+    "Check the image before sharing." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有前に画像をご確認ください。"
+          }
+        }
+      }
+    },
     "Click to toggle matches. Check for missed text." : {
       "localizations" : {
         "ja" : {
@@ -501,6 +521,16 @@
         }
       }
     },
+    "Draw" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "描く"
+          }
+        }
+      }
+    },
     "Draw or select a black box to find the same text elsewhere" : {
       "localizations" : {
         "ja" : {
@@ -601,6 +631,16 @@
         }
       }
     },
+    "Hide" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隠す"
+          }
+        }
+      }
+    },
     "Keep (%lld)" : {
       "localizations" : {
         "ja" : {
@@ -691,6 +731,16 @@
         }
       }
     },
+    "Matches for %@: %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@と同じ文字：%lld件"
+          }
+        }
+      }
+    },
     "Medium" : {
       "localizations" : {
         "ja" : {
@@ -751,12 +801,12 @@
         }
       }
     },
-    "No new matches found. Check the image before sharing." : {
+    "No new matches for %@" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "新しい候補はありません。共有前に画像をご確認ください。"
+            "value" : "%@と同じ文字：新しい候補はありません"
           }
         }
       }
@@ -1367,16 +1417,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "小"
-          }
-        }
-      }
-    },
-    "Smart Redaction" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "スマート黒塗り"
           }
         }
       }

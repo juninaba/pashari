@@ -1,14 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// A colour read from the picture, in sRGB, the colour space that colour
-/// codes on the web mean.
 struct PickedColor: Equatable {
     let red: UInt8
     let green: UInt8
     let blue: UInt8
-    /// 255 except where the picture is see-through, such as in a window's
-    /// shadow or at the edge of a cutout.
     let alpha: UInt8
 
     init(red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8 = 255) {
@@ -18,8 +14,6 @@ struct PickedColor: Equatable {
         self.alpha = alpha
     }
 
-    /// The components run from 0 to 255 and are multiplied by the alpha, the
-    /// way a bitmap stores them. Returns nil when there is nothing to see.
     init?(premultipliedRed red: Double, green: Double, blue: Double, alpha: Double) {
         guard alpha.rounded() >= 1 else { return nil }
         func component(_ value: Double) -> UInt8 {
@@ -42,7 +36,6 @@ struct PickedColor: Equatable {
         )
     }
 
-    /// Hue in degrees, saturation and lightness in percent.
     var hsl: (hue: Int, saturation: Int, lightness: Int) {
         let r = Double(red) / 255
         let g = Double(green) / 255
@@ -66,7 +59,6 @@ struct PickedColor: Equatable {
             if hue < 0 { hue += 6 }
         }
         return (
-            // 359.7° rounds to 360°, which is written 0°.
             hue: Int((hue * 60).rounded()) % 360,
             saturation: Int((saturation * 100).rounded()),
             lightness: Int((lightness * 100).rounded())
@@ -74,18 +66,15 @@ struct PickedColor: Equatable {
     }
 }
 
-/// How a picked colour is written, as in CSS.
 enum ColorFormat: String, CaseIterable, Identifiable {
     case hex, rgb, hsl
 
     var id: Self { self }
 
-    /// The same in every language.
     var label: String {
         rawValue.uppercased()
     }
 
-    /// The alpha is only written for see-through colours.
     func code(for color: PickedColor) -> String {
         let isOpaque = color.alpha == 255
         switch self {
@@ -102,7 +91,6 @@ enum ColorFormat: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Two decimals, or three when two would name a different alpha.
     private static func fraction(_ alpha: UInt8) -> String {
         let value = Double(alpha) / 255
         let short = (value * 100).rounded() / 100
@@ -114,7 +102,6 @@ enum ColorFormat: String, CaseIterable, Identifiable {
 extension Preferences {
     private static let colorFormatKey = "colorFormat"
 
-    /// HEX until the user picks another format in the editor.
     static func colorFormat(in defaults: UserDefaults = .standard) -> ColorFormat {
         defaults.string(forKey: colorFormatKey).flatMap(ColorFormat.init(rawValue:)) ?? .hex
     }

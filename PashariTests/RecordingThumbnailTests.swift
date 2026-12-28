@@ -66,7 +66,6 @@ struct RecordingThumbnailTests {
         let copied = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL]
         #expect(copied == [sample.recording.url])
         #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
-        // A normal quit deletes it.
         sample.storage.removeFiles()
         #expect(!FileManager.default.fileExists(atPath: sample.recording.url.path))
     }
@@ -141,7 +140,6 @@ struct RecordingThumbnailTests {
     }
 }
 
-/// A one-second recording, first blue then red, in its own working folder.
 @MainActor
 struct SampleRecording {
     let root: URL

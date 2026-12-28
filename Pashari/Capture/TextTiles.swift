@@ -1,15 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// Vision scales a large image down before it looks for text, so it misses
-/// small text there. Read it in overlapping tiles. `mergeBand` puts the rows
-/// of tiles together, and this file the columns, where a cut divides lines.
 extension TextRecognizer {
-    /// Above this size, 11 px text on a mostly empty page starts to disappear.
     nonisolated static let maximumTileSide = 1400
     nonisolated static let tileOverlap = 240
 
-    /// Equal tiles, so no part of the image is read twice except the overlaps.
     nonisolated static func tiles(forLength length: Int) -> [Range<Int>] {
         guard length > maximumTileSide else { return length > 0 ? [0..<length] : [] }
         let stride = maximumTileSide - tileOverlap
@@ -21,7 +16,6 @@ extension TextRecognizer {
         }
     }
 
-    /// Reads an image that is one tile high, whatever its width.
     nonisolated static func recognizeColumns(
         in image: CGImage, reading read: (CGImage) throws -> [Fragment]
     ) throws -> [Fragment] {
@@ -46,8 +40,6 @@ extension TextRecognizer {
             }
             let overlap = CGFloat(column.lowerBound) / size.width...CGFloat(previous.upperBound) / size.width
             result = try joinColumns(result, incoming, overlap: overlap, imageSize: size) { line in
-                // A strip centered on the overlap. Large type can be wider than
-                // the overlap, but stays readable in a longer strip.
                 let height = line.height * size.height
                 let width = max(CGFloat(maximumTileSide), height * 40)
                 let rect = CGRect(
@@ -61,10 +53,6 @@ extension TextRecognizer {
         return result
     }
 
-    /// Joins two neighbouring columns. `overlap` is the part both have read:
-    /// it starts at the right column's cut and ends at the left column's.
-    /// `reread` reads the area around the overlap again, for a line that the
-    /// two readings alone cannot settle.
     nonisolated static func joinColumns(
         _ left: [Fragment], _ right: [Fragment], overlap: ClosedRange<CGFloat>, imageSize: CGSize,
         reread: (CGRect) throws -> (fragments: [Fragment], span: ClosedRange<CGFloat>)
@@ -80,7 +68,6 @@ extension TextRecognizer {
             }
             let bounds = (line.left + line.right).reduce(CGRect.null) { $0.union($1.bounds) }
             let (readings, span) = try reread(bounds)
-            // Vision returns the pieces of an upside down line from right to left.
             let middle = readings
                 .filter { sameLine($0.bounds, bounds) && horizontalOverlap($0.bounds, bounds) > 0 }
                 .sorted { $0.bounds.minX < $1.bounds.minX }
@@ -89,7 +76,6 @@ extension TextRecognizer {
             if !middle.isEmpty,
                let start = line.left.isEmpty ? middle : leftSeam.join(line.left, middle),
                let joined = line.right.isEmpty ? start : rightSeam.join(start, line.right),
-               // Reading again can skip a part of the line that the columns have.
                (line.left + line.right).allSatisfy({
                    widestGap(in: $0.bounds, between: joined) <= $0.bounds.height * aspect * 3
                }) {
@@ -102,7 +88,6 @@ extension TextRecognizer {
         return removingParts(of: completed, from: result, aspect: aspect)
     }
 
-    /// The widest part of `line` that no fragment covers.
     private nonisolated static func widestGap(in line: CGRect, between fragments: [Fragment]) -> CGFloat {
         var gap: CGFloat = 0
         var end = line.minX
@@ -113,8 +98,6 @@ extension TextRecognizer {
         return max(gap, line.maxX - end)
     }
 
-    /// Reading a line again can complete it with text that the columns had
-    /// only as separate pieces, or complete the same line twice.
     private nonisolated static func removingParts(
         of lines: [CGRect], from fragments: [Fragment], aspect: CGFloat
     ) -> [Fragment] {
@@ -132,8 +115,6 @@ extension TextRecognizer {
         return kept
     }
 
-    /// Fragments of one line of text in each column. A fragment that only one
-    /// column has read makes a line of its own.
     private nonisolated static func lines(
         _ left: [Fragment], _ right: [Fragment], overlap: ClosedRange<CGFloat>, aspect: CGFloat
     ) -> [(left: [Fragment], right: [Fragment])] {
@@ -142,8 +123,6 @@ extension TextRecognizer {
             return bounds.width < height && bounds.minX - height / 4 <= cut && cut <= bounds.maxX + height / 4
         }
         func isSameText(_ left: CGRect, _ right: CGRect) -> Bool {
-            // The other column shows a letter cut in half as a whole one, but
-            // the two boxes need not agree on where it ends or how tall it is.
             if isSliver(left, at: overlap.upperBound) || isSliver(right, at: overlap.lowerBound) {
                 return verticalOverlap(left, right) > min(left.height, right.height) / 2
                     && horizontalOverlap(left, right) > -max(left.height, right.height) * aspect / 2
@@ -167,9 +146,6 @@ extension TextRecognizer {
         }
     }
 
-    /// Vision can box one line at half the height of the other, but around the
-    /// same center. Otherwise compare with the taller box, so a small line
-    /// never joins a headline or an icon that stands next to several lines.
     private nonisolated static func sameLine(_ first: CGRect, _ second: CGRect) -> Bool {
         verticalOverlap(first, second) > max(first.height, second.height) / 2
             || abs(first.midY - second.midY) < min(first.height, second.height) / 4
@@ -184,17 +160,13 @@ extension TextRecognizer {
     }
 }
 
-/// Where two readings of the same line meet.
 private nonisolated struct Seam {
     typealias Fragment = TextRecognizer.Fragment
 
     let overlap: ClosedRange<CGFloat>
     let aspect: CGFloat
-    /// Joins lines of an image that is upside down, flipped to run rightwards.
     var isMirrored = false
 
-    /// Returns nil if neither column has the whole line and the readings do
-    /// not agree on enough text in the overlap to join them there.
     func join(_ left: [Fragment], _ right: [Fragment], isFirstReading: Bool = false) -> [Fragment]? {
         let height = lineHeight(left + right)
         let margin = height / 4
@@ -207,12 +179,9 @@ private nonisolated struct Seam {
         let leftCharacters = characters(in: left, height: height)
         let rightCharacters = characters(in: right, height: height)
         let tolerance = height / 2
-        // Its text is wrong, even if the column shows the whole line.
         let isLeftReversed = !isMirrored && isUpsideDown(leftCharacters)
         let isRightReversed = !isMirrored && isUpsideDown(rightCharacters)
         if !isFirstReading, isLeftReversed, isRightReversed {
-            // Both still read that way: the image itself is upside down. Its
-            // lines start on the right, so join them turned around.
             return Seam(overlap: (1 - overlap.upperBound)...(1 - overlap.lowerBound), aspect: aspect, isMirrored: true)
                 .join(right.reversed().map(\.mirrored), left.reversed().map(\.mirrored))?
                 .reversed().map(\.mirrored)
@@ -224,7 +193,6 @@ private nonisolated struct Seam {
             && rightSpan.lowerBound <= leftSpan.lowerBound + tolerance
             && rightSpan.upperBound >= leftSpan.upperBound - tolerance
         if isWholeOnLeft, isWholeOnRight {
-            // Prefer the reading with more room around it.
             let leftMargin = overlap.upperBound - leftSpan.upperBound
             let rightMargin = rightSpan.lowerBound - overlap.lowerBound
             return leftMargin >= rightMargin ? left : right
@@ -233,14 +201,11 @@ private nonisolated struct Seam {
         if isWholeOnRight { return right }
 
         guard !isLeftReversed, !isRightReversed else { return nil }
-        // Large type leaves room for only a few characters.
         let minimum = overlap.upperBound - overlap.lowerBound > height * 4 ? 3 : 2
         guard let run = commonRun(leftCharacters, rightCharacters, height: height), run.count >= minimum else {
             return nil
         }
         if isFirstReading, hasConflict(beside: run, leftCharacters, rightCharacters, height: height) { return nil }
-        // Vision often gives one box to a whole word. Join between two boxes
-        // if possible, so each word keeps the box from a single reading.
         let middle = (run.count - 2) / 2
         let splits = (0..<(run.count - 1)).sorted { abs($0 - middle) < abs($1 - middle) }
         let split = splits.first { offset in
@@ -252,16 +217,12 @@ private nonisolated struct Seam {
         )
     }
 
-    /// False if the fragments leave out a word in the middle of the line.
     private func covers(_ fragments: [Fragment], _ glyphs: [Glyph]) -> Bool {
         glyphs.filter { glyph in
             !fragments.contains { $0.bounds.minX <= glyph.midX && glyph.midX <= $0.bounds.maxX }
         }.count <= 2
     }
 
-    /// The join drops what the left side reads after the common text, and
-    /// what the right side reads before it. Both sides show that part of the
-    /// overlap, so it must be much the same, except for letters at the cuts.
     private func hasConflict(
         beside run: (left: Int, right: Int, count: Int), _ left: [Glyph], _ right: [Glyph], height: CGFloat
     ) -> Bool {
@@ -275,12 +236,10 @@ private nonisolated struct Seam {
         ].contains { first, second in
             let count = max(first.count, second.count)
             let common = first.count - second.difference(from: first).removals.count
-            // Vision can take a comma for a period, which joins two addresses.
             return count >= 4 && common * 2 < count || first.count { $0 == "," } != second.count { $0 == "," }
         }
     }
 
-    /// The last resort: divide the line at the middle of the shared part.
     func joinByPosition(_ left: [Fragment], _ right: [Fragment]) -> [Fragment] {
         guard let leftSpan = span(left), let rightSpan = span(right) else { return left + right }
         let height = lineHeight(left + right)
@@ -297,7 +256,6 @@ private nonisolated struct Seam {
         )
     }
 
-    /// Vision reads some rows of digits upside down, from right to left.
     private func isUpsideDown(_ glyphs: [Glyph]) -> Bool {
         zip(glyphs, glyphs.dropFirst()).contains { $0.fragment == $1.fragment && $0.midX > $1.midX + ($0.maxX - $0.minX) / 2 }
     }
@@ -315,7 +273,6 @@ private nonisolated struct Seam {
         guard let previous, previous.fragment == next.fragment else {
             return left[..<last.fragment] + [start, rightFragment] + rest
         }
-        // Start right after the previous character to keep a space between words.
         let end = rightFragment.slice(
             rightFragment.text.index(after: previous.index)..<rightFragment.text.endIndex,
             clippedTo: next.minX...(.infinity)
@@ -329,12 +286,10 @@ private nonisolated struct Seam {
         let key: String
         let minX: CGFloat
         let maxX: CGFloat
-        /// The next character has a box of its own.
         let endsBox: Bool
         var midX: CGFloat { (minX + maxX) / 2 }
     }
 
-    /// The characters in and just outside the overlap, from left to right.
     private func characters(in fragments: [Fragment], height: CGFloat) -> [Glyph] {
         let area = (overlap.lowerBound - height)...(overlap.upperBound + height)
         return fragments.enumerated().flatMap { number, fragment -> [Glyph] in
@@ -346,7 +301,6 @@ private nonisolated struct Seam {
                 guard !text[index].isWhitespace, area.contains(box.midX) else { return nil }
                 return Glyph(
                     fragment: number, index: index,
-                    // Each column can use another model, with "(" in one and "（" in the other.
                     key: text[index].key,
                     minX: box.minX, maxX: box.maxX,
                     endsBox: offset + 1 == boxes.count || boxes[offset + 1] != boxes[offset]
@@ -355,9 +309,6 @@ private nonisolated struct Seam {
         }
     }
 
-    /// The longest text that both sides read at about the same place. In a
-    /// row of equal digits only the place tells them apart, so a shift by one
-    /// narrow digit must cost more than the digit that the run gains by it.
     private func commonRun(
         _ left: [Glyph], _ right: [Glyph], height: CGFloat
     ) -> (left: Int, right: Int, count: Int)? {
@@ -394,7 +345,6 @@ private nonisolated struct Seam {
 }
 
 extension TextRecognizer.Fragment {
-    /// The same fragment, moved from a part of the image to the whole image.
     nonisolated func mapped(from rect: CGRect, in size: CGSize) -> Self {
         func map(_ box: CGRect) -> CGRect {
             CGRect(
@@ -407,7 +357,6 @@ extension TextRecognizer.Fragment {
         return Self(text, map(bounds)) { range in bounds(for: range).map(map) }
     }
 
-    /// The same fragment in an image that is flipped from left to right.
     nonisolated var mirrored: Self {
         func flip(_ box: CGRect) -> CGRect {
             CGRect(x: 1 - box.maxX, y: box.minY, width: box.width, height: box.height)
@@ -415,8 +364,6 @@ extension TextRecognizer.Fragment {
         return Self(text, flip(bounds)) { range in bounds(for: range).map(flip) }
     }
 
-    /// Part of the text. A word that Vision gave a single box can continue
-    /// outside the part, so cut the boxes off at its edge.
     nonisolated func slice(_ range: Range<String.Index>, clippedTo span: ClosedRange<CGFloat>) -> Self {
         guard range != text.startIndex..<text.endIndex else { return self }
         func clip(_ box: CGRect) -> CGRect {
@@ -433,8 +380,6 @@ extension TextRecognizer.Fragment {
         }
     }
 
-    /// One line from two readings. A range that crosses the join needs the
-    /// boxes from both of them.
     nonisolated func joined(with next: Self) -> Self {
         let line = text + next.text
         let split = text.utf16.count
@@ -447,7 +392,6 @@ extension TextRecognizer.Fragment {
             ] where start < end {
                 let part = String.Index(utf16Offset: start, in: fragment.text)
                     ..< String.Index(utf16Offset: end, in: fragment.text)
-                // Vision has no box for a space.
                 if fragment.text[part].allSatisfy(\.isWhitespace) { continue }
                 guard let box = fragment.bounds(for: part) else { return nil }
                 result = result.union(box)
@@ -456,8 +400,6 @@ extension TextRecognizer.Fragment {
         }
     }
 
-    /// The same text with the character positions of another reading. A
-    /// character that the other has read differently lies between its neighbours.
     nonisolated func located(by other: Self) -> Self {
         let characters = text.indices.filter { !text[$0].isWhitespace }
         let others = other.text.indices.filter { !other.text[$0].isWhitespace }
@@ -476,9 +418,6 @@ extension TextRecognizer.Fragment {
         func box(_ offset: Int) -> CGRect? {
             positions[offset].flatMap { other.bounds(for: others[$0]..<other.text.index(after: others[$0])) }
         }
-        // Vision can take a comma for a period, which joins two addresses, and
-        // "tel=" for "tel-", but not the other way round. Both characters
-        // stand after the same common ones.
         let corrections: [Character: [Character]] = [".": [",", "、"], "-": ["="]]
         var result = text
         for offset in characters.indices.reversed() {
@@ -490,8 +429,6 @@ extension TextRecognizer.Fragment {
                 }
                 if let right { result.replaceSubrange(index...index, with: String(other.text[others[right]])) }
             }
-            // Detection can lose the space between two addresses or numbers. The
-            // other model can also see one inside an address, so take no others.
             guard offset > 0, text.index(after: characters[offset - 1]) == index,
                   let before = positions[offset - 1], positions[offset] == before + 1,
                   other.text.index(after: others[before]) != others[before + 1] else { continue }
@@ -501,7 +438,6 @@ extension TextRecognizer.Fragment {
             }
         }
         let letters = result.indices.filter { !result[$0].isWhitespace }
-        // In an image that is upside down, the first character is on the right.
         let known = characters.indices.lazy.compactMap { box($0)?.midX }
         let isReversed = (known.first ?? 0) > (known.last ?? 0)
         let (lineStart, lineEnd) = isReversed ? (bounds.maxX, bounds.minX) : (bounds.minX, bounds.maxX)
@@ -523,8 +459,6 @@ extension TextRecognizer.Fragment {
         text.indices.map { bounds(for: $0..<text.index(after: $0)) ?? bounds }
     }
 
-    /// Accurate OCR can give every character of a word the same rectangle.
-    /// Divide only that shared span among its characters.
     nonisolated func estimatedCharacterBoxes() -> [CGRect] {
         let boxes = characterBoxes()
         var characters: [CGRect] = []
@@ -543,6 +477,5 @@ extension TextRecognizer.Fragment {
 }
 
 private extension Character {
-    /// Equal for the same character in another width, such as "(" and "（".
     nonisolated var key: String { String(self).precomposedStringWithCompatibilityMapping.lowercased() }
 }

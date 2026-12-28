@@ -161,9 +161,6 @@ struct PreferencesTests {
         )
         model.launchAtLoginError = "An earlier attempt failed"
 
-        // The drive is unplugged, so saves fall back to the Desktop, the
-        // login item is turned off in System Settings, and recording format and
-        // audio were changed from the recording bar.
         system.saveDirectory = Preferences.desktopDirectory
         system.launchAtLogin = false
         system.recordingFormat = .gif
@@ -177,8 +174,6 @@ struct PreferencesTests {
         #expect(model.launchAtLoginError == nil)
     }
 
-    // MARK: - Helpers
-
     private final class FakeSettings {
         var saveDirectory = Preferences.desktopDirectory
         var launchAtLogin = false
@@ -186,8 +181,6 @@ struct PreferencesTests {
         var recordingAudio = RecordingAudio.none
     }
 
-    /// A settings store used by one test only, so nothing here touches the
-    /// real settings of the app.
     private func makeDefaults() -> UserDefaults {
         let name = "pashari-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -196,9 +189,6 @@ struct PreferencesTests {
     }
 
     private func makeFolder() throws -> URL {
-        // Resolving symlinks makes the path comparable: on macOS the
-        // temporary directory is reached through a symlink (/var to
-        // /private/var).
         let url = FileManager.default.temporaryDirectory
             .appending(path: "pashari-tests-\(UUID().uuidString)")
             .resolvingSymlinksInPath()

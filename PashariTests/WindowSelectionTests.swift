@@ -23,7 +23,6 @@ struct ScreenGeometryTests {
     }
 
     @Test func handlesADisplayAboveThePrimaryOne() {
-        // In top-left coordinates a display above the primary has negative y.
         let rect = CGRect(x: 0, y: -900, width: 100, height: 100)
 
         let flipped = ScreenGeometry.flipped(rect, primaryScreenHeight: 1000)
@@ -34,7 +33,6 @@ struct ScreenGeometryTests {
 
 @MainActor
 struct WindowSelectionTests {
-    // Front to back: a small window overlapping a larger one.
     private let frames = [
         CGRect(x: 100, y: 100, width: 200, height: 200),
         CGRect(x: 0, y: 0, width: 600, height: 400),
@@ -211,12 +209,10 @@ struct SpaceChangeObserverTests {
 
         observer.stop()
         postSpaceChange()
-        // Long enough for a call that should not come to arrive.
         try await Task.sleep(for: .milliseconds(100))
         #expect(counter.value == 1)
     }
 
-    /// Only this test process hears it; the real Spaces are left alone.
     private func postSpaceChange() {
         NSWorkspace.shared.notificationCenter.post(
             name: NSWorkspace.activeSpaceDidChangeNotification,

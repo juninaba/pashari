@@ -22,14 +22,11 @@ struct CutoutEdgeTests {
         let before = pixels(of: image), after = pixels(of: result)
         #expect(after[100 * 240 + 120] == before[100 * 240 + 120])
         #expect(after[0] == .zero)
-        // The red is 26 of 255 green all over. More would be the background.
         let greenest = after.filter { $0.w > 25 }.map { Int($0.y) * 255 / Int($0.w) }.max()
         #expect(try #require(greenest) < 60)
         #expect(after.contains { $0.w > 25 && $0.w < 230 }, "The edge stays soft")
     }
 
-    /// The thin part is all edge. Seen from the large orange part, brown on
-    /// black looks like orange that is mostly transparent.
     @Test func aThinPartInAnotherColourKeepsItsExactColour() throws {
         let body = CGPath(rect: CGRect(x: 20, y: 20, width: 100, height: 160), transform: nil)
         let strap = CGPath(rect: CGRect(x: 120, y: 98, width: 90, height: 2), transform: nil)
@@ -61,7 +58,6 @@ struct CutoutEdgeTests {
         return context.makeImage()!
     }
 
-    /// Soft-edged like Vision's masks, and a little wider than the shapes.
     private func mask(of paths: [CGPath]) -> CVPixelBuffer {
         let context = makeContext()
         for width in stride(from: 5.0, through: 0, by: -1) {
@@ -104,13 +100,11 @@ struct CutoutEdgeTests {
 
 @MainActor
 struct SubjectReviewTests {
-    /// The left half of the picture, a wide gap, and a small box on the right.
     private let outlines = [
         CGPath(rect: CGRect(x: 0, y: 0, width: 0.5, height: 1), transform: nil),
         CGPath(rect: CGRect(x: 0.75, y: 0.5, width: 0.25, height: 0.5), transform: nil),
     ]
 
-    /// 200 by 100 points, cropped to 100 by 50 at (40, 20).
     private func makeEditor(
         playCutoutSound: @escaping @MainActor () -> Void = {}
     ) -> AnnotationEditorWindowController {
@@ -145,7 +139,6 @@ struct SubjectReviewTests {
         #expect(model.subjectReview?.selected == [0, 1])
         #expect(!model.isBusy && !model.screenshot.isCutout && sounds == 0)
         #expect(editor.window.firstResponder === editor.canvas)
-        // Nothing else may start or change until the choice is made.
         #expect(model.redactionSource != nil)
         #expect(model.startSmartRedaction() == nil)
         #expect(editor.removeBackground() == nil)

@@ -1,14 +1,12 @@
 import Accelerate
 import CoreGraphics
 
-/// One pixel of an image, counted from its top-left corner.
 struct PixelPoint: Hashable {
     var x: Int
     var y: Int
 }
 
 extension CGRect {
-    /// The whole pixels from `a` to `b`, both included.
     init(pixelsFrom a: PixelPoint, to b: PixelPoint) {
         self.init(
             x: min(a.x, b.x),
@@ -19,10 +17,7 @@ extension CGRect {
     }
 }
 
-/// Reads colours from an image. Only the pixels asked for are converted to
-/// sRGB, so a tall scroll capture takes no second copy in memory.
 struct PixelSampler {
-    /// Pixels on each side of the middle one that count as nearby.
     static let nearbyRadius = 7
 
     let image: CGImage
@@ -31,7 +26,6 @@ struct PixelSampler {
         CGRect(x: 0, y: 0, width: image.width, height: image.height)
     }
 
-    /// The nearest pixel inside the image.
     func clamped(_ point: PixelPoint) -> PixelPoint {
         PixelPoint(
             x: min(max(point.x, 0), image.width - 1),
@@ -39,8 +33,6 @@ struct PixelSampler {
         )
     }
 
-    /// The square of pixels around `point` that counts as nearby. It can
-    /// reach past the edges of the image.
     static func nearby(_ point: PixelPoint) -> CGRect {
         CGRect(
             x: point.x - nearbyRadius,
@@ -50,13 +42,10 @@ struct PixelSampler {
         )
     }
 
-    /// The part of the image in `rect`, one pixel each. What lies outside
-    /// the image is transparent.
     func magnified(_ rect: CGRect) -> CGImage? {
         guard let context = Self.makeContext(width: Int(rect.width), height: Int(rect.height)) else { return nil }
         let inside = rect.intersection(bounds)
         guard !inside.isEmpty, let part = image.cropping(to: inside) else { return nil }
-        // Core Graphics counts from the bottom.
         context.draw(
             part,
             in: CGRect(
@@ -66,13 +55,10 @@ struct PixelSampler {
         return context.makeImage()
     }
 
-    /// Returns nil for a transparent pixel, or one outside the image.
     func color(at point: PixelPoint) -> PickedColor? {
         average(in: CGRect(pixelsFrom: point, to: point))
     }
 
-    /// The average of the sRGB values, as in image editors. See-through
-    /// pixels count for as much as they show.
     func average(in rect: CGRect) -> PickedColor? {
         var sums = [Double](repeating: 0, count: 4)
         var count = 0
@@ -83,8 +69,6 @@ struct PixelSampler {
                 width: vImagePixelCount(strip.width),
                 rowBytes: strip.bytesPerRow
             )
-            // How often each value occurs in each channel. From that the
-            // sums are exact, and the slow part is left to Accelerate.
             var histogram = [vImagePixelCount](repeating: 0, count: 4 * 256)
             histogram.withUnsafeMutableBufferPointer { bins in
                 var channels: [UnsafeMutablePointer<vImagePixelCount>?] = (0..<4).map { bins.baseAddress! + $0 * 256 }
@@ -102,10 +86,6 @@ struct PixelSampler {
         return PickedColor(premultipliedRed: mean[0], green: mean[1], blue: mean[2], alpha: mean[3])
     }
 
-    /// The opaque pixel with the lowest luminance, and of equally dark ones
-    /// the nearest to `point`. The strokes of dark text fade out at their
-    /// edges, so the darkest pixel has the text's real colour. See-through
-    /// pixels are left out: a window's shadow would always win.
     func darkest(in rect: CGRect, near point: PixelPoint) -> (color: PickedColor, point: PixelPoint)? {
         var best: (color: PickedColor, point: PixelPoint)?
         var bestLuminance = Float.infinity
@@ -138,9 +118,6 @@ struct PixelSampler {
         return best
     }
 
-    // MARK: - Reading pixels
-
-    /// What each value of a channel adds to the luminance (WCAG 2).
     private static let redLuminance = luminance(weight: 0.2126)
     private static let greenLuminance = luminance(weight: 0.7152)
     private static let blueLuminance = luminance(weight: 0.0722)
@@ -153,7 +130,6 @@ struct PixelSampler {
         }
     }
 
-    /// Rows of pixels as red, green, blue and alpha, multiplied by the alpha.
     private struct Strip {
         let x: Int
         let y: Int
@@ -165,7 +141,6 @@ struct PixelSampler {
 
     private static let pixelsPerStrip = 1_000_000
 
-    /// Goes through the part of `rect` inside the image a few rows at a time.
     private func forEachStrip(in rect: CGRect, _ body: (Strip) -> Void) {
         let area = rect.intersection(bounds)
         guard !area.isEmpty else { return }
@@ -178,8 +153,6 @@ struct PixelSampler {
             let height = min(rowsPerStrip, Int(area.maxY) - top)
             let rows = CGRect(x: Int(area.minX), y: top, width: width, height: height)
             guard let part = image.cropping(to: rows) else { return }
-            // The first row of the bitmap is the top one, which Core
-            // Graphics counts as the last.
             context.draw(part, in: CGRect(x: 0, y: rowsPerStrip - height, width: width, height: height))
             body(
                 Strip(
@@ -191,8 +164,6 @@ struct PixelSampler {
         }
     }
 
-    /// Drawing into it converts the image's colours, those of the display it
-    /// was captured from, to sRGB.
     private static func makeContext(width: Int, height: Int) -> CGContext? {
         let context = CGContext(
             data: nil,
@@ -203,8 +174,6 @@ struct PixelSampler {
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )
-        // Replace what the strip before left, also where the image is
-        // transparent.
         context?.setBlendMode(.copy)
         context?.interpolationQuality = .none
         return context

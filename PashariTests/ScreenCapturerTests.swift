@@ -4,8 +4,6 @@ import Testing
 
 @testable import Pashari
 
-/// These open real windows and ask ScreenCaptureKit about them, so they run
-/// only where Pashari has the Screen Recording permission.
 @MainActor
 @Suite(.enabled(if: CGPreflightScreenCaptureAccess(), "needs the Screen Recording permission"))
 struct ScreenCapturerTests {
@@ -31,8 +29,6 @@ struct ScreenCapturerTests {
         let picked = try #require(windows.first { $0.windowID == CGWindowID(window.windowNumber) })
         let screenshot = try await ScreenCapturer.captureWindow(picked)
 
-        // The picture is the window, not the whole screen. ScreenCaptureKit
-        // trims a few points off the edges of the frame, so compare loosely.
         #expect(abs(screenshot.pointSize.width - window.frame.width) <= 8)
         #expect(abs(screenshot.pointSize.height - window.frame.height) <= 8)
         let frame = try #require(screenshot.screenFrame)
@@ -69,7 +65,6 @@ struct ScreenCapturerTests {
         defer { bar.orderOut(nil) }
         let id = CGWindowID(bar.windowNumber)
 
-        // It is listed a moment after it comes on screen.
         var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         var attempts = 1
         while !content.windows.contains(where: { $0.windowID == id }), attempts < 50 {
@@ -103,8 +98,6 @@ struct ScreenCapturerTests {
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.orderFrontRegardless()
 
-        // The window comes on screen a moment later, once the main thread is
-        // free to finish showing it, so wait for that.
         let id = CGWindowID(window.windowNumber)
         for _ in 0..<100 {
             let onScreen = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
