@@ -39,7 +39,6 @@ struct ShortcutConflictHelp: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Open Keyboard Settings", action: conflicts.openMacOSShortcuts)
-                    .buttonStyle(PillButtonStyle(isProminent: false))
                     .fixedSize()
             }
             .padding(.vertical, SettingsRowStyle.verticalPadding)
