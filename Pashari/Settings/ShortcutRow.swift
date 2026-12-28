@@ -32,9 +32,11 @@ struct ShortcutRow: View {
 /// Under the rows: what to do about shortcuts macOS uses too.
 struct ShortcutConflictHelp: View {
     let conflicts: ShortcutConflicts
+    /// The shortcuts in the rows above.
+    var names = Hotkeys.names
 
     var body: some View {
-        if !conflicts.names.isEmpty {
+        if !conflicts.names.isDisjoint(with: names) {
             Divider()
             HStack(spacing: 12) {
                 Text("Turn them off in macOS, or choose other keys here.")

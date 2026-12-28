@@ -169,6 +169,11 @@ struct FirstLaunchGuideTests {
         }
 
         #expect(!system.isWaitingForSettings)
+        // Nor does the guide come back from a visit for something else.
+        guide.window?.orderOut(nil)
+        guide.appDidActivate(SystemSettingsWindow.bundleIdentifier, isOrdinary: true)
+        guide.appDidActivate("com.apple.finder", isOrdinary: true)
+        #expect(guide.window?.isVisible != true)
     }
 
     @Test func afterReopeningForThePermissionTheGuideGoesOnWithTheShortcuts() {

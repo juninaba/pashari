@@ -19,6 +19,7 @@ struct FirstLaunchGuideView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var isTitleFocused: Bool
+    @State private var areaShortcut = KeyboardShortcuts.Name.captureArea.shortcut
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,6 +32,9 @@ struct FirstLaunchGuideView: View {
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in onResize() }
+        .onReceive(NotificationCenter.default.publisher(for: ShortcutConflicts.shortcutDidChange)) { _ in
+            areaShortcut = KeyboardShortcuts.Name.captureArea.shortcut
+        }
         // VoiceOver starts each step at its title.
         .onChange(of: model.step) { isTitleFocused = true }
     }
@@ -105,7 +109,9 @@ struct FirstLaunchGuideView: View {
                 ShortcutRow(title: "Capture Window", name: .captureWindow, conflicts: conflicts)
                 Divider()
                 ShortcutRow(title: "Capture Fullscreen", name: .captureFullscreen, conflicts: conflicts)
-                ShortcutConflictHelp(conflicts: conflicts)
+                ShortcutConflictHelp(
+                    conflicts: conflicts, names: [.captureArea, .captureWindow, .captureFullscreen]
+                )
             }
             .labeledContentStyle(SettingsRowStyle())
         } buttons: {
@@ -118,8 +124,9 @@ struct FirstLaunchGuideView: View {
 
     private var capture: some View {
         step("Take your first screenshot") {
-            if let shortcut = areaShortcut {
-                Text("Press \(shortcut) and drag over part of the screen. The picture lands in the bottom-left corner.")
+            // The keys do not help when macOS may take them first.
+            if let areaShortcut, !conflicts.names.contains(.captureArea) {
+                Text("Press \(areaShortcut.description) and drag over part of the screen. The picture lands in the bottom-left corner.")
             } else {
                 Text("Click the button and drag over part of the screen. The picture lands in the bottom-left corner.")
             }
@@ -141,11 +148,6 @@ struct FirstLaunchGuideView: View {
                 .buttonStyle(PillButtonStyle(isProminent: true))
                 .keyboardShortcut(.defaultAction)
         }
-    }
-
-    /// Nil when the user has cleared it, or macOS may take the keys first.
-    private var areaShortcut: String? {
-        conflicts.names.contains(.captureArea) ? nil : KeyboardShortcuts.Name.captureArea.shortcut?.description
     }
 
     private func step(

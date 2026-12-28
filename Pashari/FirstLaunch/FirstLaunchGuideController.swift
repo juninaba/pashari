@@ -54,7 +54,7 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         self.environment = environment
         self.conflicts = conflicts
         super.init()
-        conflicts.isShown = { [weak self] in self?.model.step == .shortcuts && self?.window != nil }
+        conflicts.isShown = { [weak self] in self?.window != nil }
         conflicts.onOpenMacOSShortcuts = { [weak self] in self?.trip = .sent }
     }
 
@@ -137,10 +137,12 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
     }
 
     private func leavePermissionStep() {
-        // Its card would come up when the user opens System Settings for
-        // something else.
-        if model.step == .permission {
-            environment.stopAskingForPermission()
+        guard model.step == .permission else { return }
+        // The card, and then the guide, would come up when the user opens
+        // System Settings for something else.
+        environment.stopAskingForPermission()
+        if trip == .sent {
+            trip = .none
         }
     }
 
