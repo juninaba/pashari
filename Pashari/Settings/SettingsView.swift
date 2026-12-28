@@ -74,24 +74,16 @@ struct SettingsView: View {
 
     private var generalSection: some View {
         section("General") {
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle(isOn: $model.launchAtLogin) {
-                    Text("Launch at login")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .tint(EditorStyle.accent)
+            SettingsSwitch("Launch at login", isOn: $model.launchAtLogin)
                 .onChange(of: model.launchAtLogin) { _, newValue in
                     setLaunchAtLogin(newValue)
                 }
-                if let launchAtLoginError = model.launchAtLoginError {
-                    Text(launchAtLoginError)
-                        .font(.footnote)
-                        .foregroundStyle(Self.errorRed)
-                }
+            if let launchAtLoginError = model.launchAtLoginError {
+                Text(launchAtLoginError)
+                    .font(.footnote)
+                    .foregroundStyle(Self.errorRed)
+                    .padding(.bottom, SettingsRowStyle.verticalPadding)
             }
-            .padding(.vertical, SettingsRowStyle.verticalPadding)
 
             Divider()
 
@@ -130,18 +122,11 @@ struct SettingsView: View {
 
             Divider()
 
-            Toggle(isOn: $model.playsCutoutSound) {
-                Text("Background removal sound")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .tint(EditorStyle.accent)
-            .padding(.vertical, SettingsRowStyle.verticalPadding)
-            .onChange(of: model.playsCutoutSound) { _, newValue in
-                Preferences.setPlaysCutoutSound(newValue)
-                if newValue { CutoutSound.play() }
-            }
+            SettingsSwitch("Background removal sound", isOn: $model.playsCutoutSound)
+                .onChange(of: model.playsCutoutSound) { _, newValue in
+                    Preferences.setPlaysCutoutSound(newValue)
+                    if newValue { CutoutSound.play() }
+                }
 
             Divider()
 
@@ -180,33 +165,19 @@ struct SettingsView: View {
 
             Divider()
 
-            Toggle(isOn: Binding(
+            SettingsSwitch("System audio", isOn: Binding(
                 get: { model.recordingFormat.supportsAudio && model.recordingAudio.systemAudio },
                 set: { setRecordSystemAudio($0) }
-            )) {
-                Text("System audio")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .tint(EditorStyle.accent)
+            ))
             .disabled(!model.recordingFormat.supportsAudio)
-            .padding(.vertical, SettingsRowStyle.verticalPadding)
 
             Divider()
 
-            Toggle(isOn: Binding(
+            SettingsSwitch("Microphone", isOn: Binding(
                 get: { model.recordingFormat.supportsAudio && model.recordingAudio.microphone },
                 set: { setRecordMicrophone($0) }
-            )) {
-                Text("Microphone")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-            .tint(EditorStyle.accent)
+            ))
             .disabled(model.isRequestingMicrophonePermission || !model.recordingFormat.supportsAudio)
-            .padding(.vertical, SettingsRowStyle.verticalPadding)
         }
     }
 
@@ -318,6 +289,47 @@ struct SettingsRowStyle: LabeledContentStyle {
         }
         .labeledContentStyle(.automatic)
         .padding(.vertical, Self.verticalPadding)
+    }
+}
+
+private struct SettingsSwitch: View {
+    let title: LocalizedStringKey
+    @Binding var isOn: Bool
+
+    init(_ title: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.title = title
+        _isOn = isOn
+    }
+
+    var body: some View {
+        // A switch lays itself out as a LabeledContent, so the style also gives
+        // the row its padding.
+        Toggle(title, isOn: $isOn)
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .tint(EditorStyle.accent)
+            .labeledContentStyle(SettingsSwitchRowStyle())
+    }
+}
+
+/// The system draws the track of a switch that is off so faintly that it nearly
+/// vanishes on the card, so a darker one lies behind it.
+private struct SettingsSwitchRowStyle: LabeledContentStyle {
+    private static let track = Color(nsColor: EditorStyle.dynamic(
+        light: NSColor(srgbRed: 158 / 255, green: 154 / 255, blue: 146 / 255, alpha: 1),
+        dark: NSColor(srgbRed: 112 / 255, green: 110 / 255, blue: 107 / 255, alpha: 1)
+    ))
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        LabeledContent {
+            configuration.content
+                .background(Capsule().fill(Self.track).opacity(isEnabled ? 1 : 0))
+        } label: {
+            configuration.label
+        }
+        .labeledContentStyle(SettingsRowStyle())
     }
 }
 
