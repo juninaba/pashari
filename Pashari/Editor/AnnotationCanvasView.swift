@@ -13,7 +13,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private var dragStart: CGPoint?
 
     private var moveStart: CGPoint?
-    private var moveOffset = CGSize.zero
+    private var moveOffset: CGSize?
 
     private var isPossiblyClick = false
     private static let clickSlop: CGFloat = 3
@@ -143,7 +143,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
             }
             if let activeResize, annotation.id == activeResize.original.id {
                 annotations.append(Self.isLargeEnough(activeResize.current.shape) ? activeResize.current : annotation)
-            } else if annotation.id == model.selectedID, moveOffset != .zero {
+            } else if annotation.id == model.selectedID, let moveOffset {
                 annotations.append(annotation.translated(by: moveOffset))
             } else {
                 annotations.append(annotation)
@@ -152,20 +152,23 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if let draft, Self.isLargeEnough(draft.shape) {
             annotations.append(draft)
         }
+        let selected = annotations.first { $0.id == model.selectedID }
+        let heldRedaction = takeHeldRedaction(from: &annotations)
         AnnotationRenderer.draw(
             annotations,
             over: model.screenshot,
             blurPatches: model.blurPatches(for: annotations),
             in: context
         )
+        if let heldRedaction {
+            drawSeeThroughRedaction(heldRedaction, in: context)
+        }
 
         if let review = model.redactionReview {
             drawRedactionReview(review, in: context)
         } else if let review = model.subjectReview {
             drawSubjectReview(review, in: context)
-        } else if model.editingTextID == nil,
-                  let selected = annotations.first(where: { $0.id == model.selectedID })
-        {
+        } else if model.editingTextID == nil, let selected {
             if model.tool == .select {
                 drawSelection(for: selected, in: context)
             } else {
@@ -195,6 +198,34 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         CGRect(x: 8, y: 8, width: 8, height: 8).fill()
         return true
     })
+
+    /// Drawn here, not by AnnotationRenderer: exports use that too, and a
+    /// redaction in an export must never be see-through.
+    private func drawSeeThroughRedaction(_ rect: CGRect, in context: CGContext) {
+        let unit = 1 / zoomScale
+        context.saveGState()
+        context.setFillColor(NSColor.black.withAlphaComponent(0.5).cgColor)
+        context.fill(rect)
+        context.setStrokeColor(NSColor.white.cgColor)
+        context.setLineWidth(unit)
+        context.stroke(rect.insetBy(dx: -unit / 2, dy: -unit / 2))
+        context.restoreGState()
+    }
+
+    private func takeHeldRedaction(from annotations: inout [Annotation]) -> CGRect? {
+        let heldID: UUID? = if let draft {
+            draft.id
+        } else if let activeResize {
+            activeResize.didDrag ? activeResize.original.id : nil
+        } else {
+            moveOffset == nil ? nil : model.selectedID
+        }
+        guard let index = annotations.firstIndex(where: { $0.id == heldID }),
+              case .redaction(let rect) = annotations[index].shape
+        else { return nil }
+        annotations.remove(at: index)
+        return rect
+    }
 
     private func drawRedactionReview(_ review: RedactionReview, in context: CGContext) {
         let unit = 1 / zoomScale
@@ -468,7 +499,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         cropDraft = nil
         dragStart = nil
         moveStart = nil
-        moveOffset = .zero
+        moveOffset = nil
         isPossiblyClick = false
         activeResize = nil
 
@@ -679,7 +710,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         guard activeResize != nil || moveStart != nil else { return }
         activeResize = nil
         moveStart = nil
-        moveOffset = .zero
+        moveOffset = nil
         isPossiblyClick = false
         needsDisplay = true
         updateCursorForCurrentPointer()

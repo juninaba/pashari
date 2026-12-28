@@ -337,7 +337,7 @@ struct AnnotationCanvasViewTests {
         if redo { harness.canvas.redo(nil) } else { harness.canvas.undo(nil) }
 
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
-        #expect(harness.renderedPixel(at: CGPoint(x: 16, y: 16)) == black)
+        #expect(harness.renderedPixel(at: CGPoint(x: 16, y: 16)).isSeeThroughBlue)
         harness.mouseDragged(to: CGPoint(x: 36, y: 30))
         harness.mouseUp(at: CGPoint(x: 36, y: 30))
         let output = try harness.model.flattened()
@@ -355,8 +355,7 @@ struct AnnotationCanvasViewTests {
         #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 21)) == .blue)
 
         harness.mouseDragged(to: CGPoint(x: 60, y: 30))
-        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
-        #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 25)) == black)
+        #expect(harness.renderedPixel(at: CGPoint(x: 35, y: 25)).isSeeThroughBlue)
         harness.canvas.finishEditing()
         #expect(harness.shapes == [.redaction(CGRect(x: 10, y: 20, width: 50, height: 10))])
     }
@@ -383,8 +382,7 @@ struct AnnotationCanvasViewTests {
 
         harness.mouseDown(at: CGPoint(x: 60, y: 30))
         harness.mouseDragged(to: CGPoint(x: 18, y: 55))
-        let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
-        #expect(harness.renderedPixel(at: CGPoint(x: 21, y: 45)) == black)
+        #expect(harness.renderedPixel(at: CGPoint(x: 21, y: 45)).isSeeThroughBlue)
         harness.canvas.finishEditing()
         #expect(harness.shapes == [.redaction(CGRect(x: 20, y: 10, width: 3, height: 45))])
     }
@@ -591,8 +589,11 @@ struct EditorWindowTests {
         let toolbar = try #require(
             editor.window.contentView?.subviews.first { $0 is NSHostingView<EditorToolbarView> }
         )
-        #expect(toolbar.frame.width >= toolbar.fittingSize.width - 0.5)
-        #expect(editor.window.contentMinSize.width >= toolbar.fittingSize.width - 0.5)
+        for tool in EditorTool.allCases {
+            editor.model.tool = tool
+            #expect(toolbar.frame.width >= toolbar.fittingSize.width - 0.5)
+            #expect(editor.window.contentMinSize.width >= toolbar.fittingSize.width - 0.5)
+        }
     }
 
     @Test func thePrintKeepsItsPaperBorderAroundACroppedPicture() throws {

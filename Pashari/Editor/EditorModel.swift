@@ -82,23 +82,20 @@ final class EditorModel {
 
     var displayedColor: AnnotationColor? {
         if let editingText { return editingText.color }
-        if let selected = styledAnnotation {
-            return selected.supportsStyle ? selected.color : nil
-        }
-        return color
+        guard canEditStyle else { return nil }
+        return styledAnnotation?.color ?? color
     }
 
     var displayedSize: StrokeSize? {
         if let editingText { return editingText.size }
-        if let selected = styledAnnotation {
-            return selected.supportsStyle ? selected.size : nil
-        }
-        return size
+        guard canEditStyle else { return nil }
+        return styledAnnotation?.size ?? size
     }
 
     var canEditStyle: Bool {
         if editingText != nil { return true }
-        return styledAnnotation?.supportsStyle ?? true
+        if let selected = styledAnnotation { return selected.supportsStyle }
+        return tool == .select || tool.group == .draw
     }
 
     private struct TypingUndoState: Equatable {
@@ -231,10 +228,12 @@ final class EditorModel {
         redactionTask = Task { [weak self] in
             let review: RedactionReview
             do {
-                let boxes = try await search.find(in: image, visibleRect: crop, excluding: existing)
-                review = boxes.isEmpty
-                    ? RedactionReview(message: String(localized: "No new matches found. Check the image before sharing."))
-                    : RedactionReview(boxes: boxes)
+                let found = try await search.find(in: image, visibleRect: crop, excluding: existing)
+                review = RedactionReview(
+                    terms: found.terms,
+                    boxes: found.boxes,
+                    message: found.boxes.isEmpty ? String(localized: "Check the image before sharing.") : nil
+                )
             } catch SmartRedaction.SearchError.noSourceText {
                 review = RedactionReview(message: String(localized: "No text found under the redaction"))
             } catch {
@@ -278,26 +277,24 @@ final class EditorModel {
     }
 
     func chooseColor(_ newColor: AnnotationColor) {
-        guard canEdit else { return }
+        guard canEdit, canEditStyle else { return }
         if editingText != nil {
             useForNewMarks(newColor)
             return
         }
-        if let selected = styledAnnotation {
-            guard selected.supportsStyle else { return }
+        if styledAnnotation != nil {
             updateSelected { $0.color = newColor }
         }
         useForNewMarks(newColor)
     }
 
     func chooseSize(_ newSize: StrokeSize) {
-        guard canEdit else { return }
+        guard canEdit, canEditStyle else { return }
         if editingText != nil {
             useForNewMarks(newSize)
             return
         }
-        if let selected = styledAnnotation {
-            guard selected.supportsStyle else { return }
+        if styledAnnotation != nil {
             updateSelected { $0.size = newSize }
         }
         useForNewMarks(newSize)
