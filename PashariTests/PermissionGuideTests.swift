@@ -85,9 +85,10 @@ struct PermissionGuideTests {
         var isFrontmost = true
         var isGranted = false
         var now = ContinuousClock.now
+        var openings = 0
         lazy var controller = PermissionGuideController(
             environment: .init(
-                openSettings: {},
+                openSettings: { [unowned self] in openings += 1 },
                 settingsFrame: { [unowned self] in frame },
                 isSettingsRunning: { [unowned self] in isRunning },
                 isSettingsFrontmost: { [unowned self] in isFrontmost },
@@ -127,6 +128,26 @@ struct PermissionGuideTests {
         system.isFrontmost = true
         guide.update()
         #expect(guide.isVisible)
+    }
+
+    @Test func theGuideCanWaitForSystemSettingsWithoutOpeningIt() {
+        let system = FakeSystem()
+        let guide = system.controller
+        defer { guide.close() }
+        system.isFrontmost = false
+
+        guide.show(openingSettings: false)
+        guide.update()
+        #expect(guide.isActive && !guide.isVisible)
+        #expect(system.openings == 0)
+
+        system.isFrontmost = true
+        system.frame = settings
+        guide.update()
+        #expect(guide.isVisible)
+
+        guide.show()
+        #expect(system.openings == 1)
     }
 
     @Test func theGuideEndsOnceThePermissionIsThere() {

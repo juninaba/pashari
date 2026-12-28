@@ -8,6 +8,7 @@ struct SettingsView: View {
     private static let windowWidth: CGFloat = 840
 
     @Bindable var model: SettingsModel
+    var conflicts = ShortcutConflicts()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -195,12 +196,12 @@ struct SettingsView: View {
             shortcutRecorder("Record Window", name: .recordWindow)
             Divider()
             shortcutRecorder("Record Fullscreen", name: .recordFullscreen)
+            ShortcutConflictHelp(conflicts: conflicts)
         }
     }
 
     private func shortcutRecorder(_ title: LocalizedStringKey, name: KeyboardShortcuts.Name) -> some View {
-        KeyboardShortcuts.Recorder(title, name: name)
-            .shortcutValidation { Hotkeys.validate($0, for: name) }
+        ShortcutRow(title: title, name: name, conflicts: conflicts)
     }
 
     private func section<Content: View>(
@@ -275,37 +276,7 @@ struct SettingsView: View {
     }
 }
 
-/// Sits in the title bar, beside the window buttons.
-struct SettingsHeader: View {
-    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                // VoiceOver already reads this as the window's title.
-                Text("Pashari Settings")
-                    .font(.system(size: 13, weight: .semibold))
-                    .accessibilityHidden(true)
-                if let version = Self.version {
-                    Text("Version \(version)")
-                        .font(.system(size: 11))
-                        .foregroundStyle((colorScheme == .dark ? Color.white : .black).opacity(0.6))
-                }
-            }
-        }
-        .padding(.leading, 8)
-        .fixedSize()
-    }
-}
-
-private struct SettingsRowStyle: LabeledContentStyle {
+struct SettingsRowStyle: LabeledContentStyle {
     static let verticalPadding: CGFloat = 9
 
     func makeBody(configuration: Configuration) -> some View {
@@ -320,7 +291,7 @@ private struct SettingsRowStyle: LabeledContentStyle {
     }
 }
 
-private struct SettingsCard: View {
+struct SettingsCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: ThumbnailStyle.cornerRadius, style: .continuous)
         shape
@@ -330,7 +301,7 @@ private struct SettingsCard: View {
     }
 }
 
-private struct SettingsDesk: NSViewRepresentable {
+struct SettingsDesk: NSViewRepresentable {
     func makeNSView(context: Context) -> EditorDeskView {
         EditorDeskView()
     }

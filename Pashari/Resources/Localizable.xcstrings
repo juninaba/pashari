@@ -21,6 +21,36 @@
         }
       }
     },
+    "Allow screen recording" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面収録を許可する"
+          }
+        }
+      }
+    },
+    "Allow…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可する…"
+          }
+        }
+      }
+    },
+    "Already on? Reopen Pashari" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンにしたのに進まないときは、Pashariを開き直す"
+          }
+        }
+      }
+    },
     "Annotate" : {
       "localizations" : {
         "ja" : {
@@ -141,6 +171,16 @@
         }
       }
     },
+    "Capture from any app" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "どのアプリからでも撮れます"
+          }
+        }
+      }
+    },
     "Capture Fullscreen" : {
       "localizations" : {
         "ja" : {
@@ -221,6 +261,16 @@
         }
       }
     },
+    "Click the button and drag over part of the screen. The picture lands in the bottom-left corner." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下のボタンを押して、画面の一部をドラッグします。\n撮った1枚は左下に現れます。"
+          }
+        }
+      }
+    },
     "Click the picture to copy a color" : {
       "localizations" : {
         "ja" : {
@@ -277,6 +327,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "色を読み取れませんでした"
+          }
+        }
+      }
+    },
+    "Continue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続ける"
           }
         }
       }
@@ -491,6 +551,16 @@
         }
       }
     },
+    "Everything else is under %@ in the menu bar. If you can’t see it, open Pashari again after this guide for Settings." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの機能はメニューバーの%@から使えます。\n見えないときは、案内のあとPashariをもう一度開くと設定が出ます。"
+          }
+        }
+      }
+    },
     "Film camera" : {
       "localizations" : {
         "ja" : {
@@ -637,6 +707,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "直線"
+          }
+        }
+      }
+    },
+    "macOS asks you to allow this before Pashari can take screenshots. They stay on this Mac." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを撮るには、macOSの許可が必要です。\n撮った画像はこのMacの中だけに残ります。"
+          }
+        }
+      }
+    },
+    "macOS uses these keys too" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOSも同じキーを使っています"
           }
         }
       }
@@ -821,6 +911,16 @@
         }
       }
     },
+    "Open Keyboard Settings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボード設定を開く"
+          }
+        }
+      }
+    },
     "Open Save Folder" : {
       "localizations" : {
         "ja" : {
@@ -957,6 +1057,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "録画を再生"
+          }
+        }
+      }
+    },
+    "Press %@ and drag over part of the screen. The picture lands in the bottom-left corner." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を押して、画面の一部をドラッグします。\n撮った1枚は左下に現れます。"
           }
         }
       }
@@ -1311,6 +1421,16 @@
         }
       }
     },
+    "Step %lld of %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lldステップ中%1$lld番目"
+          }
+        }
+      }
+    },
     "Stop" : {
       "localizations" : {
         "ja" : {
@@ -1367,6 +1487,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "システム音声：オン"
+          }
+        }
+      }
+    },
+    "Take a Screenshot" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撮ってみる"
+          }
+        }
+      }
+    },
+    "Take your first screenshot" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最初の1枚を撮る"
           }
         }
       }
@@ -1671,6 +1811,16 @@
         }
       }
     },
+    "Turn on Pashari in System Settings. If macOS reopens Pashari, you’ll continue from here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム設定でPashariをオンにしてください。\n開き直すことになっても、続きから始まります。"
+          }
+        }
+      }
+    },
     "Turn on Pashari under Privacy & Security > Microphone in System Settings." : {
       "localizations" : {
         "ja" : {
@@ -1687,6 +1837,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "システム設定の「プライバシーとセキュリティ」>「マイク」でPashariをオンにするか、マイクなしで録画を続けてください。"
+          }
+        }
+      }
+    },
+    "Turn them off in macOS, or choose other keys here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS側をオフにするか、\n別のキーを選んでください。"
           }
         }
       }
@@ -1741,6 +1901,16 @@
         }
       }
     },
+    "Welcome to Pashari" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pashariへようこそ"
+          }
+        }
+      }
+    },
     "White" : {
       "localizations" : {
         "ja" : {
@@ -1757,6 +1927,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "黄"
+          }
+        }
+      }
+    },
+    "You can change these keys here, or later in Settings." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このキーで撮れます。あとから設定でも変えられます。"
           }
         }
       }

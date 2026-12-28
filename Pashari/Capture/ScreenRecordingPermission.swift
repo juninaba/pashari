@@ -4,12 +4,16 @@ import Foundation
 enum ScreenRecordingPermission {
     private static let hasAskedKey = "hasAskedForScreenRecordingPermission"
 
+    static var isGranted: Bool { CGPreflightScreenCaptureAccess() }
+    static var hasAsked: Bool { UserDefaults.standard.bool(forKey: hasAskedKey) }
+
     static func ensureGranted() -> Bool {
         let defaults = UserDefaults.standard
         var hasAsked = defaults.bool(forKey: hasAskedKey)
         let granted = ensureGranted(
             isGranted: CGPreflightScreenCaptureAccess,
             request: CGRequestScreenCaptureAccess,
+            waitForSettings: { PermissionGuideController.shared.show(openingSettings: false) },
             showInstructions: { PermissionGuideController.shared.show() },
             hasAsked: &hasAsked
         )
@@ -20,6 +24,7 @@ enum ScreenRecordingPermission {
     static func ensureGranted(
         isGranted: () -> Bool,
         request: () -> Bool,
+        waitForSettings: () -> Void,
         showInstructions: () -> Void,
         hasAsked: inout Bool
     ) -> Bool {
@@ -33,6 +38,7 @@ enum ScreenRecordingPermission {
 
         if !hasAsked {
             hasAsked = true
+            waitForSettings()
             return false
         }
         showInstructions()
