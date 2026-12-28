@@ -56,12 +56,17 @@ struct SettingsView: View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 18) {
                 generalSection
+                saveLocationSection
+                soundsSection
                 recordingSection
             }
             .frame(maxWidth: .infinity)
 
-            shortcutsSection
-                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 18) {
+                captureShortcutsSection
+                recordingShortcutsSection
+            }
+            .frame(maxWidth: .infinity)
         }
         .labeledContentStyle(SettingsRowStyle())
     }
@@ -89,7 +94,26 @@ struct SettingsView: View {
 
             Divider()
 
-            LabeledContent("Save to") {
+            LabeledContent("Appearance") {
+                Picker("Appearance", selection: $model.appearance) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Text(appearance.label).tag(appearance)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .onChange(of: model.appearance) { _, newValue in
+                    Preferences.setAppearance(newValue)
+                    newValue.apply()
+                }
+            }
+        }
+    }
+
+    private var saveLocationSection: some View {
+        section("Save Location") {
+            LabeledContent("Screenshots and recordings") {
                 HStack(spacing: 8) {
                     Text(FileManager.default.displayName(atPath: model.saveDirectory.path))
                         .lineLimit(1)
@@ -104,9 +128,11 @@ struct SettingsView: View {
                     .fixedSize()
                 }
             }
+        }
+    }
 
-            Divider()
-
+    private var soundsSection: some View {
+        section("Sounds") {
             LabeledContent("Shutter sound") {
                 Picker("Shutter sound", selection: $model.shutterSound) {
                     ForEach(ShutterSound.allCases) { sound in
@@ -135,23 +161,6 @@ struct SettingsView: View {
             .onChange(of: model.playsCutoutSound) { _, newValue in
                 Preferences.setPlaysCutoutSound(newValue)
                 if newValue { CutoutSound.play() }
-            }
-
-            Divider()
-
-            LabeledContent("Appearance") {
-                Picker("Appearance", selection: $model.appearance) {
-                    ForEach(AppAppearance.allCases) { appearance in
-                        Text(appearance.label).tag(appearance)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .onChange(of: model.appearance) { _, newValue in
-                    Preferences.setAppearance(newValue)
-                    newValue.apply()
-                }
             }
         }
     }
@@ -204,8 +213,8 @@ struct SettingsView: View {
         }
     }
 
-    private var shortcutsSection: some View {
-        section("Shortcuts") {
+    private var captureShortcutsSection: some View {
+        section("Capture Shortcuts") {
             shortcutRecorder("Capture Area", name: .captureArea)
             Divider()
             shortcutRecorder("Capture Window", name: .captureWindow)
@@ -215,7 +224,11 @@ struct SettingsView: View {
             shortcutRecorder("Capture Scrolling Area", name: .captureScrollingArea)
             Divider()
             shortcutRecorder("Capture Text", name: .captureText)
-            Divider()
+        }
+    }
+
+    private var recordingShortcutsSection: some View {
+        section("Recording Shortcuts") {
             shortcutRecorder("Record Area", name: .recordArea)
             Divider()
             shortcutRecorder("Record Window", name: .recordWindow)
@@ -225,8 +238,7 @@ struct SettingsView: View {
     }
 
     private func shortcutRecorder(_ title: LocalizedStringKey, name: KeyboardShortcuts.Name) -> some View {
-        KeyboardShortcuts.Recorder(title, name: name)
-            .shortcutValidation { Hotkeys.validate($0, for: name) }
+        ShortcutRecorder(title: title, name: name)
     }
 
     private func section<Content: View>(

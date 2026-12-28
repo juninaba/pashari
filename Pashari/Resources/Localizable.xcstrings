@@ -161,6 +161,16 @@
         }
       }
     },
+    "Capture Shortcuts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャプチャのショートカット"
+          }
+        }
+      }
+    },
     "Capture Text" : {
       "localizations" : {
         "ja" : {
@@ -1091,6 +1101,16 @@
         }
       }
     },
+    "Recording Shortcuts" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画のショートカット"
+          }
+        }
+      }
+    },
     "Recover unsaved screenshots and recordings?" : {
       "localizations" : {
         "ja" : {
@@ -1211,12 +1231,12 @@
         }
       }
     },
-    "Save to" : {
+    "Save Location" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "スクリーンショットと録画の保存先"
+            "value" : "保存先"
           }
         }
       }
@@ -1227,6 +1247,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存しました"
+          }
+        }
+      }
+    },
+    "Screenshots and recordings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットと録画"
           }
         }
       }
@@ -1271,22 +1301,22 @@
         }
       }
     },
+    "Set Shortcut" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーを設定"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定…"
-          }
-        }
-      }
-    },
-    "Shortcuts" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ショートカット"
           }
         }
       }
@@ -1307,6 +1337,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "小"
+          }
+        }
+      }
+    },
+    "Sounds" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サウンド"
           }
         }
       }

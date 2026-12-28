@@ -1,4 +1,5 @@
 import AppKit
+import KeyboardShortcuts
 import SwiftUI
 import Testing
 
@@ -29,5 +30,32 @@ struct SettingsWindowTests {
         #expect(window.frame.height > shortenedFrame.height)
         #expect(tallDisplay.contains(window.frame))
         #expect(window.frame.maxY == shortenedFrame.maxY)
+    }
+
+    @Test func anEmptyShortcutFieldGoesBackToOurWordsAfterRecording() async throws {
+        let name = KeyboardShortcuts.Name("emptyShortcutFieldTest")
+        let recorder = KeyboardShortcuts.RecorderCocoa(for: name)
+        let observation = recorder.replaceEmptyPlaceholder(with: "Ours")
+        defer { observation.invalidate() }
+        #expect(recorder.placeholderString == "Ours")
+
+        let window = NSWindow(contentRect: recorder.frame, styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(recorder)
+        // Adding the recorder keeps it from taking focus for one turn.
+        try await waitUntil { recorder.canBecomeKeyView }
+
+        #expect(window.makeFirstResponder(recorder))
+        #expect(recorder.placeholderString != "Ours")
+
+        window.makeFirstResponder(nil)
+        try await waitUntil { recorder.placeholderString == "Ours" }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
     }
 }
