@@ -1,21 +1,18 @@
 import AppKit
 
-/// Quits Pashari and opens it again, which can be what a new Screen
-/// Recording permission waits for.
 enum AppRelaunch {
     private static var isWanted = false
 
     static func quitAndReopen() {
         isWanted = true
         NSApp.terminate(nil)
-        // Only reached if the user chose to stay, for unsaved captures.
+        // Only reached if the user cancels quitting.
         isWanted = false
     }
 
-    /// Called at the very end. A second Pashari beside this one would share
-    /// its shortcuts, so a helper waits until this process is gone.
     static func reopenIfWanted() {
         guard isWanted else { return }
+        // A second Pashari would share the shortcuts, so wait until this one is gone.
         let helper = Process()
         helper.executableURL = URL(fileURLWithPath: "/bin/sh")
         helper.arguments = [

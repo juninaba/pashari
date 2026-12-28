@@ -1,11 +1,7 @@
 import KeyboardShortcuts
 import SwiftUI
 
-/// A shortcut on a paper card, in Settings and in the first launch guide. It
-/// says so when macOS uses the same keys, and nothing otherwise.
 struct ShortcutRow: View {
-    /// Deep enough to read on the paper (5.5:1), where the system orange
-    /// is not.
     static let warningColor = Color(red: 150 / 255, green: 84 / 255, blue: 0)
 
     let title: LocalizedStringKey
@@ -29,10 +25,8 @@ struct ShortcutRow: View {
     }
 }
 
-/// Under the rows: what to do about shortcuts macOS uses too.
 struct ShortcutConflictHelp: View {
     let conflicts: ShortcutConflicts
-    /// The shortcuts in the rows above.
     var names = Hotkeys.names
 
     var body: some View {

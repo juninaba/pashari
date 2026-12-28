@@ -32,8 +32,6 @@ struct ShortcutConflictTests {
         #expect(macOS.conflicts.names == [.captureFullscreen])
     }
 
-    /// Settings and the first launch guide each list them, and may both be
-    /// open.
     @Test func aKeyChangedInOneWindowUpdatesTheOther() {
         let macOS = FakeMacOS()
         macOS.taken = [.captureWindow]

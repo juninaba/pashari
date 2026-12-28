@@ -5,28 +5,19 @@ import SwiftUI
 @Observable
 final class FirstLaunchGuideModel {
     var step = FirstLaunchStep.permission
-    /// After macOS's own prompt, which it shows only once, the way is
-    /// through System Settings.
     var hasAskedForPermission = false
 }
 
-/// A small window that takes someone who opens Pashari for the first time
-/// through the permission, the shortcuts and a first screenshot. Closing it
-/// ends it for good. Quitting does not: it then goes on where it was.
 final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
-    /// What the guide reads from the system and asks of it. Tests replace it.
     struct Environment {
         var isGranted: () -> Bool = { ScreenRecordingPermission.isGranted }
         var hasAsked: () -> Bool = { ScreenRecordingPermission.hasAsked }
         var askForPermission: () -> Void = { _ = ScreenRecordingPermission.ensureGranted() }
-        /// Ends the wait for the user to open System Settings.
         var stopAskingForPermission: () -> Void = { PermissionGuideController.shared.close() }
         var reopenPashari: () -> Void = { AppRelaunch.quitAndReopen() }
         var activatePashari: () -> Void = { NSApp.activate() }
     }
 
-    /// The guide sends the user to System Settings, and comes back to the
-    /// front once they leave it: Pashari has no Dock icon to find it with.
     private enum Trip {
         case none, sent, there
     }
@@ -58,8 +49,6 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         conflicts.onOpenMacOSShortcuts = { [weak self] in self?.trip = .sent }
     }
 
-    /// Steps aside for every capture, whichever way it starts, so that the
-    /// guide is neither in the way nor in the picture.
     func follow(_ captureCoordinator: CaptureCoordinator) {
         guard isUnfinished else { return }
         takeScreenshot = { [weak captureCoordinator] in captureCoordinator?.captureArea() }
@@ -68,7 +57,6 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         captureCoordinator.onCaptureEnd = { [weak self] in self?.captureDidEnd() }
     }
 
-    /// Shows the guide where the user left it, or nothing once it is over.
     func show() {
         guard let step = progress.step, !isCapturing, NSApp.modalWindow == nil else { return }
         if window == nil {
@@ -89,8 +77,6 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    // MARK: - Steps
-
     func askForPermission() {
         trip = .sent
         environment.askForPermission()
@@ -106,8 +92,6 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
     }
 
     func takeFirstScreenshot() {
-        // Without the permission there is nothing to take yet, and the first
-        // step knows the ways out.
         if environment.isGranted() {
             takeScreenshot()
         } else {
@@ -138,16 +122,12 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
 
     private func leavePermissionStep() {
         guard model.step == .permission else { return }
-        // The card, and then the guide, would come up when the user opens
-        // System Settings for something else.
         environment.stopAskingForPermission()
         if trip == .sent {
             trip = .none
         }
     }
 
-    /// Goes on by itself once the permission is there, behind System
-    /// Settings: macOS may still be asking there to reopen Pashari.
     private func checkPermission() {
         model.hasAskedForPermission = environment.hasAsked()
         if model.step == .permission, environment.isGranted() {
@@ -155,7 +135,6 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// macOS does not announce the permission.
     private func watchForPermission() {
         permissionWatch?.cancel()
         guard model.step == .permission else { return }
@@ -168,15 +147,12 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         }
     }
 
-    // MARK: - Staying out of the way
-
     private func captureDidBegin() {
         isCapturing = true
         hasNewThumbnail = false
         guard let window else { return }
         window.orderOut(nil)
-        // AppKit would only tell the window server later, maybe after the
-        // picture is taken.
+        // Without this, the window can still be on screen when the picture is taken.
         CATransaction.flush()
     }
 
@@ -197,8 +173,7 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         appDidActivate(app.bundleIdentifier, isOrdinary: app.activationPolicy == .regular)
     }
 
-    /// Only an ordinary app counts as leaving System Settings. The one that
-    /// asks for the password there is none.
+    /// The password prompt in System Settings is not an ordinary app.
     func appDidActivate(_ bundleIdentifier: String?, isOrdinary: Bool) {
         if bundleIdentifier == SystemSettingsWindow.bundleIdentifier {
             if trip == .sent {
@@ -211,14 +186,12 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Without taking the focus from the app the user is in.
     private func bringBack() {
         guard let window, !isCapturing else { return }
         if NSApp.isActive {
             window.makeKeyAndOrderFront(nil)
         } else {
             window.orderFrontRegardless()
-            // VoiceOver would not notice a window that takes no focus.
             NSAccessibility.post(
                 element: NSApp as Any,
                 notification: .announcementRequested,
@@ -226,8 +199,6 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
             )
         }
     }
-
-    // MARK: - Window
 
     private func makeWindow() -> NSWindow {
         let view = FirstLaunchGuideView(
@@ -242,12 +213,10 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = String(localized: "Welcome to Pashari")
         window.styleMask = [.titled, .closable]
-        // Dressed like Settings, whose header shows the title as well.
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.backgroundColor = EditorStyle.header
         window.isReleasedWhenClosed = false
-        // It has to be gone at once when a capture begins.
         window.animationBehavior = .none
         window.collectionBehavior = .moveToActiveSpace
         window.delegate = self

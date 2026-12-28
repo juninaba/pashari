@@ -2,12 +2,8 @@ import AppKit
 
 final class CaptureCoordinator {
     var onRecordingChange: ((Bool) -> Void)?
-    /// Called when a capture or recording starts, before it looks at the
-    /// screen, and when it is over.
     var onCaptureBegin: (() -> Void)?
     var onCaptureEnd: (() -> Void)?
-    /// Called in between when it leaves a new thumbnail, so not after
-    /// Escape, for example.
     var onNewThumbnail: (() -> Void)?
     weak var pinController: PinnedScreenshotController?
 

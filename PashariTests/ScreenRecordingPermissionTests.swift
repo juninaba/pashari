@@ -41,8 +41,6 @@ struct ScreenRecordingPermissionTests {
 
         #expect(!system.attempt())
         #expect(system.requests == 1)
-        // The guide waits for System Settings instead of opening it beside
-        // the prompt.
         #expect(system.waits == 1)
         #expect(system.instructionsShown == 0)
     }

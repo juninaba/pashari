@@ -130,7 +130,6 @@ struct PermissionGuideTests {
         #expect(guide.isVisible)
     }
 
-    /// Beside macOS's own prompt, which offers to open them too.
     @Test func theGuideCanWaitForSystemSettingsWithoutOpeningIt() {
         let system = FakeSystem()
         let guide = system.controller

@@ -5,7 +5,6 @@ enum ScreenRecordingPermission {
     private static let hasAskedKey = "hasAskedForScreenRecordingPermission"
 
     static var isGranted: Bool { CGPreflightScreenCaptureAccess() }
-    /// Whether macOS has shown its prompt, which it does only once.
     static var hasAsked: Bool { UserDefaults.standard.bool(forKey: hasAskedKey) }
 
     static func ensureGranted() -> Bool {
@@ -37,8 +36,6 @@ enum ScreenRecordingPermission {
             return true
         }
 
-        // The first attempt is left to macOS's own prompt, so the guide waits
-        // until the user goes on from there to System Settings.
         if !hasAsked {
             hasAsked = true
             waitForSettings()

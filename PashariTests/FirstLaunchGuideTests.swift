@@ -10,13 +10,10 @@ struct FirstLaunchProgressTests {
         let defaults = MemoryDefaults()
 
         #expect(FirstLaunchProgress(defaults: defaults).step == .permission)
-        // The shortcuts are saved right after this at the first launch, and
-        // must not end the guide at the second.
         defaults.set("{}", forKey: "KeyboardShortcuts_captureArea")
         #expect(FirstLaunchProgress(defaults: defaults).step == .permission)
     }
 
-    /// Also when they have cleared the shortcut, which is saved as false.
     @Test(arguments: [true, false])
     func someoneWhoUpdatesSeesNoGuide(hasShortcut: Bool) {
         let defaults = MemoryDefaults()
@@ -25,7 +22,6 @@ struct FirstLaunchProgressTests {
         #expect(FirstLaunchProgress(defaults: defaults).step == nil)
     }
 
-    /// `FirstLaunchProgress` relies on the name the package saves it under.
     @Test func theAppSavesTheAreaShortcutUnderTheNameThatTellsUpdatesApart() {
         _ = KeyboardShortcuts.Name.captureArea
         #expect(UserDefaults.standard.object(forKey: "KeyboardShortcuts_captureArea") != nil)
@@ -46,7 +42,6 @@ struct FirstLaunchProgressTests {
         #expect(FirstLaunchProgress(defaults: defaults).step == nil)
     }
 
-    /// The tests run inside the app, with the user's own settings.
     @Test func theAppThatRunsTheTestsHasNoGuide() throws {
         let delegate = try #require(NSApp.delegate as? AppDelegate)
         #expect(delegate.firstLaunchGuide == nil)
@@ -78,7 +73,6 @@ struct FirstLaunchGuideTests {
                     },
                     stopAskingForPermission: { [unowned self] in isWaitingForSettings = false },
                     reopenPashari: { [unowned self] in reopenings += 1 },
-                    // Leaves the focus with the user.
                     activatePashari: {}
                 ),
                 conflicts: ShortcutConflicts(
@@ -102,8 +96,6 @@ struct FirstLaunchGuideTests {
     private var sampleScreenshot: Screenshot {
         Screenshot(image: TestImages.make(width: 20, height: 10), scale: 1, capturedAt: Date())
     }
-
-    // MARK: - Steps
 
     @Test func nothingOpensForSomeoneWhoUpdates() {
         let system = FakeSystem()
@@ -152,7 +144,6 @@ struct FirstLaunchGuideTests {
         #expect(nextLaunch.window == nil)
     }
 
-    /// Its card would otherwise come up beside another page, minutes later.
     @Test(arguments: [true, false])
     func givingUpOnThePermissionEndsTheWaitForSystemSettings(byClosing: Bool) {
         let system = FakeSystem()
@@ -169,7 +160,6 @@ struct FirstLaunchGuideTests {
         }
 
         #expect(!system.isWaitingForSettings)
-        // Nor does the guide come back from a visit for something else.
         guide.window?.orderOut(nil)
         guide.appDidActivate(SystemSettingsWindow.bundleIdentifier, isOrdinary: true)
         guide.appDidActivate("com.apple.finder", isOrdinary: true)
@@ -183,7 +173,6 @@ struct FirstLaunchGuideTests {
         first.askForPermission()
         #expect(first.model.hasAskedForPermission)
         #expect(system.savedStep == .permission)
-        // Pashari quits here, which closes no windows.
         first.window?.orderOut(nil)
 
         system.isGranted = true
@@ -221,20 +210,16 @@ struct FirstLaunchGuideTests {
         #expect(guide.model.step == .permission)
     }
 
-    // MARK: - System Settings
-
     @Test func theGuideComesBackOnceTheUserLeavesSystemSettings() {
         let system = FakeSystem()
         let guide = system.makeGuide()
         guide.show()
         defer { guide.finish() }
         guide.askForPermission()
-        // Stands in for System Settings covering it.
         guide.window?.orderOut(nil)
 
         guide.appDidActivate(SystemSettingsWindow.bundleIdentifier, isOrdinary: true)
         #expect(guide.window?.isVisible == false)
-        // The password for the switch.
         guide.appDidActivate("com.apple.SecurityAgent", isOrdinary: false)
         #expect(guide.window?.isVisible == false)
 
@@ -243,14 +228,11 @@ struct FirstLaunchGuideTests {
         #expect(guide.window?.isVisible == true)
         #expect(guide.model.step == .shortcuts)
 
-        // Once per trip.
         guide.window?.orderOut(nil)
         guide.appDidActivate(SystemSettingsWindow.bundleIdentifier, isOrdinary: true)
         guide.appDidActivate("com.apple.finder", isOrdinary: true)
         #expect(guide.window?.isVisible == false)
     }
-
-    // MARK: - Captures
 
     @Test func theGuideIsGoneDuringACaptureAndBackAfterOneThatWasCancelled() async throws {
         let system = FakeSystem()
@@ -264,7 +246,6 @@ struct FirstLaunchGuideTests {
         var wasVisible: Bool?
         let task = try #require(coordinator.run {
             wasVisible = guide.window?.isVisible
-            // Say from Spotlight, with the selection on screen.
             guide.show()
             #expect(guide.window?.isVisible == false)
             return nil
@@ -315,7 +296,6 @@ struct FirstLaunchGuideTests {
         #expect(guide.model.step == .shortcuts)
     }
 
-    /// ScreenCaptureKit lists what the window server has on screen.
     @Test func theWindowServerHasTakenTheGuideAwayBeforeThePicture() async throws {
         let system = FakeSystem()
         FirstLaunchProgress(defaults: system.defaults).save(.capture)

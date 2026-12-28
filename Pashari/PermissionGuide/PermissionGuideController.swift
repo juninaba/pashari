@@ -37,8 +37,6 @@ final class PermissionGuideController {
         self.style = style
     }
 
-    /// Without `openingSettings`, it waits for the user to open them, as
-    /// macOS's own prompt offers.
     func show(openingSettings: Bool = true) {
         guard card?.isDragging != true else { return }
         prepare()

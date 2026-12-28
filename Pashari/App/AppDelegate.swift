@@ -9,7 +9,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let makeCaptureCoordinator: @MainActor (ThumbnailController) -> CaptureCoordinator
     private(set) lazy var captureCoordinator = makeCaptureCoordinator(thumbnailController)
     private var statusItemController: StatusItemController?
-    /// Nil in tests, which run inside the app with the user's own settings.
     let firstLaunchGuide: FirstLaunchGuideController?
     #if DEBUG
     private var debugGuide: PermissionGuideController?
@@ -80,8 +79,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         Hotkeys.register(with: captureCoordinator)
         recoverInterruptedCaptures()
-        // After the question about earlier captures, and not over whatever
-        // else opens when the user logs in.
         if !Self.wasLaunchedAtLogin {
             firstLaunchGuide?.show()
         }
@@ -95,7 +92,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
-    /// macOS says so in the event that opens the app.
     private static var wasLaunchedAtLogin: Bool {
         let event = NSAppleEventManager.shared().currentAppleEvent
         return event?.eventID == kAEOpenApplication

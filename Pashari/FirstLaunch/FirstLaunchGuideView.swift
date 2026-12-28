@@ -1,12 +1,8 @@
 import KeyboardShortcuts
 import SwiftUI
 
-/// Dressed like Settings: the header with the app's icon, and one step at a
-/// time on a paper card on the dotted desk.
 struct FirstLaunchGuideView: View {
     private static let width: CGFloat = 460
-    /// Enough for every step, so that the window keeps its size. Only a
-    /// list of conflicting shortcuts makes it grow.
     private static let cardHeight: CGFloat = 300
 
     let model: FirstLaunchGuideModel
@@ -35,7 +31,6 @@ struct FirstLaunchGuideView: View {
         .onReceive(NotificationCenter.default.publisher(for: ShortcutConflicts.shortcutDidChange)) { _ in
             areaShortcut = KeyboardShortcuts.Name.captureArea.shortcut
         }
-        // VoiceOver starts each step at its title.
         .onChange(of: model.step) { isTitleFocused = true }
     }
 
@@ -68,7 +63,6 @@ struct FirstLaunchGuideView: View {
         .padding(20)
         .frame(maxWidth: .infinity, minHeight: Self.cardHeight)
         .background(SettingsCard())
-        // The paper is light in Dark Mode too.
         .environment(\.colorScheme, .light)
     }
 
@@ -124,7 +118,6 @@ struct FirstLaunchGuideView: View {
 
     private var capture: some View {
         step("Take your first screenshot") {
-            // The keys do not help when macOS may take them first.
             if let areaShortcut, !conflicts.names.contains(.captureArea) {
                 Text("Press \(areaShortcut.description) and drag over part of the screen. The picture lands in the bottom-left corner.")
             } else {
@@ -175,7 +168,6 @@ struct FirstLaunchGuideView: View {
     }
 }
 
-/// Which of the three steps this is.
 private struct StepDots: View {
     let step: FirstLaunchStep
 
@@ -193,7 +185,6 @@ private struct StepDots: View {
     }
 }
 
-/// The line to look for in System Settings, turned on.
 private struct PermissionPicture: View {
     var body: some View {
         HStack(spacing: 10) {
@@ -222,7 +213,6 @@ private struct PermissionPicture: View {
     }
 }
 
-/// A screen with an area being selected, and a print in its corner.
 private struct CapturePicture: View {
     private static let ink = Color(nsColor: ThumbnailStyle.Colors.light.ink)
 
