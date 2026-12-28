@@ -167,7 +167,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
                     completion(.failure(error))
                     return
                 }
-                Log.capture.error("Recording audio could not be flushed: \(error.localizedDescription, privacy: .public)")
+                Log.capture.error("Recording audio could not be flushed: \(error.logCode, privacy: .public)")
             }
         }
         writer.endSession(atSourceTime: end)

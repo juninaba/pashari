@@ -187,7 +187,7 @@ final class CaptureCoordinator {
                     return
                 }
             } catch {
-                Log.capture.error("QR code reading failed: \(error.localizedDescription, privacy: .public)")
+                Log.capture.error("QR code reading failed: \(error.logCode, privacy: .public)")
             }
             do {
                 guard let text = try await recognize(screenshot.image) else {
@@ -199,7 +199,7 @@ final class CaptureCoordinator {
                 showFeedback(writeText(text) ? .copied : .copyFailed)
             } catch {
                 guard thumbnailController.isCurrentClipboardRequest(request) else { return }
-                Log.capture.error("Text recognition failed: \(error.localizedDescription, privacy: .public)")
+                Log.capture.error("Text recognition failed: \(error.logCode, privacy: .public)")
                 showFeedback(.recognitionFailed)
             }
         }
@@ -231,7 +231,7 @@ final class CaptureCoordinator {
             do {
                 try await capture()
             } catch {
-                Log.capture.error("Capture failed: \(error.localizedDescription, privacy: .public)")
+                Log.capture.error("Capture failed: \(error.logCode, privacy: .public)")
                 onError(error)
             }
         }
