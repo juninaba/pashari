@@ -319,7 +319,7 @@ struct AnnotationCanvasViewTests {
         if redo { harness.canvas.redo(nil) } else { harness.canvas.undo(nil) }
 
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
-        #expect(harness.renderedPixel(at: CGPoint(x: 16, y: 16)) != .blue)
+        #expect(harness.renderedPixel(at: CGPoint(x: 16, y: 16)).isSeeThroughBlue)
         harness.mouseDragged(to: CGPoint(x: 36, y: 30))
         harness.mouseUp(at: CGPoint(x: 36, y: 30))
         let output = try harness.model.flattened()

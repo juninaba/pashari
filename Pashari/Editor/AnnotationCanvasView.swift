@@ -188,6 +188,17 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         context.restoreGState()
     }
 
+    private static let transparencyGrid = NSColor(patternImage: NSImage(
+        size: CGSize(width: 16, height: 16), flipped: false
+    ) { rect in
+        NSColor(white: 0.95, alpha: 1).setFill()
+        rect.fill()
+        NSColor(white: 0.84, alpha: 1).setFill()
+        CGRect(x: 0, y: 0, width: 8, height: 8).fill()
+        CGRect(x: 8, y: 8, width: 8, height: 8).fill()
+        return true
+    })
+
     /// Drawn here, not by AnnotationRenderer: exports use that too, and a
     /// redaction in an export must never be see-through.
     private func drawSeeThroughRedaction(_ rect: CGRect, in context: CGContext) {
@@ -215,17 +226,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         annotations.remove(at: index)
         return rect
     }
-
-    private static let transparencyGrid = NSColor(patternImage: NSImage(
-        size: CGSize(width: 16, height: 16), flipped: false
-    ) { rect in
-        NSColor(white: 0.95, alpha: 1).setFill()
-        rect.fill()
-        NSColor(white: 0.84, alpha: 1).setFill()
-        CGRect(x: 0, y: 0, width: 8, height: 8).fill()
-        CGRect(x: 8, y: 8, width: 8, height: 8).fill()
-        return true
-    })
 
     private func drawRedactionReview(_ review: RedactionReview, in context: CGContext) {
         let unit = 1 / zoomScale
