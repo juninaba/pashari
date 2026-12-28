@@ -7,12 +7,10 @@ import ImageIO
 import UniformTypeIdentifiers
 import VideoToolbox
 
-/// Metadata read synchronously from a finished GIF file for crash recovery.
 nonisolated struct GIFFileInfo: Equatable, Sendable {
     let pixelSize: CGSize
     let duration: TimeInterval
 
-    /// Nil when the file is not a complete GIF.
     init?(contentsOf url: URL) {
         guard let (source, count, size) = Self.openValidatedGIF(at: url) else {
             return nil
@@ -35,8 +33,6 @@ nonisolated struct GIFFileInfo: Equatable, Sendable {
         duration = totalDuration
     }
 
-    /// Cheap O(1) completeness check (header, trailer, and first frame only)
-    /// for scanning interrupted runs without decoding every frame's metadata.
     static func isValidGIF(at url: URL) -> Bool {
         openValidatedGIF(at: url) != nil
     }
@@ -77,25 +73,12 @@ nonisolated struct GIFFileInfo: Equatable, Sendable {
     }
 }
 
-/// Converts an MP4 recording (or a trimmed range of it) into a looping animated GIF.
-///
-/// Preserves the screen's variable frame cadence: static spans become a single
-/// frame held for their full duration, while rapid motion is capped at
-/// `maxFramesPerSecond` without dropping the settled state after a burst.
 nonisolated enum GIFEncoder {
-    /// Longest side in pixels. Larger recordings scale down proportionally so
-    /// GIFs stay sharp enough for UI text without ballooning in size.
     static let maximumSide = 1280
     static let maxFramesPerSecond: Double = 15
-    /// Caps frame count and total rasterized pixels across all frames so long,
-    /// high-motion recordings stay bounded in memory and file size (ImageIO
-    /// buffers added GIF frames until finalize).
     static let maximumFrameCount = 450
     static let maximumTotalPixels = 150_000_000
-    /// Browsers clamp 0–1 cs delays up to 10 cs; 2 cs (0.02 s) is the lowest
-    /// universally respected delay.
     static let minimumDelayCentiseconds = 2
-    /// GIF stores frame delay as a 16-bit unsigned integer in centiseconds.
     static let maximumDelayCentiseconds = Int(UInt16.max)
 
     struct PlannedFrame: Equatable, Sendable {
@@ -103,8 +86,6 @@ nonisolated enum GIFEncoder {
         let delayCentiseconds: Int
     }
 
-    /// Output dimensions for a video of `pixelSize`, scaled down proportionally
-    /// to fit within `maximumSide` without ever upscaling.
     static func outputSize(for pixelSize: CGSize, maximumSide: Int = maximumSide) -> (width: Int, height: Int) {
         let sourceWidth = max(pixelSize.width, 1)
         let sourceHeight = max(pixelSize.height, 1)
@@ -115,8 +96,6 @@ nonisolated enum GIFEncoder {
         )
     }
 
-    /// Chooses which source frames to keep and how long each shows, in whole
-    /// centiseconds without cumulative drift.
     static func planFrames(
         timestamps: [CMTime],
         range: CMTimeRange,
@@ -212,8 +191,6 @@ nonisolated enum GIFEncoder {
         return CMTime(seconds: 1.0 / clamped, preferredTimescale: 60_000)
     }
 
-    /// Plans frames and output size while staying within `maximumFrameCount`
-    /// and `maximumTotalPixels` on long, high-motion clips.
     static func budgetedPlanAndSize(
         timestamps: [CMTime],
         range: CMTimeRange,
@@ -245,9 +222,6 @@ nonisolated enum GIFEncoder {
         return (frames, size)
     }
 
-    /// Folds trailing frame runs into their predecessor and re-splits delays
-    /// over `maximumDelayCentiseconds` so the frame count fits `cap` whenever
-    /// the total duration is representable in `cap` GIF frames.
     private static func collapseToFrameCap(_ frames: [PlannedFrame], cap: Int) -> [PlannedFrame] {
         let totalDelay = frames.reduce(0) { $0 + $1.delayCentiseconds }
         let minimumPossible = max(1, (totalDelay + maximumDelayCentiseconds - 1) / maximumDelayCentiseconds)
@@ -295,7 +269,6 @@ nonisolated enum GIFEncoder {
     ) {
         var remaining = max(minimumDelayCentiseconds, delayCentiseconds)
         while remaining > maximumDelayCentiseconds {
-            // Keep the final chunk >= minimumDelayCentiseconds without inflating total duration.
             let chunk = min(maximumDelayCentiseconds, remaining - minimumDelayCentiseconds)
             output.append(PlannedFrame(sourceTime: sourceTime, delayCentiseconds: chunk))
             remaining -= chunk

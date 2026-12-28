@@ -81,8 +81,6 @@ struct RecordingPlayerTests {
     @Test func nothingCutAwayStaysInTheFile() async throws {
         let url = try TestVideos.temporaryURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        // Twenty frames a tenth of a second apart. Only the first is a key
-        // frame: they come at least every two seconds.
         let frames = (0..<20).map { index in
             (color: TestImages.RGBA(red: UInt8(index * 12), green: 80, blue: 160, alpha: 255), time: Double(index) / 10)
         }
@@ -93,14 +91,12 @@ struct RecordingPlayerTests {
             end: CMTime(value: 900, timescale: 600)
         ))
 
-        // Every frame stored in the file, whether players show it or not.
         let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first)
         let cursor = try #require(track.makeSampleCursorAtFirstSampleInDecodeOrder())
         var stored = 1
         while cursor.stepInDecodeOrder(byCount: 1) == 1 {
             stored += 1
         }
-        // The five from 1.0 to 1.4 s, and the last one again where it ends.
         #expect(stored <= 6, "\(stored) frames stored")
         let first = TestImages.pixel(of: try await TestVideos.image(in: url, at: 0), x: 32, y: 24)
         #expect(first.isClose(to: frames[10].color, within: 8), "\(first)")
@@ -116,15 +112,10 @@ struct RecordingPlayerTests {
             audioSources: [.system],
             isRealTime: false
         )
-        // Video changes colour every 0.5 s over 2 s.
         let green = TestImages.RGBA(red: 0, green: 200, blue: 0, alpha: 255)
         let gray = TestImages.RGBA(red: 128, green: 128, blue: 128, alpha: 255)
         let frames: [(TestImages.RGBA, Double)] = [(.blue, 0), (.red, 0.5), (green, 1.0), (gray, 1.5)]
         var nextFrameIndex = 0
-        // Audio has distinct channel activity in each 0.5 s segment:
-        // 0.0..0.5: loud Left only (will be cut off at start)
-        // 0.5..1.5: loud Right only (kept in trim)
-        // 1.5..2.0: loud Left only (will be cut off at end)
         for chunk in 0..<100 {
             let startSec = Double(chunk) * 0.02
             while nextFrameIndex < frames.count, frames[nextFrameIndex].1 <= startSec {
@@ -157,8 +148,6 @@ struct RecordingPlayerTests {
         #expect(abs(audioDuration - 1) < 0.06)
 
         let samples = try await TestVideos.decodedAudioSamples(in: url)
-        // Right channel has the kept tone from start to end; Left channel from the cut-off
-        // segments (0..0.5 and 1.5..2.0) must not leak into the trimmed file.
         #expect(TestVideos.rms(of: samples, channel: 1, from: 0.05, to: 0.95) > 0.25)
         #expect(TestVideos.rms(of: samples, channel: 0, from: 0.0, to: 0.98) < 0.02)
     }
@@ -173,7 +162,6 @@ struct RecordingPlayerTests {
             audioSources: [.system],
             isRealTime: false
         )
-        // One static video frame for the entire 20 s recording, with continuous audio.
         #expect(try writer.append(TestVideos.frame(width: 64, height: 48, color: .blue), at: TestVideos.time(0)) == .appended)
         try writer.finishVideo(at: TestVideos.time(20))
         for chunk in 0..<1000 {
@@ -210,8 +198,6 @@ struct RecordingPlayerTests {
         let url = try TestVideos.temporaryURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
-        // Build an MP4 with a 44.1 kHz AAC track (forces resampling during trim)
-        // and a single static video frame across 12 seconds.
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -234,7 +220,6 @@ struct RecordingPlayerTests {
         try #require(adaptor.append(blue, withPresentationTime: CMTime(value: 12, timescale: 1)))
         videoInput.markAsFinished()
 
-        // 12 seconds at 44.1 kHz in 4,410-frame (100 ms) chunks.
         for chunk in 0..<120 {
             while !audioInput.isReadyForMoreMediaData {
                 try await Task.sleep(for: .milliseconds(2))
@@ -286,7 +271,6 @@ struct RecordingPlayerTests {
     @Test func aCutInTheMiddleOfAStillFrameStartsAndEndsWithIt() async throws {
         let url = try TestVideos.temporaryURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        // The screen stood still for five seconds.
         try await TestVideos.makeMP4(at: url, frames: [(.blue, 0), (.red, 5)], end: 6)
 
         try await RecordingFiles.trim(url, to: CMTimeRange(
@@ -309,7 +293,6 @@ struct RecordingPlayerTests {
         let existing = folder.appending(path: sample.recording.url.lastPathComponent)
         try Data("someone else's".utf8).write(to: existing)
 
-        // A cut that comes out empty, past the end, fails.
         await #expect(throws: CaptureError.self) {
             try await RecordingFiles.trim(sample.recording.url, to: CMTimeRange(
                 start: CMTime(value: 5, timescale: 1),
@@ -343,7 +326,6 @@ struct RecordingPlayerTests {
         #expect(!player.window.validateMenuItem(undo))
 
         player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
-        // The menu's action goes to the window, which tries itself first.
         #expect(player.window.validateMenuItem(undo))
         #expect(player.window.tryToPerform(Selector(("undo:")), with: undo))
         #expect(player.model.canRedo)
@@ -351,7 +333,6 @@ struct RecordingPlayerTests {
         #expect(player.window.tryToPerform(Selector(("redo:")), with: redo))
         #expect(player.model.canUndo)
 
-        // Untrimmed again, closing cuts nothing.
         player.undo(nil)
         player.onClose = nil
         player.window.close()
@@ -441,6 +422,51 @@ struct RecordingPlayerTests {
         #expect(results.values.first! == nil)
         #expect(pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] == [sample.recording.url])
         #expect(FileManager.default.fileExists(atPath: sample.recording.url.path))
+    }
+
+    @Test(arguments: [RecordingFormat.mp4, .gif], [false, true])
+    func aCopyDoesNotOverwriteWhatAnotherAppCopiedMeanwhile(format: RecordingFormat, isTrimmed: Bool) async throws {
+        let sample = try await SampleRecording(format: format)
+        defer { sample.remove() }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let player = RecordingPlayerWindowController(
+            recording: sample.recording,
+            storage: sample.storage,
+            pasteboard: pasteboard,
+            showError: { error, _ in Issue.record(error) }
+        )
+        let results = Results()
+        player.onClose = { results.values.append($0) }
+        if isTrimmed {
+            player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
+        }
+
+        player.copyRecording(nil)
+        #expect(Clipboard.copy(text: "Newer", to: pasteboard))
+        for _ in 0..<400 where player.model.isBusy && results.values.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(pasteboard.string(forType: .string) == "Newer")
+        #expect(results.values.isEmpty)
+        #expect(!player.model.isBusy && !player.model.isExporting)
+        #expect(player.model.canUndo == isTrimmed)
+        #expect(player.recording.url == sample.recording.url)
+        #expect(abs((try #require(RecordingFileInfo(contentsOf: sample.recording.url))).duration - 1) < 0.02)
+        let folder = sample.recording.url.deletingLastPathComponent()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.deletingLastPathComponent().path)
+            .filter { !$0.hasPrefix(".") } == [folder.lastPathComponent])
+
+        player.copyRecording(nil)
+        try await results.waitForOne()
+        #expect(results.values.count == 1 && results.values[0] == nil)
+        let copied = try #require((pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL])?.first)
+        #expect(copied.pathExtension == format.pathExtension)
+        let duration = format == .gif
+            ? GIFFileInfo(contentsOf: copied)?.duration : RecordingFileInfo(contentsOf: copied)?.duration
+        #expect(abs((try #require(duration)) - (isTrimmed ? 0.5 : 1)) < 0.02)
+        #expect(FileManager.default.fileExists(atPath: folder.path) == !isTrimmed)
     }
 
     @Test func savingFromThePlayerMovesTheRecordingIntoTheFolder() async throws {

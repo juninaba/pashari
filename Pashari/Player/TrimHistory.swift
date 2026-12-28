@@ -1,8 +1,5 @@
 import CoreMedia
 
-/// The parts of a recording the player has trimmed it to, for Undo and
-/// Redo. Trimming only narrows what plays; the file is cut once, when the
-/// player closes, or the recording is copied or saved.
 struct TrimHistory {
     private var ranges: [CMTimeRange]
     private var index = 0
@@ -20,8 +17,6 @@ struct TrimHistory {
         Self.differ(current.start, full.start) || Self.differ(current.end, full.end)
     }
 
-    /// Trims to `range`, if that changes anything. Redo then has nothing
-    /// left to do.
     mutating func trim(to range: CMTimeRange) {
         guard Self.differ(range.start, current.start) || Self.differ(range.end, current.end) else { return }
         ranges.removeSubrange((index + 1)...)

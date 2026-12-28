@@ -1,17 +1,7 @@
 import CoreGraphics
 
-/// The frame the user adjusts before recording, and what their drags do to
-/// it: a drag outside the frame draws a new one, a drag inside moves it,
-/// and a drag on an edge or a corner moves that edge or corner.
-///
-/// There is one overlay for each screen, and the frame lies on one of them
-/// at a time. Points are in the screen's points, with the origin at its
-/// top-left corner, and are kept to whole points: ScreenCaptureKit would
-/// scale the frames of an area that ends partway through a point, which
-/// blurs them.
 struct RecordingFrameEditor {
     struct Placement: Equatable {
-        /// Which screen's overlay the frame is on.
         var screen: Int
         var rect: CGRect
     }
@@ -26,17 +16,12 @@ struct RecordingFrameEditor {
         case handle(Handle)
     }
 
-    /// Smaller frames are taken for a slip of the mouse.
     static let minimumSide: CGFloat = 16
-    /// How near a corner a press takes hold of it.
     static let cornerReach: CGFloat = 10
-    /// How near an edge a press takes hold of it.
     static let edgeReach: CGFloat = 6
 
-    /// The frame as it shows now, also while it is dragged.
     private(set) var frame: Placement?
 
-    /// The frame as it was before the drag in progress.
     private var settled: Placement?
     private var drag: Drag?
 
@@ -53,11 +38,9 @@ struct RecordingFrameEditor {
 
     var isDragging: Bool { drag != nil }
 
-    /// What a press at `point` on `screen` would take hold of.
     func region(at point: CGPoint, on screen: Int) -> Region {
         guard let frame, frame.screen == screen else { return .outside }
         let rect = frame.rect
-        // On a small frame, the handles leave its middle free to move it.
         let cornerReach = min(Self.cornerReach, rect.width / 4, rect.height / 4)
         let edgeReach = min(Self.edgeReach, rect.width / 4, rect.height / 4)
         let corners: [(Handle, CGPoint)] = [
@@ -79,7 +62,6 @@ struct RecordingFrameEditor {
         return rect.contains(point) ? .inside : .outside
     }
 
-    /// A press at `point` on `screen`, whose overlay covers `bounds`.
     mutating func begin(at point: CGPoint, on screen: Int, in bounds: CGRect) {
         let point = Self.clamped(point, to: bounds)
         switch region(at: point, on: screen) {
@@ -106,8 +88,6 @@ struct RecordingFrameEditor {
         }
     }
 
-    /// The end of a drag. A frame drawn too small to be meant gives way to
-    /// the one there was before.
     mutating func end() {
         if case .drawing = drag, let frame, !Self.isLargeEnough(frame.rect) {
             self.frame = settled
@@ -116,13 +96,10 @@ struct RecordingFrameEditor {
         drag = nil
     }
 
-    // MARK: - Geometry
-
     static func isLargeEnough(_ rect: CGRect) -> Bool {
         rect.width >= minimumSide && rect.height >= minimumSide
     }
 
-    /// `rect` moved by `offset`, as far as it fits inside `bounds`.
     static func moved(_ rect: CGRect, by offset: CGSize, within bounds: CGRect) -> CGRect {
         var origin = CGPoint(x: (rect.minX + offset.width).rounded(), y: (rect.minY + offset.height).rounded())
         origin.x = min(max(origin.x, bounds.minX), bounds.maxX - rect.width)
@@ -130,8 +107,6 @@ struct RecordingFrameEditor {
         return CGRect(origin: origin, size: rect.size)
     }
 
-    /// `rect` with the edges that `handle` holds moved to `point`, and the
-    /// others where they were. It keeps the smallest size.
     static func resized(_ rect: CGRect, dragging handle: Handle, to point: CGPoint) -> CGRect {
         var minX = rect.minX, maxX = rect.maxX, minY = rect.minY, maxY = rect.maxY
         switch handle {
@@ -153,7 +128,6 @@ struct RecordingFrameEditor {
         return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     }
 
-    /// `point` inside `bounds`, on whole points.
     static func clamped(_ point: CGPoint, to bounds: CGRect) -> CGPoint {
         CGPoint(
             x: min(max(point.x.rounded(), bounds.minX), bounds.maxX),

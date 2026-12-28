@@ -44,21 +44,18 @@ struct ScrollCaptureControlPanelTests {
         let panelSize = ScrollCaptureControlPanel().frame.size
         let wideScreen = CGRect(x: 0, y: 0, width: 1600, height: 900)
 
-        // Too little vertical margin above and below, room on the right.
         let leftArea = CGRect(x: 60, y: 90, width: 500, height: 720)
         let rightFrame = ControlBarPlacement.frame(ofSize: panelSize, nextTo: leftArea, in: wideScreen)
         #expect(rightFrame.minX == leftArea.maxX + ControlBarPlacement.gap)
         #expect(!rightFrame.intersects(leftArea))
         #expect(wideScreen.contains(rightFrame))
 
-        // Too little vertical margin and no room on the right, room on the left.
         let rightArea = CGRect(x: 1000, y: 90, width: 540, height: 720)
         let leftFrame = ControlBarPlacement.frame(ofSize: panelSize, nextTo: rightArea, in: wideScreen)
         #expect(leftFrame.maxX == rightArea.minX - ControlBarPlacement.gap)
         #expect(!leftFrame.intersects(rightArea))
         #expect(wideScreen.contains(leftFrame))
 
-        // No room on any side: falls back inside the bottom edge.
         let fullFrame = ControlBarPlacement.frame(ofSize: panelSize, nextTo: wideScreen, in: wideScreen)
         #expect(fullFrame.minY == ControlBarPlacement.gap)
         #expect(wideScreen.contains(fullFrame))
@@ -125,9 +122,6 @@ struct ScrollCaptureControlPanelTests {
         let controls = ScrollCaptureControlPanel()
         let width = Int(controls.previewSize.width)
         let height = Int(controls.previewSize.height)
-        // Twice as tall as the preview well: the top half is clipped out, and
-        // inside the visible bottom half the upper band is blue and the lower
-        // band is red.
         let image = TestImages.make(
             width: width,
             height: height * 2,
@@ -160,8 +154,6 @@ struct ScrollCaptureControlPanelTests {
     }
 }
 
-/// These record a real window while it scrolls, so they run only where
-/// Pashari has the Screen Recording permission.
 @MainActor
 @Suite(
     .serialized,
@@ -179,16 +171,11 @@ struct ScrollRecorderTests {
         try await progress.wait { $0.pictureHeight > 0 }
         for step in 1...10 {
             page.scroll(to: CGFloat(step) * 40)
-            // Each step in the picture before the next one. Other tests may
-            // briefly put a window over the page, but the recording finds
-            // its place again once the page shows, as long as it has not
-            // moved on meanwhile.
             let height = Int((page.area.height + CGFloat(step) * 40) * recorder.scale)
             try await progress.wait { $0.pictureHeight == height && !$0.isLost }
         }
         let image = try #require(await recorder.stop())
 
-        // The header and footer once, and everything that scrolled past.
         #expect(image.width == Int(page.area.width * recorder.scale))
         #expect(image.height == Int((page.area.height + 400) * recorder.scale))
     }
@@ -204,7 +191,6 @@ struct ScrollRecorderTests {
         page.scroll(to: 40)
         let beforeJumpHeight = Int((page.area.height + 40) * recorder.scale)
         try await progress.wait { $0.pictureHeight == beforeJumpHeight && !$0.isLost }
-        // Further than the scrolling part is tall.
         page.scroll(to: 40 + ScrollingPage.visibleHeight + 100)
         try await progress.wait { $0.isLost }
         let lostIndex = try #require(progress.reports.firstIndex { $0.isLost })
@@ -229,9 +215,6 @@ struct ScrollRecorderTests {
 
         try await recorder.start()
         try await progress.wait { $0.pictureHeight > 0 }
-        // Over the page, like the bar of a scroll capture when there is no
-        // room beside the area, and on screen too late to be listed when
-        // the recording began.
         let cover = try await Cover.show(over: page.window.frame)
         defer { cover.orderOut(nil) }
         page.scroll(to: 40)
@@ -245,22 +228,17 @@ struct ScrollRecorderTests {
         let page = try await ScrollingPage.show()
         defer { page.close() }
         let screen = try #require(page.window.screen)
-        // The area as it was when picked, which this capture does not need.
         let frozen = FrozenScreen(
             screen: screen,
             screenshot: Screenshot(image: TestImages.make(width: 4, height: 4), scale: 1, capturedAt: Date())
         )
         let capture = Task { try await ScrollCaptureSession().run(AreaSelection(frozen: frozen, rect: page.area)) }
 
-        // Once recording has begun, a dialog opens. Before it shows,
-        // `ModalPresentation` ends the overlays, this one too.
         try await waitForTheBar(saying: String(localized: "Scroll to capture more"))
         let bar = try #require(
             NSApp.windows.compactMap { $0 as? ScrollCaptureControlPanel }.first { $0.isVisible }
         )
         #expect(bar.previewImage != nil)
-        // This capture's own: a recording shows the same kind of overlay,
-        // and one that has just ended may not be gone yet.
         let overlay = try #require(
             NSApp.windows.compactMap { $0 as? OverlayPanel }.first { panel in
                 panel.isVisible && (panel.contentView as? RecordedAreaOverlayView)?.area == page.area
@@ -277,7 +255,6 @@ struct ScrollRecorderTests {
         #expect(frame.size == screenshot.pointSize)
     }
 
-    /// Waits until the bar of a scroll capture shows `text`.
     private func waitForTheBar(saying text: String) async throws {
         for _ in 0..<100 {
             let bars = NSApp.windows.compactMap { $0 as? ScrollCaptureControlPanel }.filter(\.isVisible)
@@ -290,7 +267,6 @@ struct ScrollRecorderTests {
     }
 }
 
-/// Every text shown in `view` and the views inside it.
 @MainActor
 private func texts(in view: NSView?) -> [String] {
     guard let view else { return [] }
@@ -298,8 +274,6 @@ private func texts(in view: NSView?) -> [String] {
     return own + view.subviews.flatMap { texts(in: $0) }
 }
 
-/// A window with a fixed header and footer around a part that scrolls,
-/// above other apps' windows.
 @MainActor
 private final class ScrollingPage {
     static let width: CGFloat = 300
@@ -310,7 +284,6 @@ private final class ScrollingPage {
     let window: NSWindow
     let scrollView: NSScrollView
 
-    /// The whole window, in points from the top-left corner of its display.
     var area: CGRect {
         let screen = window.screen!.frame
         return CGRect(
@@ -341,10 +314,7 @@ private final class ScrollingPage {
             defer: false
         )
         window.isReleasedWhenClosed = false
-        // Without the fade-in, which the first frames would catch halfway.
         window.animationBehavior = .none
-        // Above ordinary windows, but not on a level whose windows of
-        // Pashari's are left out of screenshots.
         window.level = .modalPanel
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
@@ -386,8 +356,6 @@ private final class ScrollingPage {
         )
     }
 
-    /// The recording leaves out the windows of Pashari's, the test host,
-    /// that were not listed when it began: the page must be by then.
     private func shareableContentListingThePage() async throws -> SCShareableContent {
         let id = CGWindowID(window.windowNumber)
         for _ in 0..<50 {
@@ -404,7 +372,6 @@ private final class ScrollingPage {
     func scroll(to y: CGFloat) {
         scrollView.contentView.scroll(to: CGPoint(x: 0, y: y))
         scrollView.reflectScrolledClipView(scrollView.contentView)
-        // Draw now rather than at the end of this turn of the run loop.
         window.displayIfNeeded()
     }
 
@@ -412,8 +379,6 @@ private final class ScrollingPage {
         window.orderOut(nil)
     }
 
-    /// Every row of pixels different from every other: its colour, and
-    /// where a darker band at its left ends.
     private final class Stripes: NSView {
         override var isFlipped: Bool { true }
 
@@ -465,7 +430,6 @@ private final class ScrollingPage {
 private final class ProgressLog {
     var reports: [ScrollRecorder.Progress] = []
 
-    /// Waits up to two seconds for a report that `condition` accepts.
     func wait(for condition: (ScrollRecorder.Progress) -> Bool) async throws {
         for _ in 0..<100 {
             if let latest = reports.last, condition(latest) { return }

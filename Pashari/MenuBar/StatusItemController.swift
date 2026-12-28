@@ -29,8 +29,6 @@ final class StatusItemController: NSObject {
         }
     }
 
-    /// While recording, the icon is a stop button: a click stops at once,
-    /// without the menu.
     private func showRecording(_ isRecording: Bool) {
         guard let button = statusItem.button else { return }
         if isRecording {
@@ -153,9 +151,6 @@ final class StatusItemController: NSObject {
         captureCoordinator.stopRecording()
     }
 
-    /// The folder Settings shows under Save to, read on each click so that
-    /// it follows a change there. When that folder is gone, this asks for
-    /// another one, as saving does.
     @objc private func openSaveFolder() {
         guard let folder = saveDirectory() else { return }
         openFolder(folder)

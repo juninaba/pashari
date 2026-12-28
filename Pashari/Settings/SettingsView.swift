@@ -2,18 +2,9 @@ import AppKit
 import KeyboardShortcuts
 import SwiftUI
 
-/// Dressed like the editor: a header with the app's icon, then the
-/// settings on its dotted desk, on cards of the same light paper as the
-/// prints, which stays light in Dark Mode too.
 struct SettingsView: View {
-    /// Deep enough to read on the paper (5.1:1). The system red reaches only
-    /// 3.3:1 there.
     private static let errorRed = Color(red: 196 / 255, green: 52 / 255, blue: 40 / 255)
-    /// For the folder's name: quieter than the labels, yet readable on the
-    /// paper (5.7:1). The system grey reaches only 3.9:1.
     private static let quietText = Color.black.opacity(0.6)
-    /// Such as 0.5.0. Updates are installed by hand, so the header shows
-    /// which version is running.
     private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private static let windowWidth: CGFloat = 840
 
@@ -38,9 +29,6 @@ struct SettingsView: View {
             .background(SettingsDesk())
     }
 
-    /// The app's icon and the window's title, with the version under it, on
-    /// the colour of the editor's toolbar. The title bar above shows the
-    /// same colour.
     private var header: some View {
         HStack(spacing: 10) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -54,10 +42,6 @@ struct SettingsView: View {
                 if let version = Self.version {
                     Text("Version \(version)")
                         .font(.system(size: 11))
-                        // As quiet as the folder's name, and as readable on
-                        // the header, which is light (5.5:1) or dark (6.4:1)
-                        // as the app is. The system grey reaches 3.9:1 on
-                        // the light one.
                         .foregroundStyle((colorScheme == .dark ? Color.white : .black).opacity(0.6))
                 }
             }
@@ -86,7 +70,6 @@ struct SettingsView: View {
         section("General") {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(isOn: $model.launchAtLogin) {
-                    // Wide, so that the switch sits at the end of the row.
                     Text("Launch at login")
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -106,8 +89,6 @@ struct SettingsView: View {
 
             Divider()
 
-            // "Save to", as macOS's own screenshot tool has it: a longer label
-            // left the folder's name no room.
             LabeledContent("Save to") {
                 HStack(spacing: 8) {
                     Text(FileManager.default.displayName(atPath: model.saveDirectory.path))
@@ -255,7 +236,6 @@ struct SettingsView: View {
             .shortcutValidation { Hotkeys.validate($0, for: name) }
     }
 
-    /// A heading on the desk, with its settings on a paper card below it.
     private func section<Content: View>(
         _ title: LocalizedStringKey,
         @ViewBuilder content: () -> Content
@@ -270,8 +250,6 @@ struct SettingsView: View {
             }
             .padding(.horizontal, 14)
             .background(SettingsCard())
-            // The paper is light in Dark Mode too, so what is on it is
-            // drawn as on a light window.
             .environment(\.colorScheme, .light)
         }
     }
@@ -283,8 +261,6 @@ struct SettingsView: View {
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
-        // Nothing to do when the toggle already matches the system, which is
-        // also the case right after it is put back following a failure.
         guard enabled != LaunchAtLogin.isEnabled else { return }
         do {
             try LaunchAtLogin.setEnabled(enabled)
@@ -322,8 +298,6 @@ struct SettingsView: View {
     }
 }
 
-/// A row on a card: the label at the start and what it sets at the end, as
-/// in a form. The system's own style still lays out the two.
 private struct SettingsRowStyle: LabeledContentStyle {
     static let verticalPadding: CGFloat = 9
 

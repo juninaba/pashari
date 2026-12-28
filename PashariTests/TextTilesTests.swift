@@ -4,8 +4,6 @@ import Testing
 
 @testable import Pashari
 
-/// Readings of a 2560 px wide image with 10 px wide characters. The left
-/// column ends at 1400 and the right one starts at 1160.
 struct TextTilesTests {
     private let size = CGSize(width: 2560, height: 200)
     private let left = 0..<1400
@@ -17,7 +15,6 @@ struct TextTilesTests {
         #expect(TextRecognizer.tiles(forLength: 2560) == [left, right])
     }
 
-    /// The line is longer than the overlap, so both columns cut it off.
     @Test func joinsALongLineOnceAndLocatesTextAcrossTheJoin() throws {
         let line = "Please send the report to \(email) before Friday"
         let joined = join([read(line, at: 900, in: left)], [read(line, at: 900, in: right)])
@@ -33,8 +30,6 @@ struct TextTilesTests {
         }
     }
 
-    /// Vision gives one box to a whole word, so half of a cut word has a box
-    /// that reaches past the join. The estimate must not stretch.
     @Test func estimatesCharactersOfAWordThatTheJoinDivides() throws {
         let joined = join(
             [read(email, at: 1000, in: left, wordBoxes: true)], [read(email, at: 1000, in: right, wordBoxes: true)]
@@ -49,7 +44,6 @@ struct TextTilesTests {
         #expect(joined.first?.bounds(for: email.startIndex..<email.endIndex)?.width == CGFloat(email.count) * 10 / size.width)
     }
 
-    /// Each column can use another model and see cut letters as other ones.
     @Test func joinsReadingsThatDisagreeAboutCutLettersWidthsAndSpaces() {
         let joined = join(
             [reading("商品の合計（税込） 1,000,000円 をご本人に請l", at: 1120, in: left)],
@@ -87,7 +81,6 @@ struct TextTilesTests {
         #expect(joined.count == 5)
     }
 
-    /// Vision boxed the same line at 6 and 14 px height in two columns.
     @Test func matchesBoxesWithDifferentHeights() {
         let line = "Settings are saved automatically when you quit the app"
         let joined = join([read(line, at: 1000, height: 14, in: left)], [read(line, at: 1000, y: 4, height: 6, in: right)])
@@ -95,7 +88,6 @@ struct TextTilesTests {
         #expect(joined.map(\.text) == [line])
     }
 
-    /// A letter can be wider than the overlap, so neither column shows it.
     @Test func readsTheAreaAgainWhenTheColumnsDoNotAgree() {
         let first = reading("The quarterly report ???????????????????", at: 1000, in: left)
         let second = reading("!!!!!!!!!!!!!!!!!!is ready", at: 1160, in: right)
@@ -110,8 +102,6 @@ struct TextTilesTests {
         #expect(joined.map(\.text) == [line])
     }
 
-    /// The right column misread what follows the common text. Joining there
-    /// would drop the number that the left column has.
     @Test func readsTheAreaAgainWhenOneColumnHasOtherTextInTheOverlap() {
         let line = "The payment was in customer 090-3073-2019 by phone"
         let joined = TextRecognizer.joinColumns(
@@ -122,7 +112,6 @@ struct TextTilesTests {
         #expect(joined.map(\.text) == [line])
     }
 
-    /// Both columns show the whole line, but Vision read one upside down.
     @Test func neverTakesAReadingThatIsUpsideDown() {
         let line = "090-1234-5678"
         let upsideDown = TextRecognizer.Fragment("8L9S-t871-060", read(line, at: 1200, in: left).bounds) { range in
@@ -133,10 +122,8 @@ struct TextTilesTests {
         #expect(join([upsideDown], [read(line, at: 1200, in: right)]).map(\.text) == [line])
     }
 
-    /// In an image that is upside down, every reading runs from right to left.
     @Test func joinsALineOfAnImageThatIsUpsideDown() throws {
         let line = "Please send the report to \(email) before Friday"
-        // Flipping the image from left to right swaps the two columns.
         let joined = TextRecognizer.joinColumns(
             [read(line, at: 900, in: right).mirrored], [read(line, at: 900, in: left).mirrored],
             overlap: overlap, imageSize: size
@@ -149,8 +136,6 @@ struct TextTilesTests {
         #expect(abs(box.width * size.width - 10 * CGFloat(email.count)) < 0.5)
     }
 
-    /// Vision returns the pieces of such a line from right to left, and can
-    /// skip a part that both columns have read.
     @Test func keepsWhatReadingAnUpsideDownLineAgainSkips() {
         let line = "Please send the report to \(email) before Friday"
         let columns = [read(line, at: 900, in: right).mirrored, read(line, at: 900, in: left).mirrored]
@@ -162,7 +147,6 @@ struct TextTilesTests {
         #expect(joined.map(\.text) == columns.map(\.text))
     }
 
-    /// The columns saw only two separate pieces of the line.
     @Test func dropsPiecesOfALineThatReadingAgainCompleted() {
         let line = "Password reset for user tanaka"
         let joined = TextRecognizer.joinColumns(
@@ -176,11 +160,9 @@ struct TextTilesTests {
     @Test func neverDropsALineThatNothingCanJoin() {
         let first = String(repeating: "ab", count: 20)
         let second = String(repeating: "cd", count: 20)
-        // Both cover 1160 to 1400, so the line changes sides at 1280.
         let joined = join([reading(first, at: 1000, in: left)], [reading(second, at: 1160, in: right)], rereads: 1)
         #expect(joined.map(\.text) == [String(first.prefix(28)) + String(second.suffix(28))])
 
-        // Reading again found only the two ends.
         let ends = [reading("ab", at: 1000, in: left), reading("cd", at: 1540, in: right)]
         let gap = TextRecognizer.joinColumns(
             [reading(first, at: 1000, in: left)], [reading(second, at: 1160, in: right)],
@@ -188,7 +170,6 @@ struct TextTilesTests {
         ) { _ in (ends, 0...1) }
         #expect(gap.map(\.text) == joined.map(\.text))
 
-        // Only one column noticed the text, and cut it off.
         let cut = join([reading("Only the left colu", at: 1220, in: left)], [], rereads: 1)
         #expect(cut.map(\.text) == ["Only the left colu"])
     }
@@ -205,7 +186,6 @@ struct TextTilesTests {
         let result = try TextRecognizer.recognizeColumns(in: image) { crop in
             let column = remaining.removeFirst()
             #expect(crop.width == column.count)
-            // In the coordinates of the column, as Vision returns them.
             let first = max(0, (column.lowerBound - 500 + 9) / 10)
             let last = min(line.count, (column.upperBound - 500) / 10)
             let text = String(line.dropFirst(first).prefix(last - first))
@@ -221,8 +201,6 @@ struct TextTilesTests {
         #expect(abs(box.width * size.width - 60) < 0.5)
     }
 
-    // MARK: - Helpers
-
     private func join(
         _ first: [TextRecognizer.Fragment], _ second: [TextRecognizer.Fragment], rereads: Int = 0
     ) -> [TextRecognizer.Fragment] {
@@ -235,7 +213,6 @@ struct TextTilesTests {
         return result
     }
 
-    /// What a column shows of a line that starts at `x` in the image.
     private func read(
         _ line: String, at x: Int, y: CGFloat = 0, height: CGFloat = 20, in column: Range<Int>, wordBoxes: Bool = false
     ) -> TextRecognizer.Fragment {
@@ -270,8 +247,6 @@ struct TextTilesTests {
     }
 }
 
-/// The real recognizer on images that need several columns. CI cannot load
-/// Vision's models and skips `TextRecognizerTests`, so these belong there.
 extension TextRecognizerTests {
     private static let wideWidth = 3000
     private static let cut = TextRecognizer.tiles(forLength: wideWidth)[1].lowerBound
@@ -289,7 +264,6 @@ extension TextRecognizerTests {
         #expect(text == lines.joined(separator: "\n"))
     }
 
-    /// Wider than one tile, so no column shows both ends.
     @Test func readsALineThatIsLongerThanATile() async throws {
         let line = "Click the thumbnail to open the editor and share what you have captured with your team. "
             + "Settings are saved automatically when you quit, and the quick brown fox jumps over the lazy dog."
@@ -299,11 +273,9 @@ extension TextRecognizerTests {
         #expect(try await TextRecognizer.recognize(image) == line)
     }
 
-    /// A match in the wrong place would leave the text readable.
     @Test func redactsRepeatedTextOnEveryColumnCut() async throws {
         let lines = Array(repeating: "Quarterly project report", count: 4)
         let (image, spans) = makeWideImage(lines) { index, width in
-            // Source, first cut, second cut, last column.
             [200, CGFloat(Self.cut + 120) - width / 2, CGFloat(Self.wideWidth - Self.cut - 120) - width / 2, 2500][index]
         }
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 2, capturedAt: Date()))
@@ -330,7 +302,6 @@ extension TextRecognizerTests {
         }
     }
 
-    /// Part of a word needs a box for each character, on the join as well.
     @Test func redactsOnlyThePrefixOfAWordOnAColumnCut() async throws {
         let (image, spans) = makeWideImage(["Ann", "Annabelle"], font: .monospacedSystemFont(ofSize: 48, weight: .regular)) {
             index, width in index == 0 ? 200 : CGFloat(Self.cut + 120) - width / 2

@@ -23,8 +23,6 @@ struct TextToolTests {
 
         harness.type("first")
         harness.textView?.insertNewline(nil)
-        // Right after Return the cursor is on a new, empty line. The view
-        // must be two lines tall already, and no wider than the text.
         let afterReturn = harness.textView?.frame.size ?? .zero
         harness.type("second")
 
@@ -193,7 +191,6 @@ struct TextToolTests {
         #expect(updated.shape == .text("Hello world", origin: CGPoint(x: 20, y: 15)))
         #expect(updated.color == .green)
         #expect(updated.size == .small)
-        // Default drawing style stays untouched when style was not changed.
         #expect(harness.model.color == .red)
         #expect(harness.model.size == .large)
 
@@ -229,7 +226,6 @@ struct TextToolTests {
         #expect(updated.color == .blue)
         #expect(updated.size == .large)
 
-        // Text, colour and size all revert together in a single undo step.
         harness.model.undo()
         let reverted = try #require(harness.model.document.annotations.first)
         #expect(reverted.shape == .text("Note", origin: CGPoint(x: 15, y: 15)))
@@ -262,7 +258,6 @@ struct TextToolTests {
         harness.doubleClick(at: CGPoint(x: 20, y: 20))
         harness.canvas.finishEditing()
 
-        // Only the initial add is on the undo stack.
         harness.model.undo()
         #expect(harness.shapes.isEmpty)
     }
@@ -294,8 +289,6 @@ struct TextToolTests {
     }
 
     @Test func reEditingTextDoesNotDoubleDrawTheOriginalUnderneath() throws {
-        // Blue background, white text. While editing, the canvas itself must
-        // skip drawing the original white text (the NSTextView draws it instead).
         let harness = CanvasHarness()
         harness.model.color = .white
         harness.model.size = .large
@@ -317,7 +310,6 @@ struct TextToolTests {
                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
                 )
             )
-            // Match a flipped NSView context (origin at top-left, y growing down).
             context.translateBy(x: 0, y: CGFloat(height))
             context.scaleBy(x: 1, y: -1)
             NSGraphicsContext.saveGraphicsState()
@@ -388,7 +380,6 @@ struct TextToolTests {
 
         harness.model.tool = .select
         harness.doubleClick(at: CGPoint(x: 20, y: 20))
-        // Immediately on opening inline edit, typing has nothing to undo or redo.
         #expect(!harness.model.canUndo)
         #expect(!harness.model.canRedo)
 
@@ -404,8 +395,6 @@ struct TextToolTests {
         #expect(harness.model.canUndo)
         #expect(!harness.model.canRedo)
 
-        // Finishing restores document history availability and leaves the shared
-        // window undo manager clean for the next text session.
         harness.canvas.finishEditing()
         #expect(harness.model.canUndo)
         #expect(!harness.model.canRedo)
@@ -420,11 +409,9 @@ struct TextToolTests {
         let harness = CanvasHarness()
         harness.model.size = .medium
         harness.model.add(.text("Hello world from Pashari", origin: CGPoint(x: 10, y: 15)))
-        // Crop right edge so the tail of the text is hidden past x = 55.
         harness.model.crop(to: CGRect(x: 0, y: 0, width: 55, height: 60))
         harness.model.tool = .select
 
-        // Double-click near the start of the visible prefix ("Hello").
         harness.doubleClick(at: CGPoint(x: 25, y: 22))
         let textView = try #require(harness.textView)
         let caret = textView.selectedRange().location
@@ -442,9 +429,6 @@ struct TextToolTests {
     }
 
     @Test func doubleClickingNearCropEdgeKeepsCaretInsideVisibleCrop() throws {
-        // Where NSTextView draws the caret, in image x: the layout manager's
-        // insertion point for the caret's index. (`firstRect` differs inside
-        // ligatures and at the end of right-to-left lines.)
         func renderedCaretImageX(in harness: CanvasHarness) throws -> CGFloat {
             let textView = try #require(harness.textView)
             let layoutManager = try #require(textView.layoutManager)
@@ -470,7 +454,6 @@ struct TextToolTests {
             return textView.frame.minX + harness.model.visibleRect.minX + positions[match]
         }
 
-        // Left-to-right text with a glyph straddling the right crop edge at x = 33.
         let harness = CanvasHarness()
         harness.model.size = .medium
         harness.model.add(.text("Hello world", origin: CGPoint(x: 10, y: 15)))
@@ -481,27 +464,22 @@ struct TextToolTests {
         let ltrCaretX = try renderedCaretImageX(in: harness)
         #expect(ltrCaretX >= 0 && ltrCaretX <= 33)
 
-        // Bidirectional text cropped to x = 30...40: clicking x = 34 keeps the caret inside the crop.
         let bidiHarness = CanvasHarness()
         bidiHarness.model.size = .medium
         bidiHarness.model.add(.text("a אבג z", origin: CGPoint(x: 10, y: 15)))
         bidiHarness.model.crop(to: CGRect(x: 30, y: 0, width: 10, height: 60))
         bidiHarness.model.tool = .select
 
-        // Canvas coordinates are relative to visibleRect (minX = 30), so x = 4 is image x = 34.
         bidiHarness.doubleClick(at: CGPoint(x: 4, y: 22))
         let bidiCaretX = try renderedCaretImageX(in: bidiHarness)
         #expect(bidiCaretX >= 30 && bidiCaretX <= 40)
 
-        // Devanagari conjunct cluster cropped to x = 20...45: clicking x = 38 keeps the caret
-        // at a composed-character boundary inside the crop.
         let devanagariHarness = CanvasHarness()
         devanagariHarness.model.size = .medium
         devanagariHarness.model.add(.text("नमस्ते", origin: CGPoint(x: 10, y: 15)))
         devanagariHarness.model.crop(to: CGRect(x: 20, y: 0, width: 25, height: 60))
         devanagariHarness.model.tool = .select
 
-        // Canvas coordinates are relative to visibleRect (minX = 20), so x = 18 is image x = 38.
         devanagariHarness.doubleClick(at: CGPoint(x: 18, y: 22))
         let devanagariView = try #require(devanagariHarness.textView)
         let devanagariCaret = devanagariView.selectedRange().location
@@ -512,21 +490,17 @@ struct TextToolTests {
         let devanagariCaretX = try renderedCaretImageX(in: devanagariHarness)
         #expect(devanagariCaretX >= 20 && devanagariCaretX <= 45)
 
-        // Devanagari narrow crop with no grapheme boundary inside x = 35...52:
-        // fallback still rounds to the cluster boundary instead of splitting the conjunct.
         let narrowDevanagari = CanvasHarness()
         narrowDevanagari.model.size = .medium
         narrowDevanagari.model.add(.text("नमस्ते", origin: CGPoint(x: 10, y: 15)))
         narrowDevanagari.model.crop(to: CGRect(x: 35, y: 0, width: 17, height: 60))
         narrowDevanagari.model.tool = .select
 
-        narrowDevanagari.doubleClick(at: CGPoint(x: 5, y: 22))  // image x = 40
+        narrowDevanagari.doubleClick(at: CGPoint(x: 5, y: 22))
         narrowDevanagari.type("X")
         narrowDevanagari.canvas.finishEditing()
         #expect(narrowDevanagari.shapes == [.text("नमXस्ते", origin: CGPoint(x: 10, y: 15))])
 
-        // Pure RTL text cropped to x = 9...21: double-clicking near its visible trailing end
-        // (x = 12 -> canvas x = 3) keeps the caret at the end so typing appends.
         let rtlTrailing = CanvasHarness()
         rtlTrailing.model.size = .medium
         rtlTrailing.model.add(.text("אבג", origin: CGPoint(x: 10, y: 15)))
@@ -538,8 +512,6 @@ struct TextToolTests {
         rtlTrailing.canvas.finishEditing()
         #expect(rtlTrailing.shapes == [.text("אבגד", origin: CGPoint(x: 10, y: 15))])
 
-        // Pure RTL text cropped to its visible leading end (x = 36...47):
-        // clicking x = 36.5 (canvas x = 0.5) inserts at the visible start rather than the hidden end.
         let rtlLeading = CanvasHarness()
         rtlLeading.model.size = .medium
         rtlLeading.model.add(.text("אבג", origin: CGPoint(x: 10, y: 15)))
@@ -551,9 +523,6 @@ struct TextToolTests {
         rtlLeading.canvas.finishEditing()
         #expect(rtlLeading.shapes == [.text("דאבג", origin: CGPoint(x: 10, y: 15))])
 
-        // Arabic ligature cropped to x = 15...26: clicking x = 25.5 (canvas x = 10.5)
-        // lands inside the lam-alef ligature, whose caret is drawn at x ≈ 27,
-        // past the crop. It moves to the visible boundary after the ligature.
         let arabicHarness = CanvasHarness()
         arabicHarness.model.size = .medium
         arabicHarness.model.add(.text("سلام", origin: CGPoint(x: 10, y: 15)))

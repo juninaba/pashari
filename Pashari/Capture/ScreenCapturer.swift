@@ -22,14 +22,9 @@ enum ScreenCapturer {
         return frozenScreens
     }
 
-    /// The windows the user can pick in window mode, ordered front to back.
-    /// Pashari's own windows, such as Settings and the editor, are among
-    /// them like any other app's.
     static func selectableWindows() async throws -> [SCWindow] {
         let content = try await shareableContent()
 
-        // ScreenCaptureKit does not promise any order, but the older window
-        // list API returns on-screen windows front to back. Use its order.
         let stackingOrder = windowIDsFrontToBack()
         let position = Dictionary(
             stackingOrder.enumerated().map { ($1, $0) },
@@ -38,9 +33,6 @@ enum ScreenCapturer {
 
         return content.windows
             .filter { window in
-                // Layer 0 holds ordinary app windows. The menu bar, the Dock,
-                // desktop icons and so on live on other layers, and so do
-                // Pashari's thumbnails, pins and selection overlays.
                 window.windowLayer == 0
                     && window.isOnScreen
                     && window.owningApplication != nil
@@ -51,9 +43,6 @@ enum ScreenCapturer {
             .sorted { position[$0.windowID]! < position[$1.windowID]! }
     }
 
-    /// Captures one window on its own, without whatever is in front of or
-    /// behind it. The corners outside the window's rounded shape stay
-    /// transparent.
     static func captureWindow(_ window: SCWindow) async throws -> Screenshot {
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let screenFrame = ScreenGeometry.flipped(
@@ -76,8 +65,6 @@ enum ScreenCapturer {
         return Screenshot(image: image, scale: scale, capturedAt: Date(), screenFrame: screenFrame)
     }
 
-    /// Windows smaller than this are helpers (badges, invisible trackers),
-    /// not something a person would point at.
     private static let minimumWindowSide: CGFloat = 40
 
     private static func windowIDsFrontToBack() -> [CGWindowID] {
@@ -90,9 +77,6 @@ enum ScreenCapturer {
         return list.compactMap { $0[kCGWindowNumber] as? CGWindowID }
     }
 
-    /// True while the window still exists on the window server (including when
-    /// minimized or on another Space); false once the window has been closed
-    /// and destroyed.
     static func windowExists(_ windowID: CGWindowID) -> Bool {
         guard windowID != kCGNullWindowID else { return false }
         var raw: UnsafeRawPointer? = UnsafeRawPointer(bitPattern: Int(windowID))
@@ -137,15 +121,6 @@ enum ScreenCapturer {
         return Screenshot(image: image, scale: scale, capturedAt: Date(), screenFrame: screenFrame)
     }
 
-    /// Pashari's own windows that must not appear in a screenshot: the
-    /// floating thumbnails and pins (which share a window level), the
-    /// selection overlays, and the menu, which is still fading out when
-    /// the capture starts. They are told apart by their window levels.
-    ///
-    /// Everything else of Pashari's stays in the picture like any other
-    /// app's windows: Settings, the editor, alerts, the folder picker, and
-    /// the menu bar icon (without it the screenshot would have a hole in the
-    /// menu bar).
     static func ownWindowsToHide(in content: SCShareableContent) -> [SCWindow] {
         let ownProcessID = ProcessInfo.processInfo.processIdentifier
         let levelsToHide: Set<Int> = [
@@ -159,12 +134,6 @@ enum ScreenCapturer {
         }
     }
 
-    /// What is on screen, for a recording that must leave out Pashari's
-    /// overlays and bars. They were only just put on screen and may not be
-    /// listed yet, which does not matter as long as Pashari itself is: the
-    /// recording then leaves out all its windows but those a screenshot
-    /// shows (see `recordingFilter`). Pashari is listed once any of its
-    /// windows is, such as its menu bar icon.
     static func shareableContentListingPashari() async throws -> SCShareableContent {
         let ownProcessID = ProcessInfo.processInfo.processIdentifier
         var content = try await shareableContent()
@@ -188,16 +157,6 @@ enum ScreenCapturer {
         return displayFilter(of: display, in: content)
     }
 
-    /// What to capture of `display` so that screenshots and recordings
-    /// leave out the windows of Pashari's that
-    /// `ownWindowsToHide` picks, and also any that Pashari puts on screen
-    /// later, such as a pin that was still being prepared when the window
-    /// list was taken. A new window only appears in that list a moment later.
-    ///
-    /// So it leaves out all of Pashari, except for the windows a
-    /// screenshot would show. Only if Pashari itself is not listed, which
-    /// takes a window of its own on screen, are the windows to hide left
-    /// out one by one.
     static func displayFilter(of display: SCDisplay, in content: SCShareableContent) -> SCContentFilter {
         let ownProcessID = ProcessInfo.processInfo.processIdentifier
         let hidden = ownWindowsToHide(in: content)

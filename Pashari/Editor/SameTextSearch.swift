@@ -1,20 +1,12 @@
 import Foundation
 
-/// Vision can read the same words differently from one place to the next:
-/// 髙橋 becomes 高橋, "Illinois" becomes "lllinois". Look for those readings
-/// without treating another name or number as the same text.
 nonisolated struct SameTextSearch {
     private let term: [Character]
-    /// The term without the quotes around it, as in 'Will'.
     private let word: [Character]
     private let length: Int
-    /// Where the only word starts when it is short. Names such as Will, Mark
-    /// and Page are also everyday words.
     private let everydayWordStart: Int?
-    /// "it" and "IT", or "Al" and "AI", are as likely to be different words.
     private var allowsMisreadings: Bool { length >= 3 }
 
-    /// `term` and the searched text have already been through `fold`.
     init(for term: [Character]) {
         self.term = term
         let isQuote = { (character: Character) in "'\"".contains(character) }
@@ -27,8 +19,6 @@ nonisolated struct SameTextSearch {
 
     struct Match: Hashable {
         var range: Range<Int>
-        /// Narrow letters missing from the reading at either end. They are
-        /// still in the image, so the redaction has to reach over them.
         var lostBefore = 0
         var lostAfter = 0
     }
@@ -62,9 +52,6 @@ nonisolated struct SameTextSearch {
         return index
     }
 
-    // MARK: - Spaces
-
-    /// Stands for the space between two columns.
     static let columnGap: Character = "\t"
 
     private func isSpace(_ character: Character) -> Bool { character == " " || character == Self.columnGap }
@@ -73,9 +60,6 @@ nonisolated struct SameTextSearch {
         first == second || (isSpace(first) && isSpace(second))
     }
 
-    /// Full-width punctuation contains a space that Vision may read or not.
-    /// Columns such as "10:" and "00:01" still aren't 10:00, but the 1 of
-    /// "TEL1:" belongs to a label if the match covers all of it.
     private func isOptionalSpace(_ index: Int, in text: [Character], from start: Int = 0) -> Bool {
         guard index > 0, index + 1 < text.count, isSpace(text[index]) else { return false }
         let (left, right) = (text[index - 1], text[index + 1])
@@ -88,8 +72,6 @@ nonisolated struct SameTextSearch {
         return before.drop(while: isDigit).first?.isLetter == true
     }
 
-    /// Keep one selectable match per place: at the full name when the source
-    /// covers "Smith" and "Alice Smith", and over all of 10:10:10 for 10:10.
     static func merged(_ matches: [Match]) -> [Match] {
         var merged: [Match] = []
         for match in matches.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
@@ -112,9 +94,6 @@ nonisolated struct SameTextSearch {
         return merged
     }
 
-    // MARK: - Characters that are always the same
-
-    /// The first character of each group stands for the others.
     private static let variants: [Character: Character] = {
         let groups = """
         -‐‑‒–—―− '‘’` "“” ,、 ・• 高髙 崎﨑嵜 辺邊邉 斎齋斋 斉齊齐 沢澤泽 浜濱濵滨 広廣广 桜櫻樱 島嶋嶌岛 国國 瀬瀨濑
@@ -137,12 +116,9 @@ nonisolated struct SameTextSearch {
         return variants
     }()
 
-    /// Characters fold one to one, so every position stays the same. Vision
-    /// spells out ㈱ and Ⅱ itself, and folding ① would confuse it with ⑩.
     static func fold(_ character: Character) -> Character {
         let scalars = character.unicodeScalars.filter { !$0.properties.isVariationSelector }
         var folded = String(String.UnicodeScalarView(scalars)).first ?? character
-        // Full-width and half-width forms, and compatibility ideographs.
         if let scalar = scalars.first, (0xFF00...0xFFEF).contains(scalar.value) || (0xF900...0xFAFF).contains(scalar.value) {
             let compatible = String(folded).precomposedStringWithCompatibilityMapping
             if compatible.count == 1 { folded = Character(compatible) }
@@ -150,10 +126,6 @@ nonisolated struct SameTextSearch {
         return variants[folded] ?? folded
     }
 
-    // MARK: - Misreadings
-
-    /// Shapes that Vision takes for one another. Two digits never share a
-    /// group, so another phone number or ID can't match.
     private static let lookalikes = ["Oo0", "Il1", "J]", "カ力", "ロ口", "ニ二", "エ工", "タ夕", "ト卜", "ハ八", "ヘへ", "リり", "ー一-", "藤滕"]
         .map(Set<Character>.init)
 
@@ -162,20 +134,16 @@ nonisolated struct SameTextSearch {
     private func looksAlike(_ position: Int, _ second: Character) -> Bool {
         let first = word[position]
         if isSame(first, second) || first.lowercased() == second.lowercased() { return true }
-        // Short codes such as A11 and C10 would match All and CIO.
         return Self.lookalikes.contains { $0.contains(first) && $0.contains(second) }
             && (isDigit(first) == isDigit(second) || codeLength(at: position) >= 5)
     }
 
-    /// Count only the code itself, such as A11 in "ID: A11".
     private func codeLength(at position: Int) -> Int {
         let isPart = { (character: Character) in isLatin(character) || "-'".contains(character) }
         let code = word[..<position].reversed().prefix(while: isPart) + word[position...].prefix(while: isPart)
         return code.count(where: isLatin)
     }
 
-    /// Unlike an exact match, a misreading has to be a whole word. Otherwise
-    /// "IAN" would also match inside "Italian".
     private func isBoundary(_ index: Int, in text: [Character]) -> Bool {
         guard index > 0, index < text.count else { return true }
         let (left, right) = (text[index - 1], text[index])
@@ -211,7 +179,6 @@ nonisolated struct SameTextSearch {
                 if first != second, first.isCased, second.isCased {
                     if first.lowercased() == second.lowercased() { changesCase = true } else { swapsLetters = true }
                 }
-                // Both at once would turn ALI into All.
                 if changesCase, swapsLetters { return nil }
                 position += 1
                 index += 1
@@ -233,26 +200,21 @@ nonisolated struct SameTextSearch {
         return match
     }
 
-    /// Vision can drop the apostrophe of O'Neill, but She'll isn't Shell.
     private func isElision(_ index: Int, in text: [Character]) -> Bool {
         index > 0 && index < text.count && text[index] == "'"
             && text[index - 1].isCased && isBoundary(index - 1, in: text)
     }
 
-    /// The narrow letters at the start of "Illinois" or in "William".
     private func narrowLetters(in text: [Character], from start: Int) -> ArraySlice<Character> {
         text[start...].prefix { "IilL".contains($0) }
     }
 
-    /// Vision can lose count of narrow letters in a row, reading "Ilinois" or
-    /// "linois". Without an l they may be Roman numerals, such as II and III.
     private func isMiscount(_ first: ArraySlice<Character>, _ second: ArraySlice<Character>) -> Bool {
         first.contains("l") && second.contains("l")
             && min(first.count, second.count) >= 2 && max(first.count, second.count) >= 3
             && abs(first.count - second.count) <= 2
     }
 
-    /// A numeral can still be read with an l, such as "IIl".
     private func isWord(_ slice: ArraySlice<Character>, in text: [Character]) -> Bool {
         isBoundary(slice.startIndex, in: text) && isBoundary(slice.endIndex, in: text)
     }

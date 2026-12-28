@@ -27,7 +27,6 @@ struct AreaSelectionViewTests {
 
         harness.drag(from: CGPoint(x: 10.2, y: 10.3), to: CGPoint(x: 50.6, y: 40.8))
 
-        // At 2 pixels per point, positions land on multiples of 0.5.
         #expect(harness.selections == [CGRect(x: 10, y: 10.5, width: 40.5, height: 30.5)])
     }
 
@@ -93,7 +92,6 @@ private final class Harness {
         view.onCancel = { [weak self] in self?.cancelCount += 1 }
     }
 
-    /// `from` and `to` are in the view's coordinates (origin top-left).
     func drag(from: CGPoint, to: CGPoint) {
         view.mouseDown(with: mouseEvent(.leftMouseDown, at: from))
         view.mouseDragged(with: mouseEvent(.leftMouseDragged, at: to))

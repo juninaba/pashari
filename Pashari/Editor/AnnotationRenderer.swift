@@ -1,13 +1,7 @@
 import AppKit
 import CoreImage
 
-/// The editor's canvas and the export both go through this one type, so what
-/// is saved is exactly what was shown.
 enum AnnotationRenderer {
-    // MARK: - Drawing
-
-    /// The context must use image points with the origin at the top-left
-    /// corner and y growing downwards.
     static func draw(
         _ annotations: [Annotation],
         over screenshot: Screenshot,
@@ -15,8 +9,6 @@ enum AnnotationRenderer {
         in context: CGContext
     ) {
         let bounds = CGRect(origin: .zero, size: screenshot.pointSize)
-        // Each cutout pixel comes from the original or the last blur covering
-        // it. Both clips must meet on the same pixel, including when zoomed.
         var laterBlurs: [CGRect] = []
         if screenshot.isCutout, blurredImage != nil {
             laterBlurs = annotations.reversed().compactMap { annotation in
@@ -30,7 +22,6 @@ enum AnnotationRenderer {
         var redactions: [CGRect] = []
         for var annotation in annotations {
             if screenshot.isCutout, case .redaction(let rect) = annotation.shape {
-                // Round the fill and the blur exclusion outwards together.
                 let pixels = context.convertToDeviceSpace(rect).integral
                 annotation.shape = .redaction(context.convertToUserSpace(pixels))
             }
@@ -66,8 +57,6 @@ enum AnnotationRenderer {
         switch annotation.shape {
         case .arrow(let from, let to):
             let head = arrowHead(from: from, to: to, lineWidth: lineWidth)
-            // The shaft stops at the base of the head, so its round end does
-            // not stick out past the tip.
             context.move(to: from)
             context.addLine(to: head.base)
             context.strokePath()
@@ -129,8 +118,6 @@ enum AnnotationRenderer {
         }
     }
 
-    /// The font and colour of the text tool. The editor uses the same ones
-    /// for the field the user types into, so nothing shifts on commit.
     static func textAttributes(
         color: AnnotationColor,
         size: StrokeSize
@@ -145,17 +132,12 @@ enum AnnotationRenderer {
         (string as NSString).size(withAttributes: textAttributes(color: .black, size: size))
     }
 
-    // MARK: - Geometry
-
     struct ArrowHead: Equatable {
-        /// Where the shaft meets the head, on the centre line.
         var base: CGPoint
         var left: CGPoint
         var right: CGPoint
     }
 
-    /// The triangle at the `to` end of an arrow. It grows with the line
-    /// width, and shrinks for arrows shorter than the head itself.
     static func arrowHead(from: CGPoint, to: CGPoint, lineWidth: CGFloat) -> ArrowHead {
         let dx = to.x - from.x
         let dy = to.y - from.y
@@ -164,7 +146,6 @@ enum AnnotationRenderer {
 
         let headLength = min(max(lineWidth * 4.5, 12), length)
         let halfWidth = headLength * 0.45
-        // Unit vector along the arrow, and the one at a right angle to it.
         let ux = dx / length
         let uy = dy / length
         let base = CGPoint(x: to.x - ux * headLength, y: to.y - uy * headLength)
@@ -175,10 +156,6 @@ enum AnnotationRenderer {
         )
     }
 
-    /// A curve through the points, for the pen. Joining the raw points
-    /// with straight lines looks jagged; instead each point becomes the
-    /// control point of a curve between the midpoints on either side of
-    /// it. The select tool tests clicks against this same curve.
     static func smoothPath(through points: [CGPoint]) -> CGPath {
         let path = CGMutablePath()
         guard let first = points.first else { return path }
@@ -205,11 +182,6 @@ enum AnnotationRenderer {
         return CGPath(rect: rect, transform: nil).subtracting(excluded)
     }
 
-    // MARK: - Drawing helpers
-
-    /// Draws an image the right way up. Core Graphics draws images with
-    /// y growing upwards, so in a y-down context they come out upside down
-    /// unless the axis is flipped back for the duration of the call.
     private static func drawImage(_ image: CGImage, in rect: CGRect, clip: CGPath?, context: CGContext) {
         context.saveGState()
         defer { context.restoreGState() }
@@ -235,21 +207,14 @@ enum AnnotationRenderer {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    // MARK: - Blur
-
     static func blurredImage(of screenshot: Screenshot) -> CGImage? {
         let input = CIImage(cgImage: screenshot.image)
-        // The radius is in pixels; scale it so the result looks the same on
-        // Retina and non-Retina screenshots.
         let sigma = Double(10 * screenshot.scale)
         var output = input
-            // Repeat the edge pixels outwards, so the blur does not fade to
-            // transparent at the borders.
             .clampedToExtent()
             .applyingGaussianBlur(sigma: sigma)
             .cropped(to: input.extent)
         if screenshot.isCutout {
-            // Keep the blurred colours but restore the subject's exact alpha.
             output = output.unpremultiplyingAlpha()
                 .settingAlphaOne(in: input.extent)
                 .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
@@ -257,13 +222,6 @@ enum AnnotationRenderer {
         return CIContext().createCGImage(output, from: input.extent)
     }
 
-    // MARK: - Export
-
-    /// Bakes the document into a new screenshot at full resolution: the
-    /// annotations become pixels and the crop is applied.
-    ///
-    /// Fails rather than leave anything out. A blur that went missing, say,
-    /// would give away what it was put there to hide.
     static func flatten(
         _ screenshot: Screenshot,
         with document: AnnotationDocument,
@@ -275,10 +233,6 @@ enum AnnotationRenderer {
         let scale = screenshot.scale
         let imageBounds = CGRect(origin: .zero, size: screenshot.pointSize)
         let crop = (document.cropRect ?? imageBounds).intersection(imageBounds)
-        // The crop in whole pixels. With the edges on whole pixels, the
-        // screenshot is copied pixel for pixel instead of being resampled.
-        // (The editor already crops on whole pixels; this also clears away
-        // tiny floating-point errors.)
         let left = (crop.minX * scale).rounded()
         let top = (crop.minY * scale).rounded()
         let pixelWidth = Int((crop.maxX * scale).rounded() - left)
@@ -303,12 +257,6 @@ enum AnnotationRenderer {
             throw CaptureError.cannotApplyEdits
         }
 
-        // A bitmap context starts out in pixels with y growing upwards.
-        // Turn it into image points with y growing downwards, shifted so the
-        // crop's top-left corner lands at the bitmap's top-left corner. Core
-        // Graphics applies these steps to what is drawn in reverse order, so
-        // read them from the bottom up: points become pixels, the crop's
-        // corner moves to the origin, and y is flipped.
         context.translateBy(x: 0, y: CGFloat(pixelHeight))
         context.scaleBy(x: 1, y: -1)
         context.translateBy(x: -left, y: -top)

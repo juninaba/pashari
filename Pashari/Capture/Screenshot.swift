@@ -4,12 +4,10 @@ import Foundation
 struct Screenshot: Equatable {
     let image: CGImage
 
-    /// Pixels per point. 2.0 on a Retina display, 1.0 on a standard one.
     let scale: CGFloat
 
     let capturedAt: Date
 
-    /// Where the screenshot was taken or last pinned, in AppKit screen coordinates.
     let screenFrame: CGRect?
     let isCutout: Bool
 
@@ -25,7 +23,6 @@ struct Screenshot: Equatable {
         CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
     }
 
-    /// Projects a rectangle from image points (top-left origin) onto the screen.
     func screenFrame(forImageRect rect: CGRect) -> CGRect? {
         screenFrame.map { frame in
             let xScale = frame.width / pointSize.width
@@ -39,12 +36,7 @@ struct Screenshot: Equatable {
         }
     }
 
-    /// `rect` is in points with the origin at the top-left corner, the same
-    /// way the image is laid out. Returns nil when nothing is left after
-    /// clipping `rect` to the image.
     func cropped(to rect: CGRect) -> Screenshot? {
-        // Convert each edge to pixels separately, so that neighbouring
-        // selections never overlap or leave a gap after rounding.
         let minX = max((rect.minX * scale).rounded(), 0)
         let minY = max((rect.minY * scale).rounded(), 0)
         let maxX = min((rect.maxX * scale).rounded(), CGFloat(image.width))

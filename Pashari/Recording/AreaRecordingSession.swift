@@ -1,28 +1,17 @@
 import AppKit
 import AVFoundation
 
-/// The area to record: in points, with the origin at the top-left corner
-/// of `screen`.
 struct RecordingArea {
     let screen: NSScreen
     let rect: CGRect
 }
 
-/// Record Area, from start to end. First the user draws and adjusts a
-/// frame on the live screen, starting from the area recorded last; Record
-/// or Return begins recording that area, and Stop ends it.
-///
-/// While recording, every click, scroll and key goes to the apps
-/// underneath: the frame's overlay lets them through, and the bar never
-/// takes the keyboard.
 final class AreaRecordingSession: RecordingSession {
-    /// Called with true when recording begins, and with false when it ends.
     var onRecordingChange: ((Bool) -> Void)? {
         get { runner.onRecordingChange }
         set { runner.onRecordingChange = newValue }
     }
 
-    /// True while recording, after the frame was chosen.
     var isRecording: Bool { runner.isRecording }
 
     private let storage: CaptureStorage
@@ -41,7 +30,6 @@ final class AreaRecordingSession: RecordingSession {
     private let controls = RecordingControlPanel()
     private lazy var runner = RecordingRunner(controls: controls)
 
-    // While choosing.
     private var editor: RecordingFrameEditor
     private var overlays: [(panel: OverlayPanel, view: RecordingAreaView, screen: NSScreen)] = []
     private var choice: CheckedContinuation<RecordingArea?, Never>?
@@ -50,9 +38,6 @@ final class AreaRecordingSession: RecordingSession {
     private var audioObserver: NSObjectProtocol?
     private var isRequestingMicrophonePermission = false
 
-    /// `remembered` is the area recorded last; the frame starts there if
-    /// that display is still connected and the area still fits on it.
-    /// `rememberArea` keeps the area for next time once recording begins.
     init(
         storage: CaptureStorage,
         remembered: (displayID: CGDirectDisplayID, rect: CGRect)? = Preferences.recordingArea(),
@@ -105,15 +90,11 @@ final class AreaRecordingSession: RecordingSession {
         }
     }
 
-    /// Returns the recording, or nil when the user cancelled before
-    /// recording began, or nothing was recorded.
     func run() async throws -> Recording? {
         guard let area = await choose() else { return nil }
         let chosenFormat = format
         let chosenAudio = chosenFormat.supportsAudio ? audio : .none
         if chosenAudio.microphone {
-            // Hide the `.screenSaver`-level bar before permission resolution
-            // so a system prompt or denied alert is never covered by it.
             controls.orderOut(nil)
         }
         guard let resolvedAudio = await MicrophonePermission.resolveAudio(
@@ -127,8 +108,6 @@ final class AreaRecordingSession: RecordingSession {
         return try await record(area, audio: resolvedAudio, format: chosenFormat)
     }
 
-    /// The hotkey again: begins recording while the frame is adjusted, and
-    /// stops while recording.
     func advance() {
         if choice != nil {
             confirm()
@@ -140,8 +119,6 @@ final class AreaRecordingSession: RecordingSession {
     func stop() {
         runner.stop()
     }
-
-    // MARK: - Choosing the frame
 
     private func choose() async -> RecordingArea? {
         await withCheckedContinuation { continuation in
@@ -173,8 +150,6 @@ final class AreaRecordingSession: RecordingSession {
             }
             view.onRecord = { [weak self] in self?.confirm() }
             view.onCancel = { [weak self] in self?.finishChoosing(with: nil) }
-            // A dialog that opens meanwhile ends the session too (see
-            // `ModalPresentation`).
             panel.onCancel = view.onCancel
             panel.contentView = view
             panel.makeFirstResponder(view)
@@ -212,8 +187,6 @@ final class AreaRecordingSession: RecordingSession {
         showFrame()
         OverlayPanel.focus(overlays.map(\.panel))
         spaceObserver = SpaceChangeObserver { [weak self] in
-            // The app on the new Space has taken the keyboard. Take it
-            // back, so that Return and Escape still work.
             guard let self, choice != nil, !isRequestingMicrophonePermission else { return }
             OverlayPanel.focus(overlays.map(\.panel))
         }
@@ -262,8 +235,6 @@ final class AreaRecordingSession: RecordingSession {
             setMicrophone(true)
         case .notDetermined:
             isRequestingMicrophonePermission = true
-            // Step the full-screen `.screenSaver` overlays aside so macOS's
-            // permission prompt is visible and clickable.
             temporarilyHideChoosingUI()
             Task { [weak self] in
                 guard let self else { return }
@@ -314,7 +285,6 @@ final class AreaRecordingSession: RecordingSession {
         OverlayPanel.focus(overlays.map(\.panel))
     }
 
-    /// Draws the frame on its screen, and puts the bar next to it.
     private func showFrame() {
         for (index, overlay) in overlays.enumerated() {
             overlay.view.frameRect = editor.frame?.screen == index ? editor.frame?.rect : nil
@@ -340,7 +310,6 @@ final class AreaRecordingSession: RecordingSession {
     }
 
     private func finishChoosing(with area: RecordingArea?) {
-        // A continuation must be resumed exactly once.
         guard let choice else { return }
         self.choice = nil
         Log.selection.info("Recording area \(area == nil ? "cancelled" : "chosen", privacy: .public)")
@@ -355,8 +324,6 @@ final class AreaRecordingSession: RecordingSession {
             NotificationCenter.default.removeObserver(audioObserver)
             self.audioObserver = nil
         }
-        // The overlay held the keyboard. Once it is gone, the keyboard is
-        // back with the app the user was working in.
         overlays.forEach { $0.panel.orderOut(nil) }
         overlays.removeAll()
         if area == nil {
@@ -365,8 +332,6 @@ final class AreaRecordingSession: RecordingSession {
         NSCursor.arrow.set()
         choice.resume(returning: area)
     }
-
-    // MARK: - Recording
 
     private func record(_ area: RecordingArea, audio: RecordingAudio, format: RecordingFormat) async throws -> Recording? {
         let screen = area.screen
@@ -397,8 +362,6 @@ final class AreaRecordingSession: RecordingSession {
         )
     }
 
-    /// `rect` is in points from the top-left corner of `screen`, converted to
-    /// AppKit screen coordinates.
     private static func onScreenRect(_ rect: CGRect, on screen: NSScreen) -> CGRect {
         CGRect(
             x: screen.frame.minX + rect.minX,

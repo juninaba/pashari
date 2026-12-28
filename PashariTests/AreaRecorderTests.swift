@@ -30,10 +30,8 @@ struct AreaRecorderSizeTests {
 
         #expect(ScreenRecorder.sourceRect(of: area, width: size.width, height: size.height, scale: 1)
             == CGRect(x: 10, y: 20, width: 16, height: 10))
-        // On a Retina display every point is two pixels, an even number.
         let retina = ScreenRecorder.pixelSize(of: area.size, scale: 2)
         #expect(ScreenRecorder.sourceRect(of: area, width: retina.width, height: retina.height, scale: 2) == area)
-        // A whole 5K display is scaled down anyway.
         let wide = CGRect(x: 0, y: 0, width: 2560, height: 1440)
         let scaled = ScreenRecorder.pixelSize(of: wide.size, scale: 2)
         #expect(ScreenRecorder.sourceRect(of: wide, width: scaled.width, height: scaled.height, scale: 2) == wide)
@@ -57,8 +55,6 @@ struct ScreenRecorderConfigurationTests {
     }
 }
 
-/// These record a real window, so they run only where Pashari has the
-/// Screen Recording permission.
 @MainActor
 @Suite(
     .serialized,
@@ -125,9 +121,6 @@ struct AreaRecorderTests {
 
         try await recorder.start()
         try await events.waitForStart()
-        // Over the page, like the recording's bar when there is no room
-        // beside the area, and on screen too late to be listed when the
-        // recording began.
         let cover = try await Cover.show(over: page.window.frame)
         defer { cover.orderOut(nil) }
         page.fill(.pageBlue)
@@ -141,8 +134,6 @@ struct AreaRecorderTests {
         let page = try await ColorPage.show(.pageBlue)
         defer { page.close() }
         let screen = try #require(page.window.screen)
-        // The purest blue and green as well, which this display, like many,
-        // shows a little differently from sRGB.
         let colors: [TestImages.RGBA] = [
             .pageBlue, .pageRed, .blue, .red,
             TestImages.RGBA(red: 0, green: 200, blue: 0, alpha: 255),
@@ -165,10 +156,6 @@ struct AreaRecorderTests {
             let duration = try #require(try await recorder.stop())
             let recorded = ColorPage.samples(of: try await TestVideos.image(in: url, at: duration / 2))
 
-            // Within a few levels: at the edge of what the display shows,
-            // the screenshot's way to sRGB and the recording's round a
-            // little differently (pure green: 5, 199, 1 against 0, 199, 0).
-            // In most places: the recording also shows the pointer.
             let matching = zip(recorded, onScreen).filter { $0.isClose(to: $1, within: 6) }
             #expect(matching.count >= 3, "\(color): \(recorded) recorded, \(onScreen) on screen")
         }

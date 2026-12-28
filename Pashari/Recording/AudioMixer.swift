@@ -1,18 +1,6 @@
 import AVFoundation
 import CoreMedia
 
-/// Mixes and normalizes incoming PCM audio buffers from one or two sources
-/// (system audio and microphone) into a single continuous 48 kHz stereo
-/// Float32 interleaved timeline aligned to a recording's start time.
-///
-/// Producing one continuous PCM stream keeps browser, Slack and QuickTime
-/// playback reliable: there are no edit-list offsets, no overlapping sample
-/// timestamps, and only one AAC track even when system audio and microphone
-/// are both recorded.
-///
-/// Buffered PCM is stored as sorted non-overlapping segments so long silence
-/// gaps never allocate sample arrays, and real-time recordings cap total
-/// queued PCM memory if the encoder stalls.
 nonisolated final class AudioMixer {
     enum Source: Hashable, Sendable {
         case system
@@ -21,25 +9,10 @@ nonisolated final class AudioMixer {
 
     static let sampleRate: Int = 48_000
     static let channelCount: Int = 2
-    /// Maximum time one source waits for the other before flushing ahead
-    /// (1 s at 48 kHz), so that a source that goes quiet or stops delivering
-    /// buffers does not hold the mix back. Audio that arrives after the mix
-    /// has moved past its time is lost, and Bluetooth microphones such as
-    /// AirPods deliver a few hundred milliseconds late; a file has no need
-    /// for low latency, so the wait is generous.
     static let maximumLeadFrames: Int64 = 48_000
-    /// Consecutive buffers from the same source whose input timestamps match
-    /// the previous buffer's end within 2 ms are stitched seamlessly to absorb
-    /// clock rounding and resampler priming delay without swallowing real
-    /// dropped buffers (typically 10-20 ms).
     private static let contiguousInputToleranceSeconds: Double = 0.002
-    /// Maximum cumulative snap distance (5 ms) when stitching contiguous
-    /// buffers, preventing unbounded drift between device and host clocks.
     private static let maximumStitchOffsetFrames: Int64 = 240
-    /// Maximum frames emitted per output sample buffer (~85 ms).
     private static let maximumChunkFrames: Int = 4_096
-    /// Maximum real-time PCM buffered in memory while waiting on encoder
-    /// backpressure (10 seconds ≈ 3.8 MiB).
     static let defaultMaximumBufferedFrames: Int = sampleRate * 10
 
     private static let canonicalFormat: AVAudioFormat = AVAudioFormat(
@@ -67,21 +40,16 @@ nonisolated final class AudioMixer {
     private let outputFormatDescription: CMAudioFormatDescription
 
     private var emittedFrames: Int64 = 0
-    /// Sorted, non-overlapping PCM segments at or after `emittedFrames`.
-    /// Any range between `emittedFrames` and a segment (or between two
-    /// segments) is implicit silence and takes zero memory.
     private var segments: [Segment] = []
     private var latestFrameBySource: [Source: Int64] = [:]
     private var lastInputEndTimeBySource: [Source: CMTime] = [:]
     private var converters: [Source: SourceConverter] = [:]
     private(set) var hasReceivedAudio = false
 
-    /// True while queued PCM or implicit silence is ready to be drained now.
     var hasPendingAudio: Bool {
         currentReadyTarget() > emittedFrames
     }
 
-    /// Total frames currently stored in PCM segments (for memory bounding and tests).
     var bufferedFrames: Int {
         segments.reduce(0) { $0 + $1.frameCount }
     }
@@ -126,8 +94,6 @@ nonisolated final class AudioMixer {
         self.outputFormatDescription = formatDescription
     }
 
-    /// Stops expecting audio from `source`, e.g. when microphone capture fails
-    /// to start and the recording continues with system audio only.
     func removeSource(_ source: Source) {
         expectedSources.remove(source)
         latestFrameBySource.removeValue(forKey: source)
@@ -135,11 +101,6 @@ nonisolated final class AudioMixer {
         converters.removeValue(forKey: source)
     }
 
-    /// Converts `sampleBuffer` to canonical 48 kHz stereo PCM, mixes it into
-    /// the timeline relative to `startTime`, clips at `endTime` if given, and
-    /// invokes `emit` for every ready output buffer. Returning `false` from
-    /// `emit` pauses draining without discarding buffered samples so they can
-    /// be emitted once the encoder becomes ready again.
     func append(
         _ sampleBuffer: CMSampleBuffer,
         from source: Source,
@@ -157,28 +118,14 @@ nonisolated final class AudioMixer {
         let limitFrame = frameLimit(upTo: endTime, startTime: startTime)
         guard limitFrame > 0 else { return }
 
-        // Validate timestamp comparability (e.g. matching non-zero CMTime
-        // epochs) BEFORE calling `converter.convert` so invalid buffers never
-        // mutate the resampler's internal FIR state.
         let delta = CMTimeSubtract(presentationTime, startTime)
         guard delta.isNumeric else { return }
 
         let maxSeconds = Double(limitFrame) / Double(Self.sampleRate)
         let deltaSeconds = Self.exactSecondsDifference(presentationTime, startTime)
-        // Guard against extreme out-of-range timestamps overflowing Int64 when
-        // scaled to 48 kHz. `remainingSeconds > 0` below is the exact upper
-        // gate; the 1 s slack lets high-rate inputs that still have
-        // `remainingSeconds > 0` reach resampling and contiguous stitching
-        // before the final `limitFrame` check.
         guard deltaSeconds.isFinite, deltaSeconds >= -600, deltaSeconds <= maxSeconds + 1 else { return }
 
-        // Apply the earlier of explicit `endTime`, `maximumDuration`, and
-        // `maxFrames` BEFORE copying or resampling input PCM so neither jitter
-        // snapping nor resampler lookahead can leak samples past the stop
-        // boundary. Computing the remaining duration directly from exact
-        // whole-second and fractional-tick differences avoids both
-        // `CMTimeAdd`/`CMTimeSubtract` LCM rounding and independent endpoint
-        // rounding errors.
+        // Clip before resampling so filter lookahead cannot mix in audio past the stop time.
         var remainingSeconds = Self.remainingDurationSeconds(
             limit: CMTime(value: maxFrames, timescale: Int32(Self.sampleRate)),
             presentationTime: presentationTime,
@@ -232,9 +179,6 @@ nonisolated final class AudioMixer {
             abs(CMTimeSubtract(presentationTime, previousInputEnd).seconds) <= Self.contiguousInputToleranceSeconds,
             abs(startFrame - cursor) <= Self.maximumStitchOffsetFrames
         {
-            // Device/host clock rounding and FIR resampler priming can shift
-            // consecutive buffers by a few samples. At ~50 ppm clock drift
-            // this stays smooth and only corrects once drift exceeds 5 ms.
             startFrame = cursor
         }
 
@@ -273,8 +217,6 @@ nonisolated final class AudioMixer {
         }
     }
 
-    /// Drains any queued audio that is already ready to emit, stopping if
-    /// `emit` returns `false`.
     func drainReady(
         startTime: CMTime,
         upTo endTime: CMTime,
@@ -288,7 +230,6 @@ nonisolated final class AudioMixer {
         }
     }
 
-    /// Flushes any remaining buffered audio up to `endTime`.
     func flush(
         upTo endTime: CMTime,
         startTime: CMTime,
@@ -328,9 +269,6 @@ nonisolated final class AudioMixer {
         return min(maxFrames, max(0, endFrame))
     }
 
-    /// Computes `lhs - rhs` in seconds by splitting whole seconds from
-    /// fractional ticks, avoiding both `CMTimeSubtract` LCM rounding (e.g.
-    /// 48 kHz vs nanosecond host clock) and large-uptime `Double` cancellation.
     private static func exactSecondsDifference(_ lhs: CMTime, _ rhs: CMTime) -> Double {
         let lhsScale = Int64(lhs.timescale)
         let rhsScale = Int64(rhs.timescale)
@@ -340,8 +278,6 @@ nonisolated final class AudioMixer {
         return wholeSeconds + remSeconds
     }
 
-    /// Computes `limit - (presentationTime - startTime)` in seconds without
-    /// `CMTimeAdd` rounding or large-uptime `Double` cancellation.
     private static func remainingDurationSeconds(
         limit: CMTime,
         presentationTime: CMTime,
@@ -395,7 +331,6 @@ nonisolated final class AudioMixer {
             return copy
         }
 
-        // Fast path: append directly to the last segment or add a disjoint tail segment.
         if let lastIndex = segments.indices.last {
             if startFrame == segments[lastIndex].endFrame {
                 segments[lastIndex].samples.reserveCapacity(segments[lastIndex].samples.count + floatCount)
@@ -414,7 +349,6 @@ nonisolated final class AudioMixer {
             return
         }
 
-        // General path: insert into a silence gap or coalesce overlapping/adjacent segments.
         let firstOverlap = segments.firstIndex { $0.endFrame >= startFrame } ?? segments.count
         var afterOverlap = firstOverlap
         while afterOverlap < segments.count, segments[afterOverlap].startFrame <= endFrame {
@@ -577,9 +511,6 @@ nonisolated final class AudioMixer {
         return sampleBuffer
     }
 
-    /// Converts buffers from a single audio source into 48 kHz stereo Float32
-    /// interleaved samples, keeping its `AVAudioConverter` alive across
-    /// buffers so resampling remains click-free.
     private final class SourceConverter {
         private var cachedFormat: AVAudioFormat?
         private var converter: AVAudioConverter?
@@ -690,7 +621,6 @@ nonisolated final class AudioMixer {
                     return nil
                 }
                 if inputFormat.channelCount == 1 {
-                    // Center mono microphones across both stereo channels.
                     newConverter.channelMap = [0, 0]
                 } else if inputFormat.channelCount > 2, inputFormat.channelLayout == nil {
                     newConverter.channelMap = [0, 1]

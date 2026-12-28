@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The magnifier next to the pointer: the pixels around it, the colour and
-/// its codes.
 struct EyedropperLoupe: View {
     static let pixelSize: CGFloat = 8
 
@@ -41,11 +39,8 @@ struct EyedropperLoupe: View {
     private func magnifier(_ sample: Eyedropper.Sample) -> some View {
         let side = Self.pixelSize * CGFloat(PixelSampler.nearbyRadius * 2 + 1)
         return ZStack(alignment: .topLeading) {
-            // Shows where the picture ends or is transparent.
             Checkerboard()
             if let magnified = sample.magnified {
-                // `Image` softens the edges of the pixels, even with its
-                // interpolation turned off.
                 Canvas { context, size in
                     context.withCGContext { context in
                         context.interpolationQuality = .none
@@ -60,7 +55,6 @@ struct EyedropperLoupe: View {
                 let column = darkest.x - sample.pixel.x + PixelSampler.nearbyRadius
                 let row = darkest.y - sample.pixel.y + PixelSampler.nearbyRadius
                 let columns = 0...(PixelSampler.nearbyRadius * 2)
-                // In an area it can be somewhere else altogether.
                 if columns.contains(column), columns.contains(row) {
                     pixelFrame(column, row, color: Color(nsColor: .controlAccentColor))
                 }
@@ -71,7 +65,6 @@ struct EyedropperLoupe: View {
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.primary.opacity(0.25), lineWidth: 1))
     }
 
-    /// With a dark line around it, to show on every colour.
     private func pixelFrame(_ column: Int, _ row: Int, color: Color) -> some View {
         Rectangle()
             .strokeBorder(color, lineWidth: 1.5)
@@ -109,7 +102,6 @@ struct EyedropperLoupe: View {
                         .minimumScaleFactor(0.7)
                 }
             }
-            // The footer gives way, not the codes.
             .layoutPriority(1)
         } else {
             Text(sample.noColorText)
@@ -139,8 +131,6 @@ struct EyedropperLoupe: View {
     }
 }
 
-/// In the toolbar while the Pick Color tool is chosen, in place of the
-/// colours and sizes for marks.
 struct EyedropperControls: View {
     let eyedropper: Eyedropper
 
@@ -172,7 +162,6 @@ struct EyedropperControls: View {
         }
     }
 
-    /// The same for the hint and the code, so nothing moves when copying.
     private static let resultWidth: CGFloat = 164
 
     private func message(_ text: String) -> some View {
@@ -219,7 +208,6 @@ private struct ColorSwatch: View {
     }
 }
 
-/// Like the grid behind a cutout on the canvas, with smaller squares.
 private struct Checkerboard: View {
     var body: some View {
         Canvas { context, size in

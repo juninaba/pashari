@@ -1,8 +1,6 @@
 import AppKit
 import QuartzCore
 
-/// The arrow from the card into the list. It lies over System Settings, so
-/// clicks and drops go through it.
 final class PermissionGuideArrowPanel: NSPanel {
     private let line = CAShapeLayer()
 
@@ -55,7 +53,6 @@ final class PermissionGuideArrowPanel: NSPanel {
         }
     }
 
-    /// One loop on the way down, then the head.
     private static let path: CGPath = {
         let path = CGMutablePath()
         let top = PermissionGuideLayout.arrowSize.height

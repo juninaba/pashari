@@ -28,8 +28,6 @@ final class PinnedScreenshotController: NSObject {
     private var pins: [Pin] = []
     private var scrollCaptureArea: CGRect?
 
-    // Recording can follow a window as it moves, so keep pins out of the
-    // way from preparation through the end of any recording mode.
     var isRecording = false {
         didSet { pins.forEach(updateVisibility(of:)) }
     }
@@ -58,7 +56,6 @@ final class PinnedScreenshotController: NSObject {
         )
     }
 
-    /// From the editor, finish writing the new PNG before taking over.
     func show(_ screenshot: Screenshot) async throws {
         let capture = PendingCapture(screenshot: screenshot, storage: storage)
         _ = try await capture.fileURL()
@@ -68,7 +65,6 @@ final class PinnedScreenshotController: NSObject {
         }
     }
 
-    /// From a thumbnail, take over the file that the capture already owns.
     @discardableResult
     func show(_ capture: PendingCapture, onDisplay preferredDisplay: CGDirectDisplayID? = nil) -> Bool {
         guard capture.kind == .screenshot else { return false }
@@ -148,8 +144,6 @@ final class PinnedScreenshotController: NSObject {
         pin.previewTask?.cancel()
         pin.previewTask = Task { [weak self, weak pin, capture = pin.capture] in
             do {
-                // Scrolling sends many intermediate sizes. Keep the
-                // current bitmap visible while those events settle.
                 if !firstPreview { try await Task.sleep(for: .milliseconds(100)) }
                 try Task.checkCancellation()
                 let image = try await capture.thumbnail(maxPixelSize: pixels)
@@ -163,8 +157,11 @@ final class PinnedScreenshotController: NSObject {
     }
 
     private func copy(_ pin: Pin) {
+        guard !pin.busy else { return }
+        let request = ClipboardRequest(for: pasteboard)
         perform(String(localized: "The screenshot could not be copied"), on: pin) {
             let file = try await pin.capture.file()
+            guard request.isCurrent else { return }
             try Clipboard.copy(pngData: file.data, to: self.pasteboard)
             self.markDelivered(pin)
         }
@@ -200,7 +197,6 @@ final class PinnedScreenshotController: NSObject {
                     let edited = PendingCapture(screenshot: result, storage: storage)
                     onUnpin?(edited, displayID)
                     if !keepFile {
-                        // Keep the source recoverable until the replacement has a file.
                         Task {
                             guard (try? await edited.fileURL()) != nil else { return }
                             await capture.removeFile()

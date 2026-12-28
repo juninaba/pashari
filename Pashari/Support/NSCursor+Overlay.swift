@@ -1,12 +1,7 @@
 import AppKit
 
 extension NSCursor {
-    /// System cursors (`.crosshair`, `.openHand`, `.frameResize`, and so on)
-    /// fail to replace the arrow inside Pashari's `.nonactivatingPanel`
-    /// overlays on macOS 26 when Pashari is not the active app, whereas
-    /// custom image cursors such as `NSCursor.camera` take effect reliably.
-    /// Copying a system cursor's bitmaps into a fresh `NSImage` keeps the
-    /// native artwork and hot spot while taking the custom-cursor path.
+    // On macOS 26, inactive panels need custom cursors to replace the arrow.
     static let overlayCrosshair: NSCursor = overlayCopy(of: .crosshair)
     static let overlayOpenHand: NSCursor = overlayCopy(of: .openHand)
     static let overlayClosedHand: NSCursor = overlayCopy(of: .closedHand)
@@ -38,8 +33,6 @@ extension NSCursor {
                 continue
             }
             let bitmap = NSBitmapImageRep(cgImage: cgImage)
-            // Keep the point size fixed so Retina bitmaps stay sharp instead
-            // of rendering at twice their intended size.
             bitmap.size = size
             image.addRepresentation(bitmap)
             addedRepresentation = true

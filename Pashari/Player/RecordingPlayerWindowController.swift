@@ -2,17 +2,7 @@ import AVKit
 import AppKit
 import SwiftUI
 
-/// Plays a recording, dressed like the editor: the video lies as a print on
-/// the dotted desk. The toolbar trims it with the yellow handles QuickTime
-/// Player has, undoes and redoes trims, and copies or saves it.
-///
-/// Like the editor, Copy and Save close the window. Closed otherwise, the
-/// recording goes back to the thumbnails, cut to what was trimmed. Until
-/// then, a trim only narrows what plays, so that Undo can widen it again.
 final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuItemValidation {
-    /// Called once when the window closes. The argument is the recording
-    /// when it still needs a home (the window was simply closed), or nil
-    /// when it was copied or saved.
     var onClose: ((Recording?) -> Void)?
 
     let window: Window
@@ -60,8 +50,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         super.init()
 
         window.title = String(localized: "Play Recording")
-        // As in the editor, the title bar takes the toolbar's colour. The
-        // title still names the window in the Window menu.
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.backgroundColor = EditorStyle.header
@@ -81,15 +69,10 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
     }
 
     func show() {
-        // A menu bar app is not the active app, so its window would open
-        // behind everything else without this.
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
-        // Space plays and pauses.
         window.makeFirstResponder(playerView)
     }
-
-    // MARK: - Trimming
 
     private func trim() {
         guard !model.isBusy, playerView.canBeginTrimming else { return }
@@ -107,8 +90,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         trim(to: CMTimeRange(start: start, end: end))
     }
 
-    /// Keeps `range` of the recording: where the trim handles were left
-    /// (tests come here directly).
     func trim(to range: CMTimeRange) {
         history.trim(to: range)
         showTrim()
@@ -126,7 +107,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         showTrim()
     }
 
-    /// Plays only the part trimmed to, from its start.
     private func showTrim() {
         guard let player = playerView.player, let item = player.currentItem else { return }
         let range = history.current
@@ -144,10 +124,8 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
 
     private func attachPlayer() {
         let player = AVPlayer(url: recording.url)
-        // Without the AirPlay button: the window plays, trims, and that is all.
         player.allowsExternalPlayback = false
         playerView.player = player
-        // Trimming can begin once the video is ready to play.
         statusObservation = player.currentItem?.observe(\.status, options: [.initial, .new]) { [weak self] _, _ in
             Task { @MainActor in self?.updateModel() }
         }
@@ -159,79 +137,81 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         playerView.player = nil
     }
 
-    // MARK: - Copy and Save
-
-    // `@objc(copy:)` is the name the menu asks for. The Swift name is
-    // different because every NSObject already has a `copy()` method.
     @objc(copy:) func copyRecording(_ sender: Any?) {
+        guard !model.isBusy else { return }
+        let request = ClipboardRequest(for: pasteboard)
         deliver(errorTitle: String(localized: "The recording could not be copied")) { [self] in
+            guard !history.isTrimmed else { return try await copyTrimmed(for: request) }
+            let folder = recording.url.deletingLastPathComponent()
+            let gifURL = recording.gifURL
+            let copied: URL
             switch model.format {
             case .mp4:
-                let recording = try await trimmedRecording()
-                guard Clipboard.copy(fileURL: recording.url, to: pasteboard) else {
-                    throw CaptureError.cannotWriteClipboard
-                }
-                // On the clipboard, the file must stay until it is pasted:
-                // until Pashari quits, as after a drop.
-                storage.recordDelivery(of: recording.url)
+                copied = recording.url
             case .gif:
-                let folder = recording.url.deletingLastPathComponent()
-                if history.isTrimmed {
-                    // Stage trimmed clipboard exports in a fresh delivered
-                    // folder so the trimmed GIF can never coexist with the
-                    // untrimmed source MP4 on a crash.
-                    let deliveredFolder = try storage.makeCaptureDirectory()
-                    let deliveredGIF = deliveredFolder.appending(path: recording.gifURL.lastPathComponent)
+                if !FileManager.default.fileExists(atPath: gifURL.path) {
                     let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
-                    // Mark delivered before writing so a crash mid-export
-                    // never offers the staging copy beside the untouched source,
-                    // and keep the selected GIF format on the source folder.
-                    storage.recordDelivery(of: deliveredGIF)
                     CaptureStorage.setPendingGIF(true, in: folder)
+                    model.exportKind = .convertingToGIF
+                    model.isExporting = true
+                    defer { model.isExporting = false }
                     do {
-                        model.exportKind = .convertingToGIF
-                        model.isExporting = true
-                        defer { model.isExporting = false }
-                        try await RecordingFiles.exportGIF(recording.url, range: history.current, to: deliveredGIF)
-                        guard Clipboard.copy(fileURL: deliveredGIF, to: pasteboard) else {
-                            throw CaptureError.cannotWriteClipboard
-                        }
+                        try await RecordingFiles.exportGIF(recording.url, to: gifURL)
                     } catch {
-                        try? FileManager.default.removeItem(at: deliveredFolder)
                         if !hadPendingMarker {
                             CaptureStorage.setPendingGIF(false, in: folder)
                         }
                         throw error
                     }
-                    try? FileManager.default.removeItem(at: folder)
-                } else {
-                    let gifURL = recording.gifURL
-                    if !FileManager.default.fileExists(atPath: gifURL.path) {
-                        let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
-                        CaptureStorage.setPendingGIF(true, in: folder)
-                        model.exportKind = .convertingToGIF
-                        model.isExporting = true
-                        defer { model.isExporting = false }
-                        do {
-                            try await RecordingFiles.exportGIF(recording.url, to: gifURL)
-                        } catch {
-                            if !hadPendingMarker {
-                                CaptureStorage.setPendingGIF(false, in: folder)
-                            }
-                            throw error
-                        }
-                    }
-                    guard Clipboard.copy(fileURL: gifURL, to: pasteboard) else {
-                        throw CaptureError.cannotWriteClipboard
-                    }
-                    // Record delivery before removing the source MP4 so a crash
-                    // in between never brings the copied GIF back as unsaved work.
-                    storage.recordDelivery(of: gifURL)
+                }
+                copied = gifURL
+            }
+            try request.checkIsCurrent()
+            guard Clipboard.copy(fileURL: copied, to: pasteboard) else {
+                throw CaptureError.cannotWriteClipboard
+            }
+            // Crash recovery prefers a GIF over its source MP4.
+            if copied != gifURL { try? FileManager.default.removeItem(at: gifURL) }
+            storage.recordDelivery(of: copied)
+            CaptureStorage.setPendingGIF(false, in: folder)
+            if copied == gifURL { try? FileManager.default.removeItem(at: recording.url) }
+        }
+    }
+
+    private func copyTrimmed(for request: ClipboardRequest) async throws {
+        let isGIF = model.format == .gif
+        let folder = recording.url.deletingLastPathComponent()
+        let deliveredFolder = try storage.makeCaptureDirectory()
+        let delivered = deliveredFolder.appending(
+            path: (isGIF ? recording.gifURL : recording.url).lastPathComponent
+        )
+        let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
+        var isDelivered = false
+        defer {
+            if !isDelivered {
+                try? FileManager.default.removeItem(at: deliveredFolder)
+                if !hadPendingMarker {
                     CaptureStorage.setPendingGIF(false, in: folder)
-                    try? FileManager.default.removeItem(at: recording.url)
                 }
             }
         }
+        // Mark the export as delivered first so crash recovery only offers the source.
+        storage.recordDelivery(of: delivered)
+        if isGIF { CaptureStorage.setPendingGIF(true, in: folder) }
+        model.exportKind = isGIF ? .convertingToGIF : .trimming
+        model.isExporting = true
+        defer { model.isExporting = false }
+        if isGIF {
+            try await RecordingFiles.exportGIF(recording.url, range: history.current, to: delivered)
+        } else {
+            try await RecordingFiles.trim(recording.url, to: history.current, into: deliveredFolder)
+        }
+        try request.checkIsCurrent()
+        guard Clipboard.copy(fileURL: delivered, to: pasteboard) else {
+            throw CaptureError.cannotWriteClipboard
+        }
+        isDelivered = true
+        try? FileManager.default.removeItem(at: folder)
     }
 
     @objc func saveDocument(_ sender: Any?) {
@@ -241,8 +221,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             switch model.format {
             case .mp4:
                 if history.isTrimmed {
-                    // Cut straight into the folder: should that fail, the
-                    // recording and its trims stay as they are.
                     model.exportKind = .trimming
                     model.isExporting = true
                     defer { model.isExporting = false }
@@ -285,6 +263,8 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             do {
                 try await output()
                 window.closeNow()
+            } catch is CancellationError {
+                model.isBusy = false
             } catch {
                 model.isBusy = false
                 showError(error, errorTitle)
@@ -292,11 +272,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         }
     }
 
-    /// The recording cut to what was trimmed. The file is cut here, once.
-    /// This takes about as long as the frames kept took to record, so the
-    /// toolbar shows that it is working. The player shows the recording
-    /// meanwhile: the file it has open stays as it is, even once the cut
-    /// takes its place.
     private func trimmedRecording() async throws -> Recording {
         let folder = recording.url.deletingLastPathComponent()
         guard history.isTrimmed else {
@@ -317,8 +292,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         model.exportKind = .trimming
         model.isExporting = true
         defer { model.isExporting = false }
-        // Invalidate any cached untrimmed GIF before replacing the source MP4
-        // so a crash or locked file can never pair the old GIF with trimmed footage.
         let hadPendingMarker = CaptureStorage.isPendingGIF(in: folder)
         if model.format == .gif {
             CaptureStorage.setPendingGIF(true, in: folder)
@@ -363,8 +336,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
         }
     }
 
-    // MARK: - Closing
-
     fileprivate func requestClose() {
         guard !model.isBusy else { return }
         model.isBusy = true
@@ -372,7 +343,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             do {
                 result = try await trimmedRecording()
             } catch {
-                // Nothing is lost: the recording goes back as it was.
                 result = recording
                 showError(error, String(localized: "The recording could not be trimmed"))
             }
@@ -391,7 +361,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
     }
 
     final class Window: NSWindow {
-        // The close button and ⌘W reach close() through performClose(_:).
         override func close() {
             if let player = delegate as? RecordingPlayerWindowController {
                 player.requestClose()
@@ -404,9 +373,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             super.close()
         }
 
-        // A window answers Undo and Redo itself, from an undo manager the
-        // player does not use, before its delegate is asked. Passed on,
-        // ⌘Z and ⇧⌘Z reach the player's trims.
         @objc func undo(_ sender: Any?) {
             (delegate as? RecordingPlayerWindowController)?.undo(sender)
         }
@@ -425,8 +391,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             return super.validateMenuItem(menuItem)
         }
     }
-
-    // MARK: - Building the window
 
     private func makeContentView() -> NSView {
         let toolbar = NSHostingView(
@@ -486,12 +450,8 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
     }
 }
 
-/// The editor's dotted desk, with the video on it as a print: as large as
-/// fits, but never larger than it was recorded, and in its own proportions.
 final class RecordingDeskView: NSView {
     static let padding: CGFloat = 24
-    /// Room for the player's controls, and for its trim handles. A smaller
-    /// recording is shown larger, or with bars beside it.
     static let minimumPlayerSize = CGSize(width: 420, height: 236)
 
     private let desk = EditorDeskView()
@@ -505,7 +465,6 @@ final class RecordingDeskView: NSView {
         addSubview(desk)
 
         printView.wantsLayer = true
-        // A layer of its own, under the player's: AppKit leaves it alone.
         printView.layer?.addSublayer(paper)
         CALayer.withoutAnimation {
             paper.backgroundColor = ThumbnailStyle.paper
@@ -554,8 +513,6 @@ final class RecordingDeskView: NSView {
         printView.subviews.first?.frame = CGRect(x: border, y: border, width: video.width, height: video.height)
         CALayer.withoutAnimation {
             paper.frame = printView.bounds
-            // Given the shape, Core Animation does not have to work it out
-            // from the pixels.
             paper.shadowPath = CGPath(roundedRect: printView.bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
         }
     }

@@ -1,11 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Which letter a key stands for, for shortcuts of a single letter.
 enum KeyLetter {
-    /// Usually simply what the key types. Kana typing and keyboard layouts
-    /// such as Russian give no Latin letter; then it is the letter the key
-    /// has on the user's Latin layout.
     static func letter(of event: NSEvent) -> Character? {
         let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if typed.allSatisfy(\.isASCII), let first = typed.first {

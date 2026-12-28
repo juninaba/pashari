@@ -2,7 +2,6 @@ import CoreGraphics
 import Foundation
 
 enum TestImages {
-    /// Signals when the image's source pixels are actually freed, on any thread.
     static func tracked(released: DispatchSemaphore) -> CGImage {
         let width = 60
         let height = 40
@@ -31,10 +30,9 @@ enum TestImages {
 
         static let red = RGBA(red: 255, green: 0, blue: 0, alpha: 255)
         static let blue = RGBA(red: 0, green: 0, blue: 255, alpha: 255)
+        static let black = RGBA(red: 0, green: 0, blue: 0, alpha: 255)
     }
 
-    /// An image filled with `background`, with `patch` painted over
-    /// `patchRect`. `patchRect` is in pixels, origin at the top-left corner.
     static func make(
         width: Int,
         height: Int,
@@ -45,7 +43,6 @@ enum TestImages {
         let context = makeContext(width: width, height: height)
         context.setFillColor(color(background))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        // Core Graphics contexts have their origin at the bottom-left.
         context.setFillColor(color(patch))
         context.fill(
             CGRect(
@@ -58,17 +55,14 @@ enum TestImages {
         return context.makeImage()!
     }
 
-    /// The colour of one pixel. `x` and `y` count from the top-left corner.
     static func pixel(of image: CGImage, x: Int, y: Int) -> RGBA {
         pixelReader(for: image)(x, y)
     }
 
-    /// Draw once when checking many pixels in the same image.
     static func pixelReader(for image: CGImage) -> (Int, Int) -> RGBA {
         let context = makeContext(width: image.width, height: image.height)
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return { x, y in
-            // The bitmap's rows are stored top row first.
             let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
             let offset = y * context.bytesPerRow + x * 4
             return RGBA(

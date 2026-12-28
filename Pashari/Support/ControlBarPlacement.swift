@@ -1,14 +1,8 @@
 import CoreGraphics
 
-/// Where the small bar of a scroll capture or a recording goes, next to
-/// the area it is about.
 enum ControlBarPlacement {
     static let gap: CGFloat = 12
 
-    /// Centred under the area, or over it when there is no room below, or
-    /// beside it (right, then left) when neither fits, or else inside its
-    /// bottom edge. Everything is in AppKit screen coordinates, where y grows
-    /// upwards.
     static func frame(ofSize size: CGSize, nextTo area: CGRect, in visibleFrame: CGRect) -> CGRect {
         let centeredX = clamp(
             area.midX - size.width / 2,

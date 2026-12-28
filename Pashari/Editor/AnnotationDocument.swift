@@ -1,22 +1,14 @@
 import CoreGraphics
 
-/// Everything the user has done to one screenshot in the editor. The
-/// screenshot itself is never changed; this is applied on top when drawing
-/// and when exporting.
 struct AnnotationDocument: Equatable {
-    /// In drawing order: later ones are drawn over earlier ones.
     var annotations: [Annotation] = []
 
-    /// The part of the image to keep, in image points. nil keeps all of it.
     var cropRect: CGRect?
 
     var isEmpty: Bool {
         annotations.isEmpty && cropRect == nil
     }
 
-    /// The number the next badge gets: one more than the highest so far.
-    /// Counting the badges instead would hand out a number twice after one
-    /// in the middle is deleted.
     var nextCounterNumber: Int {
         let numbers = annotations.compactMap { annotation -> Int? in
             if case .counter(let number, _) = annotation.shape { number } else { nil }
@@ -38,9 +30,6 @@ struct AnnotationDocument: Equatable {
         return nil
     }
 
-    /// A blur is not drawn over the redactions before it. A click on one of
-    /// those goes through the blur, and so does a click near only the parts
-    /// of the blur they hide.
     private func isBlur(_ rect: CGRect, drawnNear point: CGPoint, over earlier: ArraySlice<Annotation>) -> Bool {
         let redactions = earlier.compactMap { annotation -> CGRect? in
             if case .redaction(let box) = annotation.shape { box } else { nil }
@@ -49,7 +38,6 @@ struct AnnotationDocument: Equatable {
         let cutting = redactions.filter { $0.intersects(rect) }
         guard !cutting.isEmpty else { return true }
         let drawn = AnnotationRenderer.blurArea(rect, outside: cutting)
-        // The same margin as around a whole blur, square at the corners.
         let margin = drawn.copy(
             strokingWithWidth: Annotation.hitSlop * 2,
             lineCap: .square,
@@ -60,7 +48,6 @@ struct AnnotationDocument: Equatable {
     }
 }
 
-/// Undo and redo by keeping earlier states.
 struct History<State: Equatable> {
     private(set) var current: State
     private var undoStack: [State] = []
@@ -80,7 +67,6 @@ struct History<State: Equatable> {
         redoStack.removeAll()
     }
 
-    /// Goes on with the last change instead of adding another undo step.
     mutating func amend(_ state: State) {
         current = state
         redoStack.removeAll()

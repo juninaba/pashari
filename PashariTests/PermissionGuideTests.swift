@@ -8,8 +8,6 @@ struct PermissionGuideTests {
     private let screen = CGRect(x: 0, y: 0, width: 1440, height: 875)
     private let cardSize = CGSize(width: 460, height: 95)
 
-    // MARK: - Layout
-
     private func layout(settings: CGRect) -> PermissionGuideLayout {
         PermissionGuideLayout(cardSize: cardSize, settingsFrame: settings, visibleFrame: screen)
     }
@@ -25,7 +23,6 @@ struct PermissionGuideTests {
         #expect(settings.contains(CGPoint(x: arrow.midX, y: arrow.minY)))
     }
 
-    /// The lower list is for audio only, so no arrow may point into it.
     @Test func belowAWindowAtTheTopOfTheScreenTheCardHasNoArrow() {
         let settings = CGRect(x: 300, y: 250, width: 720, height: 600)
         let layout = layout(settings: settings)
@@ -49,8 +46,6 @@ struct PermissionGuideTests {
         #expect(layout.arrowFrame == nil)
     }
 
-    // MARK: - Style
-
     @Test(arguments: [(14, 0), (26, 7), (27, 0), (27, 2)])
     func theIconIsDraggedUpToMacOS27_2(major: Int, minor: Int) {
         let version = OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0)
@@ -62,8 +57,6 @@ struct PermissionGuideTests {
         let version = OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0)
         #expect(PermissionGuideStyle(systemVersion: version) == .addButton)
     }
-
-    // MARK: - Finding the window
 
     @Test func theLargestOrdinaryWindowOfSystemSettingsCounts() {
         func window(pid: pid_t, layer: Int = 0, width: CGFloat, height: CGFloat) -> [CFString: Any] {
@@ -85,8 +78,6 @@ struct PermissionGuideTests {
         #expect(SystemSettingsWindow.mainWindowFrame(in: windows, ownedBy: [5])?.width == 720)
         #expect(SystemSettingsWindow.mainWindowFrame(in: windows, ownedBy: [9]) == nil)
     }
-
-    // MARK: - Following the window
 
     private final class FakeSystem {
         var frame: CGRect?
@@ -111,7 +102,6 @@ struct PermissionGuideTests {
 
     @Test func theGuideFollowsTheWindowAndHidesBehindOtherApps() throws {
         let visibleFrame = try #require(NSScreen.screens.first).visibleFrame
-        // Leaves room to move without the edge of the screen in the way.
         let settings = CGRect(x: visibleFrame.minX + 50, y: visibleFrame.minY + 50, width: visibleFrame.width - 100, height: 300)
         let system = FakeSystem()
         let guide = system.controller
@@ -166,7 +156,6 @@ struct PermissionGuideTests {
         #expect(!system.controller.isActive)
     }
 
-    /// Also when System Settings is back in front by then, as after sleep.
     @Test(arguments: [false, true])
     func theGuideEndsAfterStayingHiddenForLong(isBackInFront: Bool) {
         let system = FakeSystem()

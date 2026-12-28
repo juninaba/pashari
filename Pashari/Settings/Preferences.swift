@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// The hotkeys are not here: the KeyboardShortcuts package stores those
-/// itself.
 enum Preferences {
     private static let saveDirectoryKey = "saveDirectory"
     private static let appearanceKey = "appearance"
@@ -15,19 +13,12 @@ enum Preferences {
     private static let annotationColorKey = "annotationColor"
     private static let annotationSizeKey = "annotationSize"
 
-    /// Posted when the app's standard recording audio preference changes so
-    /// an open Settings window stays in sync with the recording bar.
     static let recordingAudioDidChangeNotification = Notification.Name("Pashari.recordingAudioDidChange")
 
-    /// Posted when the app's standard recording format preference changes so
-    /// an open Settings window stays in sync with the recording bar.
     static let recordingFormatDidChangeNotification = Notification.Name("Pashari.recordingFormatDidChange")
 
-    /// Posted when the app's standard save folder changes so an open Settings
-    /// window shows a folder picked while saving.
     static let saveDirectoryDidChangeNotification = Notification.Name("Pashari.saveDirectoryDidChange")
 
-    /// Recordings are MP4 until the user picks GIF, from the recording bar or Settings.
     static func recordingFormat(in defaults: UserDefaults = .standard) -> RecordingFormat {
         defaults.string(forKey: recordingFormatKey).flatMap(RecordingFormat.init(rawValue:)) ?? .mp4
     }
@@ -39,8 +30,6 @@ enum Preferences {
         }
     }
 
-    /// Recordings are silent until the user turns system audio or the
-    /// microphone on, from the recording bar or Settings.
     static func recordingAudio(in defaults: UserDefaults = .standard) -> RecordingAudio {
         RecordingAudio(
             systemAudio: defaults.bool(forKey: recordSystemAudioKey),
@@ -64,8 +53,6 @@ enum Preferences {
         }
     }
 
-    /// The area recorded last, to start the next recording with: in points
-    /// from the top-left corner of the display with `displayID`.
     static func recordingArea(in defaults: UserDefaults = .standard) -> (displayID: CGDirectDisplayID, rect: CGRect)? {
         guard
             let values = defaults.dictionary(forKey: recordingAreaKey),
@@ -95,7 +82,6 @@ enum Preferences {
         )
     }
 
-    /// Silent until the user picks a sound.
     static func shutterSound(in defaults: UserDefaults = .standard) -> ShutterSound {
         defaults.string(forKey: shutterSoundKey).flatMap(ShutterSound.init(rawValue:)) ?? .off
     }
@@ -104,8 +90,6 @@ enum Preferences {
         defaults.set(sound.rawValue, forKey: shutterSoundKey)
     }
 
-    /// Whether a sound says that a background has been removed. Silent until
-    /// the user turns it on.
     static func playsCutoutSound(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: playsCutoutSoundKey)
     }
@@ -114,7 +98,6 @@ enum Preferences {
         defaults.set(enabled, forKey: playsCutoutSoundKey)
     }
 
-    /// As in macOS until the user picks Light or Dark.
     static func appearance(in defaults: UserDefaults = .standard) -> AppAppearance {
         defaults.string(forKey: appearanceKey).flatMap(AppAppearance.init(rawValue:)) ?? .system
     }
@@ -123,8 +106,6 @@ enum Preferences {
         defaults.set(appearance.rawValue, forKey: appearanceKey)
     }
 
-    /// The colour chosen last in the annotation editor, to start the next one
-    /// with.
     static func annotationColor(in defaults: UserDefaults) -> AnnotationColor {
         defaults.string(forKey: annotationColorKey).flatMap(AnnotationColor.init(rawValue:)) ?? .red
     }
@@ -133,7 +114,6 @@ enum Preferences {
         defaults.set(color.rawValue, forKey: annotationColorKey)
     }
 
-    /// The thickness and text size chosen last in the annotation editor.
     static func annotationSize(in defaults: UserDefaults) -> StrokeSize {
         defaults.string(forKey: annotationSizeKey).flatMap(StrokeSize.init(rawValue:)) ?? .medium
     }
@@ -142,9 +122,8 @@ enum Preferences {
         defaults.set(size.rawValue, forKey: annotationSizeKey)
     }
 
-    /// This is the Desktop until the user picks another folder. The folder
-    /// may be gone, for example with the drive it is on: to save, get it from
-    /// `SaveFolder.resolve`.
+    /// The folder may be gone, for example with the drive it is on: to save,
+    /// get it from `SaveFolder.resolve`.
     static func saveDirectory(in defaults: UserDefaults = .standard) -> URL {
         guard let path = defaults.string(forKey: saveDirectoryKey) else {
             return desktopDirectory

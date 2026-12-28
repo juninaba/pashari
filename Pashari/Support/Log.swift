@@ -1,9 +1,6 @@
 import Foundation
 import os
 
-/// Read them in Console.app (filter by "io.github.juninaba.pashari"), or:
-///
-///     log stream --level debug --predicate 'subsystem == "io.github.juninaba.pashari"'
 enum Log {
     nonisolated private static let subsystem = Bundle.main.bundleIdentifier ?? "Pashari"
 

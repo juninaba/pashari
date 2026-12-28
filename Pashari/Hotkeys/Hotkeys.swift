@@ -2,12 +2,6 @@ import Foundation
 import KeyboardShortcuts
 
 extension KeyboardShortcuts.Name {
-    // macOS's own screenshots use Command-Shift-3 and Command-Shift-4, and
-    // they are on until the user turns them off. Pashari is meant to replace
-    // them, so they have to be turned off under System Settings > Keyboard >
-    // Keyboard Shortcuts > Screenshots (the README says so).
-    // A default is saved the first time the app runs, so changing it here
-    // does not change it for someone who already has Pashari.
     static let captureArea = Self(
         "captureArea",
         initial: .init(.two, modifiers: [.command, .shift])
@@ -20,7 +14,6 @@ extension KeyboardShortcuts.Name {
         "captureFullscreen",
         initial: .init(.four, modifiers: [.command, .shift])
     )
-    // No shortcuts until the user records them under Settings.
     static let captureScrollingArea = Self("captureScrollingArea")
     static let captureText = Self("captureText")
     static let recordArea = Self("recordArea")

@@ -4,9 +4,6 @@ import Testing
 
 @testable import Pashari
 
-/// Tests that show windows on the real screen, or end every overlay as a
-/// dialog does, take turns: side by side, one could cover another's window
-/// or end its overlays.
 struct TakesTurnsOnTheScreen: SuiteTrait, TestTrait, TestScoping {
     var isRecursive: Bool { true }
 
@@ -31,7 +28,6 @@ private actor ScreenTurn {
 
     func take(_ body: @concurrent @Sendable () async throws -> Void) async throws {
         if isTaken {
-            // The test before hands the turn straight over.
             await withCheckedContinuation { waiting.append($0) }
         } else {
             isTaken = true
@@ -47,7 +43,6 @@ private actor ScreenTurn {
     }
 }
 
-/// An opaque panel of Pashari's at the level of its overlays.
 @MainActor
 enum Cover {
     static func show(over frame: CGRect) async throws -> NSPanel {
@@ -68,8 +63,6 @@ enum Cover {
     }
 }
 
-/// A window comes on screen a moment after it is ordered front, once the
-/// main thread is free to finish showing it.
 @MainActor
 func waitUntilOnScreen(_ window: NSWindow) async throws {
     let id = CGWindowID(window.windowNumber)
@@ -89,20 +82,16 @@ extension TestImages.RGBA {
         [(red, other.red), (green, other.green), (blue, other.blue)].allSatisfy { abs(Int($0) - Int($1)) <= tolerance }
     }
 
-    /// Colours this display shows as they are, unlike the purest blue.
     static let pageBlue = TestImages.RGBA(red: 40, green: 90, blue: 200, alpha: 255)
     static let pageRed = TestImages.RGBA(red: 200, green: 60, blue: 40, alpha: 255)
 }
 
-/// A window of one colour above other apps' windows, away from the pointer,
-/// which the recording would show.
 @MainActor
 final class ColorPage {
     static let size = CGSize(width: 240, height: 160)
 
     let window: NSWindow
 
-    /// The whole window, in points from the top-left corner of its display.
     var area: CGRect {
         let screen = window.screen!.frame
         return CGRect(
@@ -120,8 +109,6 @@ final class ColorPage {
     static func show(_ color: TestImages.RGBA) async throws -> ColorPage {
         let screen = try #require(NSScreen.main)
         let visible = screen.visibleFrame
-        // On the right, clear of the scroll capture tests' page at the top
-        // left, which may be on screen at the same time, and of the pointer.
         let pointerIsLow = NSEvent.mouseLocation.y < visible.midY
         let y = pointerIsLow ? visible.maxY - 80 - size.height : visible.minY + 80
         let window = NSWindow(
@@ -136,10 +123,7 @@ final class ColorPage {
             defer: false
         )
         window.isReleasedWhenClosed = false
-        // Without the fade-in, which the first frames would catch halfway.
         window.animationBehavior = .none
-        // Above ordinary windows, but not on a level whose windows of
-        // Pashari's are left out of recordings.
         window.level = .modalPanel
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentView = NSView()
@@ -161,22 +145,16 @@ final class ColorPage {
         window.displayIfNeeded()
     }
 
-    /// Whether `image`, a picture of the page, shows `color`: in most of
-    /// five places, because a recording also shows the pointer, which is
-    /// wherever the user leaves it.
     func isShowing(_ color: TestImages.RGBA, in image: CGImage) -> Bool {
         Self.samples(of: image).filter { $0.isClose(to: color, within: 12) }.count >= 3
     }
 
-    /// The colours of five places spread over `image`.
     static func samples(of image: CGImage) -> [TestImages.RGBA] {
         [(0.5, 0.5), (0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)].map { x, y in
             TestImages.pixel(of: image, x: Int(Double(image.width) * x), y: Int(Double(image.height) * y))
         }
     }
 
-    /// The recording leaves out the windows of Pashari's, the test host,
-    /// that were not listed when it began: the page must be by then.
     func listedContent() async throws -> SCShareableContent {
         let id = CGWindowID(window.windowNumber)
         for _ in 0..<50 {

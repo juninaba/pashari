@@ -1,30 +1,20 @@
 import AppKit
 
-/// Common interface for recording modes in `CaptureCoordinator`.
 protocol RecordingSession: AnyObject {
     var onRecordingChange: ((Bool) -> Void)? { get set }
-    /// True once recording has begun, not while the user is picking what to
-    /// record.
     var isRecording: Bool { get }
     func run() async throws -> Recording?
-    /// The mode's own hotkey pressed again.
     func advance()
     func stop()
 }
 
-/// Runs the recording half of a recording session: shows the bar (and any
-/// area overlay), starts the `ScreenRecorder`, updates the bar on a timer,
-/// stops on user action, a modal dialog, the five-minute limit or a stream
-/// error, and finishes the MP4 file.
 final class RecordingRunner {
     private enum Ending {
         case done
-        /// A dialog opened, such as an error, and needs the user now.
         case interrupted
         case failed(Error)
     }
 
-    /// Called with true when recording begins, and with false when it ends.
     var onRecordingChange: ((Bool) -> Void)?
 
     private(set) var isRecording = false
@@ -58,10 +48,6 @@ final class RecordingRunner {
         end(.interrupted)
     }
 
-    /// Records into a new working directory inside `storage`.
-    /// `barAnchor` is in AppKit screen coordinates; when nil, the bar still
-    /// opens on the current screen. `makeRecorder` creates (without starting)
-    /// the recorder, or returns nil if the session was ended while preparing.
     func record(
         storage: CaptureStorage,
         format: RecordingFormat = .mp4,
@@ -109,7 +95,6 @@ final class RecordingRunner {
                 try? FileManager.default.removeItem(at: folder)
                 return nil
             }
-            // Before it starts, so that an ending from now on reaches it.
             self.recorder = created
             try await created.start()
             recorder = created
@@ -137,12 +122,10 @@ final class RecordingRunner {
             throw error
         }
         guard let duration else {
-            // Not a single frame came, as when Stop was clicked at once.
             try? FileManager.default.removeItem(at: folder)
             if case .failed(let error) = ending { throw error }
             return nil
         }
-        // After a failure too, what was recorded until then is kept.
         Log.capture.info("Recording ended after \(duration, format: .fixed(precision: 1)) s")
         return Recording(
             url: url,
@@ -165,7 +148,6 @@ final class RecordingRunner {
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
-        // Also while a menu is open.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -199,8 +181,6 @@ final class RecordingRunner {
 
     private func end(_ ending: Ending) {
         guard isRecording, self.ending == nil else { return }
-        // Now: a dialog that ends the recording keeps the main thread busy
-        // until it closes, and the recording must not go on meanwhile.
         recorder?.end()
         self.ending = ending
         controls.disableButtons()
@@ -208,7 +188,6 @@ final class RecordingRunner {
         endingContinuation = nil
     }
 
-    /// The user may already have stopped while the recording was starting.
     private func waitForEnding() async -> Ending {
         if let ending { return ending }
         return await withCheckedContinuation { continuation in
@@ -218,8 +197,6 @@ final class RecordingRunner {
 
     private func showRecordingPanels(barAnchor: (rect: CGRect, screen: NSScreen)?, overlay: OverlayPanel?) {
         if let overlay {
-            // A dialog that opens meanwhile, such as an error, ends the
-            // recording, and keeps what was recorded (see `ModalPresentation`).
             overlay.onCancel = { [weak self] in self?.interrupt() }
             overlay.orderFrontRegardless()
             frameOverlay = overlay
