@@ -26,10 +26,6 @@ struct Annotation: Equatable, Identifiable {
         self.size = size
     }
 
-    var isBlur: Bool {
-        if case .blur = shape { true } else { false }
-    }
-
     var supportsStyle: Bool {
         switch shape {
         case .blur, .redaction: false

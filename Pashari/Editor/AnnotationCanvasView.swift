@@ -155,7 +155,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         AnnotationRenderer.draw(
             annotations,
             over: model.screenshot,
-            blurredImage: model.blurredImage(for: annotations),
+            blurPatches: model.blurPatches(for: annotations),
             in: context
         )
 

@@ -64,7 +64,11 @@ enum EditorTool: String, CaseIterable, Identifiable {
         self = tool
     }
 
-    var help: String { "\(label) (\(key.uppercased()))" }
+    var help: String {
+        let name = "\(label) (\(key.uppercased()))"
+        guard self == .blur else { return name }
+        return name + "\n" + String(localized: "To be sure text stays hidden, use Redact.")
+    }
 
     func shape(from start: CGPoint, to end: CGPoint) -> Annotation.Shape? {
         let rect = CGRect(corner: start, oppositeCorner: end)

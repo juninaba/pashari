@@ -1591,6 +1591,16 @@
         }
       }
     },
+    "To be sure text stays hidden, use Redact." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字を確実に隠すなら、黒塗りを使ってください。"
+          }
+        }
+      }
+    },
     "Transparent" : {
       "localizations" : {
         "ja" : {

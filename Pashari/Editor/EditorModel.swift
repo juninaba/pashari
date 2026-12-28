@@ -12,7 +12,7 @@ final class EditorModel {
     private var history: History<State>
     @ObservationIgnored private var nudged: State?
     var screenshot: Screenshot { history.current.screenshot }
-    private let renderBlur: @MainActor (Screenshot) -> CGImage?
+    private let renderBlur: @MainActor (CGRect, Screenshot) -> BlurPatch?
 
     var tool: EditorTool = .arrow {
         didSet {
@@ -121,11 +121,11 @@ final class EditorModel {
     @ObservationIgnored private let defaults: UserDefaults
 
     @ObservationIgnored private var blurSource: CGImage?
-    @ObservationIgnored private var cachedBlurredImage: CGImage?
+    @ObservationIgnored private var cachedBlurs: [(rect: CGRect, patch: BlurPatch?)] = []
 
     init(
         screenshot: Screenshot,
-        renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:),
+        renderBlur: @escaping @MainActor (CGRect, Screenshot) -> BlurPatch? = BlurPatch.render(_:of:),
         defaults: UserDefaults
     ) {
         history = History(State(screenshot: screenshot, document: AnnotationDocument()))
@@ -423,13 +423,18 @@ final class EditorModel {
         onDocumentChange?()
     }
 
-    func blurredImage(for annotations: [Annotation], retryOnFailure: Bool = false) -> CGImage? {
-        guard annotations.contains(where: \.isBlur) else { return nil }
-        if blurSource !== screenshot.image || (retryOnFailure && cachedBlurredImage == nil) {
+    func blurPatches(for annotations: [Annotation], retryOnFailure: Bool = false) -> [BlurPatch] {
+        if blurSource !== screenshot.image {
             blurSource = screenshot.image
-            cachedBlurredImage = renderBlur(screenshot)
+            cachedBlurs = []
         }
-        return cachedBlurredImage
+        cachedBlurs = BlurPatch.rects(for: annotations).map { rect in
+            if let cached = cachedBlurs.first(where: { $0.rect == rect }), cached.patch != nil || !retryOnFailure {
+                return cached
+            }
+            return (rect, renderBlur(rect, screenshot))
+        }
+        return cachedBlurs.compactMap(\.patch)
     }
 
     func flattened() throws -> Screenshot {
@@ -437,7 +442,7 @@ final class EditorModel {
         return try AnnotationRenderer.flatten(
             screenshot,
             with: document,
-            blurredImage: blurredImage(for: document.annotations, retryOnFailure: true)
+            blurPatches: blurPatches(for: document.annotations, retryOnFailure: true)
         )
     }
 }

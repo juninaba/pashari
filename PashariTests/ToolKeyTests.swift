@@ -26,7 +26,7 @@ struct ToolKeyTests {
 
     @Test func theTooltipNamesTheKey() {
         for (tool, letter, _) in keys {
-            #expect(tool.help == "\(tool.label) (\(letter.uppercased()))")
+            #expect(tool.help.hasPrefix("\(tool.label) (\(letter.uppercased()))"))
         }
     }
 
