@@ -19,6 +19,8 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         var isGranted: () -> Bool = { ScreenRecordingPermission.isGranted }
         var hasAsked: () -> Bool = { ScreenRecordingPermission.hasAsked }
         var askForPermission: () -> Void = { _ = ScreenRecordingPermission.ensureGranted() }
+        /// Ends the wait for the user to open System Settings.
+        var stopAskingForPermission: () -> Void = { PermissionGuideController.shared.close() }
         var reopenPashari: () -> Void = { AppRelaunch.quitAndReopen() }
         var activatePashari: () -> Void = { NSApp.activate() }
     }
@@ -114,6 +116,7 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
     }
 
     func finish() {
+        leavePermissionStep()
         progress.finish()
         permissionWatch?.cancel()
         permissionWatch = nil
@@ -124,12 +127,21 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
     }
 
     private func go(to step: FirstLaunchStep) {
+        leavePermissionStep()
         progress.save(step)
         model.step = step
         if step == .shortcuts {
             conflicts.refresh()
         }
         watchForPermission()
+    }
+
+    private func leavePermissionStep() {
+        // Its card would come up when the user opens System Settings for
+        // something else.
+        if model.step == .permission {
+            environment.stopAskingForPermission()
+        }
     }
 
     /// Goes on by itself once the permission is there, behind System
@@ -159,7 +171,8 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
     private func captureDidBegin() {
         isCapturing = true
         hasNewThumbnail = false
-        window?.orderOut(nil)
+        guard let window else { return }
+        window.orderOut(nil)
         // AppKit would only tell the window server later, maybe after the
         // picture is taken.
         CATransaction.flush()

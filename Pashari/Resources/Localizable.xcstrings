@@ -521,12 +521,12 @@
         }
       }
     },
-    "Everything else is under %@ in the menu bar. If you can’t see it, open Pashari again for Settings." : {
+    "Everything else is under %@ in the menu bar. If you can’t see it, open Pashari again after this guide for Settings." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ほかの機能はメニューバーの%@から使えます。\n見えないときは、Pashariをもう一度開くと設定が出ます。"
+            "value" : "ほかの機能はメニューバーの%@から使えます。\n見えないときは、案内のあとPashariをもう一度開くと設定が出ます。"
           }
         }
       }

@@ -6,6 +6,10 @@ import Observation
 /// change that, by turning the one in macOS off or by picking another key.
 @Observable
 final class ShortcutConflicts {
+    /// Posted when a shortcut changes in Settings or in the first launch
+    /// guide, which may both be open.
+    static let shortcutDidChange = Notification.Name("Pashari.shortcutDidChange")
+
     private(set) var names: Set<KeyboardShortcuts.Name> = []
 
     /// Whether a window shows the conflicts. Looking them up takes a few
@@ -29,9 +33,12 @@ final class ShortcutConflicts {
         // from there to another app with Pashari's window still in view.
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
-            selector: #selector(anAppDidActivate(_:)),
+            selector: #selector(refreshIfShown(_:)),
             name: NSWorkspace.didActivateApplicationNotification,
             object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refreshIfShown(_:)), name: Self.shortcutDidChange, object: nil
         )
     }
 
@@ -47,7 +54,7 @@ final class ShortcutConflicts {
         openKeyboardSettings()
     }
 
-    @objc private func anAppDidActivate(_ notification: Notification) {
+    @objc private func refreshIfShown(_ notification: Notification) {
         guard isShown() else { return }
         refresh()
     }

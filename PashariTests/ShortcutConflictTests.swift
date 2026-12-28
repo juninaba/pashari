@@ -32,6 +32,19 @@ struct ShortcutConflictTests {
         #expect(macOS.conflicts.names == [.captureFullscreen])
     }
 
+    /// Settings and the first launch guide each list them, and may both be
+    /// open.
+    @Test func aKeyChangedInOneWindowUpdatesTheOther() {
+        let macOS = FakeMacOS()
+        macOS.taken = [.captureWindow]
+        macOS.conflicts.refresh()
+
+        macOS.taken = []
+        NotificationCenter.default.post(name: ShortcutConflicts.shortcutDidChange, object: nil)
+
+        #expect(macOS.conflicts.names.isEmpty)
+    }
+
     @Test func nothingIsLookedUpWhileNoWindowShowsIt() {
         var lookups = 0
         let conflicts = ShortcutConflicts { _ in

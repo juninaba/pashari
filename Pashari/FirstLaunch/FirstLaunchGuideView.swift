@@ -126,7 +126,7 @@ struct FirstLaunchGuideView: View {
         } picture: {
             VStack(spacing: 12) {
                 CapturePicture()
-                Text("Everything else is under \(Image(systemName: "camera.viewfinder")) in the menu bar. If you can’t see it, open Pashari again for Settings.")
+                Text("Everything else is under \(Image(systemName: "camera.viewfinder")) in the menu bar. If you can’t see it, open Pashari again after this guide for Settings.")
                     .font(.system(size: 11))
                     .foregroundStyle(.black.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)

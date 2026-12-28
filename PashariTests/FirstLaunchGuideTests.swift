@@ -61,6 +61,7 @@ struct FirstLaunchGuideTests {
         var isGranted = false
         var hasAsked = false
         var requests = 0
+        var isWaitingForSettings = false
         var reopenings = 0
         var taken: Set<KeyboardShortcuts.Name> = []
 
@@ -73,7 +74,9 @@ struct FirstLaunchGuideTests {
                     askForPermission: { [unowned self] in
                         requests += 1
                         hasAsked = true
+                        isWaitingForSettings = true
                     },
+                    stopAskingForPermission: { [unowned self] in isWaitingForSettings = false },
                     reopenPashari: { [unowned self] in reopenings += 1 },
                     // Leaves the focus with the user.
                     activatePashari: {}
@@ -147,6 +150,25 @@ struct FirstLaunchGuideTests {
         let nextLaunch = system.makeGuide()
         nextLaunch.show()
         #expect(nextLaunch.window == nil)
+    }
+
+    /// Its card would otherwise come up beside another page, minutes later.
+    @Test(arguments: [true, false])
+    func givingUpOnThePermissionEndsTheWaitForSystemSettings(byClosing: Bool) {
+        let system = FakeSystem()
+        let guide = system.makeGuide()
+        guide.show()
+        defer { guide.finish() }
+        guide.askForPermission()
+        #expect(system.isWaitingForSettings)
+
+        if byClosing {
+            guide.window?.performClose(nil)
+        } else {
+            guide.goOn()
+        }
+
+        #expect(!system.isWaitingForSettings)
     }
 
     @Test func afterReopeningForThePermissionTheGuideGoesOnWithTheShortcuts() {
