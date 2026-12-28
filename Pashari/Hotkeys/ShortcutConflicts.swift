@@ -12,10 +12,18 @@ final class ShortcutConflicts {
     /// milliseconds per shortcut, so other apps can come and go without it.
     @ObservationIgnored var isShown: () -> Bool = { true }
 
-    private let isTaken: @MainActor (KeyboardShortcuts.Name) -> Bool
+    /// Called when the user leaves for macOS's own shortcuts.
+    @ObservationIgnored var onOpenMacOSShortcuts: (() -> Void)?
 
-    init(isTaken: @escaping @MainActor (KeyboardShortcuts.Name) -> Bool = isTakenByMacOS) {
+    private let isTaken: @MainActor (KeyboardShortcuts.Name) -> Bool
+    private let openKeyboardSettings: @MainActor () -> Void
+
+    init(
+        isTaken: @escaping @MainActor (KeyboardShortcuts.Name) -> Bool = isTakenByMacOS,
+        openKeyboardSettings: @escaping @MainActor () -> Void = openKeyboardSettings
+    ) {
         self.isTaken = isTaken
+        self.openKeyboardSettings = openKeyboardSettings
         // macOS does not announce that one of its shortcuts was turned off.
         // Look again when the user comes back from System Settings, or goes
         // from there to another app with Pashari's window still in view.
@@ -34,18 +42,22 @@ final class ShortcutConflicts {
         }
     }
 
-    /// The page with macOS's own shortcuts.
-    static func openMacOSShortcuts() {
-        // Its card would come up beside this page too.
-        PermissionGuideController.shared.close()
-        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts") {
-            NSWorkspace.shared.open(url)
-        }
+    func openMacOSShortcuts() {
+        onOpenMacOSShortcuts?()
+        openKeyboardSettings()
     }
 
     @objc private func anAppDidActivate(_ notification: Notification) {
         guard isShown() else { return }
         refresh()
+    }
+
+    private static func openKeyboardSettings() {
+        // Its card would come up beside this page too.
+        PermissionGuideController.shared.close()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension?Shortcuts") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private static func isTakenByMacOS(_ name: KeyboardShortcuts.Name) -> Bool {

@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let makeCaptureCoordinator: @MainActor (ThumbnailController) -> CaptureCoordinator
     private(set) lazy var captureCoordinator = makeCaptureCoordinator(thumbnailController)
     private var statusItemController: StatusItemController?
+    /// Nil in tests, which run inside the app with the user's own settings.
+    let firstLaunchGuide: FirstLaunchGuideController?
     #if DEBUG
     private var debugGuide: PermissionGuideController?
     #endif
@@ -21,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         thumbnailController: ThumbnailController = ThumbnailController(),
         editorController: AnnotationEditorController = AnnotationEditorController(),
         pinController: PinnedScreenshotController? = nil,
+        firstLaunchGuide: FirstLaunchGuideController? = nil,
         makeCaptureCoordinator: @escaping @MainActor (ThumbnailController) -> CaptureCoordinator = {
             CaptureCoordinator(thumbnailController: $0)
         }
@@ -28,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.thumbnailController = thumbnailController
         self.editorController = editorController
         self.pinController = pinController ?? PinnedScreenshotController(storage: thumbnailController.storage)
+        self.firstLaunchGuide = firstLaunchGuide
         self.makeCaptureCoordinator = makeCaptureCoordinator
         super.init()
     }
@@ -71,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             thumbnailController.show(recording)
         }
         captureCoordinator.pinController = pinController
+        firstLaunchGuide?.follow(captureCoordinator)
 
         statusItemController = StatusItemController(
             captureCoordinator: captureCoordinator,
@@ -78,6 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         Hotkeys.register(with: captureCoordinator)
         recoverInterruptedCaptures()
+        // After the question about earlier captures, and not over whatever
+        // else opens when the user logs in.
+        if !Self.wasLaunchedAtLogin {
+            firstLaunchGuide?.show()
+        }
         #if DEBUG
         // Shows the guide even with the permission there:
         // open Pashari.app --args -showPermissionGuide YES
@@ -90,13 +100,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
-    /// Pashari answers by showing Settings. Otherwise the menu bar icon would
+    /// macOS says so in the event that opens the app.
+    private static var wasLaunchedAtLogin: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    /// Pashari answers by showing Settings, or the first launch guide if the
+    /// user has not finished or closed it. Otherwise the menu bar icon would
     /// be the only way in, and macOS hides that icon when the menu bar is too
     /// full to show it, for example next to the notch.
     func applicationShouldHandleReopen(
         _ sender: NSApplication,
         hasVisibleWindows flag: Bool
     ) -> Bool {
+        if let firstLaunchGuide, firstLaunchGuide.isUnfinished {
+            firstLaunchGuide.show()
+            return false
+        }
         Log.app.info("Opened again while running: showing Settings")
         settingsWindowController.show()
         return false
@@ -135,6 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         thumbnailController.storage.removeFiles()
+        AppRelaunch.reopenIfWanted()
     }
 
     private func recoverInterruptedCaptures() {

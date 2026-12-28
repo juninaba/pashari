@@ -44,12 +44,16 @@ final class PermissionGuideController {
         self.style = style
     }
 
-    func show() {
+    /// Without `openingSettings`, it waits for the user to open them, as
+    /// macOS's own prompt offers.
+    func show(openingSettings: Bool = true) {
         // A capture shortcut pressed during a drag must not close the window
         // that the drag comes from.
         guard card?.isDragging != true else { return }
         prepare()
-        environment.openSettings()
+        if openingSettings {
+            environment.openSettings()
+        }
         tracking = Task { [weak self] in
             // Nothing announces that another app's window has moved, so
             // look often enough for the guide to keep up with a drag.

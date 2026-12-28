@@ -4,6 +4,13 @@ final class CaptureCoordinator {
     /// Called with true when a recording begins, and with false when it
     /// ends. The menu bar icon turns into a stop button meanwhile.
     var onRecordingChange: ((Bool) -> Void)?
+    /// Called when a capture or recording starts, before it looks at the
+    /// screen, and when it is over.
+    var onCaptureBegin: (() -> Void)?
+    var onCaptureEnd: (() -> Void)?
+    /// Called in between when it leaves a new thumbnail, so not after
+    /// Escape, for example.
+    var onNewThumbnail: (() -> Void)?
     weak var pinController: PinnedScreenshotController?
 
     private let thumbnailController: ThumbnailController
@@ -141,6 +148,7 @@ final class CaptureCoordinator {
                 return
             }
             thumbnailController.show(recording)
+            onNewThumbnail?()
         }
         guard let task else { return nil }
         recordingTask = task
@@ -175,6 +183,7 @@ final class CaptureCoordinator {
             Log.capture.info("Captured \(screenshot.image.width)x\(screenshot.image.height) px")
             playShutterSound()
             thumbnailController.show(screenshot)
+            onNewThumbnail?()
         }
     }
 
@@ -249,9 +258,13 @@ final class CaptureCoordinator {
         Log.capture.info("Capture started")
         // Its button would take clicks meant for the app being captured.
         TextCaptureFeedback.dismiss()
+        onCaptureBegin?()
 
         return Task {
-            defer { isCapturing = false }
+            defer {
+                isCapturing = false
+                onCaptureEnd?()
+            }
             do {
                 try await capture()
             } catch {

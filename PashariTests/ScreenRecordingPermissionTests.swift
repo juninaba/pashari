@@ -8,6 +8,7 @@ struct ScreenRecordingPermissionTests {
         var isGranted = false
         var grantsOnRequest = false
         var requests = 0
+        var waits = 0
         var instructionsShown = 0
         var hasAsked = false
 
@@ -18,6 +19,7 @@ struct ScreenRecordingPermissionTests {
                     self.requests += 1
                     return self.grantsOnRequest
                 },
+                waitForSettings: { self.waits += 1 },
                 showInstructions: { self.instructionsShown += 1 },
                 hasAsked: &hasAsked
             )
@@ -30,6 +32,7 @@ struct ScreenRecordingPermissionTests {
 
         #expect(system.attempt())
         #expect(system.requests == 0)
+        #expect(system.waits == 0)
         #expect(system.instructionsShown == 0)
     }
 
@@ -38,6 +41,9 @@ struct ScreenRecordingPermissionTests {
 
         #expect(!system.attempt())
         #expect(system.requests == 1)
+        // The guide waits for System Settings instead of opening it beside
+        // the prompt.
+        #expect(system.waits == 1)
         #expect(system.instructionsShown == 0)
     }
 
@@ -51,6 +57,7 @@ struct ScreenRecordingPermissionTests {
         // should its entry have been removed since the first attempt.
         #expect(system.requests == 3)
         #expect(system.instructionsShown == 2)
+        #expect(system.waits == 1)
     }
 
     @Test func aRequestThatIsGrantedNeedsNoExplanation() {

@@ -1,7 +1,10 @@
 import AppKit
 
 let app = NSApplication.shared
-let delegate = AppDelegate()
+// The tests run inside this app, and must neither open the guide nor save that
+// it was shown.
+let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+let delegate = AppDelegate(firstLaunchGuide: isRunningTests ? nil : FirstLaunchGuideController())
 
 // `NSApplication.delegate` is a weak reference. The `delegate` constant above
 // is what keeps the object alive for the lifetime of the process.

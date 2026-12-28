@@ -40,7 +40,7 @@ struct ShortcutConflictHelp: View {
                     .foregroundStyle(ShortcutRow.warningColor)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("Open Keyboard Settings", action: ShortcutConflicts.openMacOSShortcuts)
+                Button("Open Keyboard Settings", action: conflicts.openMacOSShortcuts)
                     .buttonStyle(PillButtonStyle(isProminent: false))
                     .fixedSize()
             }

@@ -29,14 +29,16 @@ see features here that haven't shipped yet.
    the download, go to **System Settings → Privacy & Security**,
    click [Open Anyway](https://support.apple.com/en-us/102445) next to
    Pashari and confirm.
-3. Click the camera icon in the menu bar and choose **Capture Area**.
-   When macOS asks for screen recording access, enable Pashari under
-   **System Settings → Privacy & Security → Screen & System Audio Recording**.
-   Quit and reopen Pashari.
+3. A small guide opens the first time. It helps you allow screen recording,
+   shows the shortcuts and lets you take a first screenshot. If Pashari has
+   to reopen for the permission, the guide continues where you left off. You
+   can skip any step or close the guide for good.
 
-To take your first screenshot, press **⇧⌘2**, drag over part of the screen
-and release. Click **Copy** on the thumbnail and paste with ⌘V, or click
-**Save** to put a PNG on your Desktop.
+Without the guide, press **⇧⌘2**, drag over part of the screen and release.
+Click **Copy** on the thumbnail and paste with ⌘V, or click **Save** to put
+a PNG on your Desktop. If macOS asks for screen recording access, enable
+Pashari under **System Settings → Privacy & Security → Screen & System Audio
+Recording**, then quit and reopen Pashari.
 
 <details>
 <summary>Updating Pashari or restoring screen recording access</summary>

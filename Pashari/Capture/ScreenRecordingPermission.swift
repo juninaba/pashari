@@ -4,6 +4,10 @@ import Foundation
 enum ScreenRecordingPermission {
     private static let hasAskedKey = "hasAskedForScreenRecordingPermission"
 
+    static var isGranted: Bool { CGPreflightScreenCaptureAccess() }
+    /// Whether macOS has shown its prompt, which it does only once.
+    static var hasAsked: Bool { UserDefaults.standard.bool(forKey: hasAskedKey) }
+
     /// Returns true when capturing is allowed. Otherwise guides the user to
     /// System Settings and returns false.
     static func ensureGranted() -> Bool {
@@ -12,6 +16,7 @@ enum ScreenRecordingPermission {
         let granted = ensureGranted(
             isGranted: CGPreflightScreenCaptureAccess,
             request: CGRequestScreenCaptureAccess,
+            waitForSettings: { PermissionGuideController.shared.show(openingSettings: false) },
             showInstructions: { PermissionGuideController.shared.show() },
             hasAsked: &hasAsked
         )
@@ -22,6 +27,7 @@ enum ScreenRecordingPermission {
     static func ensureGranted(
         isGranted: () -> Bool,
         request: () -> Bool,
+        waitForSettings: () -> Void,
         showInstructions: () -> Void,
         hasAsked: inout Bool
     ) -> Bool {
@@ -40,11 +46,13 @@ enum ScreenRecordingPermission {
         }
 
         // macOS does not say whether it showed its prompt. On the first
-        // attempt it normally does, so that one is left to it, and later
-        // attempts get our guide. (Right after the entry went missing,
-        // both appear together; they lead to the same switch.)
+        // attempt it normally does, so that one is left to it: our guide
+        // only comes up once the user goes on from there to System Settings.
+        // Later attempts open that page themselves. (Right after the entry
+        // went missing, both appear together; they lead to the same switch.)
         if !hasAsked {
             hasAsked = true
+            waitForSettings()
             return false
         }
         showInstructions()
