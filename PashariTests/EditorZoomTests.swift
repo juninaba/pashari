@@ -186,6 +186,92 @@ struct EditorZoomTests {
         #expect(editor.model.pendingCrop == CGRect(x: 100, y: 100, width: 500, height: 400))
     }
 
+    // MARK: - After a crop
+
+    private func crop(_ editor: AnnotationEditorWindowController, to rect: CGRect) {
+        editor.model.tool = .crop
+        editor.model.pendingCrop = rect
+        editor.canvas.finishEditing()
+    }
+
+    @Test func aSmallCropIsShownLargerAndUndoShowsTheWholePictureAgain() throws {
+        let (editor, scrollView) = try open()
+        let fitted = scrollView.magnification
+        #expect(fitted < 1)
+
+        crop(editor, to: CGRect(x: 1000, y: 800, width: 300, height: 200))
+        #expect(scrollView.magnification == 1)
+        #expect(scrollView.documentVisibleRect.contains(editor.canvas.frame))
+
+        editor.canvas.undo(nil)
+        #expect(abs(scrollView.magnification - fitted) < 0.001)
+        editor.canvas.redo(nil)
+        #expect(scrollView.magnification == 1)
+    }
+
+    /// Zoomed in to place an edge exactly: the crop stays that large, as far
+    /// as all of it can be seen.
+    @Test func aCropKeepsTheUsersZoomAsFarAsItFits() throws {
+        let (editor, scrollView) = try open()
+        scrollView.setMagnification(1.5, centeredAt: CGPoint(x: 1100, y: 900))
+        crop(editor, to: CGRect(x: 1000, y: 800, width: 100, height: 80))
+        #expect(scrollView.magnification == 1.5)
+        #expect(scrollView.documentVisibleRect.contains(editor.canvas.frame))
+
+        let (second, scrollView2) = try open()
+        scrollView2.setMagnification(8, centeredAt: CGPoint(x: 1100, y: 900))
+        crop(second, to: CGRect(x: 1000, y: 800, width: 300, height: 200))
+        #expect(scrollView2.magnification > 1 && scrollView2.magnification < 8)
+        #expect(scrollView2.documentVisibleRect.contains(second.canvas.frame))
+    }
+
+    @Test func aCropAfterZoomingOutIsNotLeftTiny() throws {
+        let (editor, scrollView) = try open()
+        scrollView.magnification = 0.12
+        crop(editor, to: CGRect(x: 1000, y: 800, width: 300, height: 200))
+        #expect(scrollView.magnification == 1)
+    }
+
+    @Test func undoingACropLeavesTheUsersZoomAndPlace() throws {
+        let (editor, scrollView) = try open()
+        crop(editor, to: CGRect(x: 1500, y: 1200, width: 300, height: 200))
+        scrollView.magnification = 2
+        let shown = editor.canvas.visibleRect.offsetBy(dx: 1500, dy: 1200)
+
+        editor.canvas.undo(nil)
+
+        #expect(scrollView.magnification == 2)
+        #expect(editor.canvas.visibleRect.intersection(shown).width > shown.width - 2)
+        #expect(editor.canvas.visibleRect.intersection(shown).height > shown.height - 2)
+    }
+
+    @Test func nothingElseChangesTheZoom() throws {
+        let (editor, scrollView) = try open()
+        scrollView.setMagnification(2, centeredAt: CGPoint(x: 1100, y: 900))
+        let shown = scrollView.documentVisibleRect
+
+        editor.model.add(.rectangle(CGRect(x: 10, y: 10, width: 50, height: 50)))
+        editor.canvas.undo(nil)
+        editor.canvas.redo(nil)
+        editor.model.tool = .crop
+        editor.model.pendingCrop = CGRect(x: 1000, y: 800, width: 300, height: 200)
+        editor.canvas.undo(nil)
+
+        #expect(scrollView.magnification == 2 && scrollView.documentVisibleRect == shown)
+    }
+
+    @Test func aTallCropIsFittedToTheWidthAndShownFromItsTop() throws {
+        let (editor, scrollView) = try open(width: 400, height: 8000)
+        editor.canvas.scroll(CGPoint(x: 0, y: 5000))
+        crop(editor, to: CGRect(x: 0, y: 1000, width: 390, height: 6000))
+        #expect(scrollView.magnification == 1)
+        #expect(scrollView.documentVisibleRect.minY == 0)
+
+        crop(editor, to: CGRect(x: 0, y: 5000, width: 390, height: 200))
+        editor.canvas.undo(nil)
+        #expect(editor.canvas.visibleRect.contains(CGRect(x: 0, y: 4000, width: 390, height: 200)))
+    }
+
     /// With kana typing the keys give no Latin characters.
     @Test func theKeysHaveAFallbackForKanaTyping() {
         #expect(KeyLetter.onLatinLayout(keyCode: UInt16(kVK_ANSI_0)) == "0")

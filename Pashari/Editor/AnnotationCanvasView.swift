@@ -6,6 +6,11 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     var onKeepSubjects: (() -> Void)?
 
+    /// A crop was made, undone or redone. Gives the part of the image that
+    /// was visible before, and how far the view was scrolled then.
+    var onPictureResize: ((_ previous: CGRect, _ scrolledTo: CGPoint) -> Void)?
+    private var shownPicture: CGRect
+
     private(set) lazy var eyedropper = EyedropperController(model: model, canvas: self)
 
     private var draft: Annotation?
@@ -43,7 +48,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
 
     init(model: EditorModel) {
         self.model = model
-        super.init(frame: CGRect(origin: .zero, size: model.visibleRect.size))
+        shownPicture = model.visibleRect
+        super.init(frame: CGRect(origin: .zero, size: shownPicture.size))
         clipsToBounds = true
         model.onDocumentChange = { [weak self] in self?.documentDidChange() }
         model.onRevealRedaction = { [weak self] in self?.revealRedaction($0) }
@@ -74,7 +80,13 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     }
 
     private func documentDidChange() {
-        setFrameSize(model.visibleRect.size)
+        let previous = shownPicture
+        shownPicture = model.visibleRect
+        if shownPicture.size != previous.size {
+            let scrolledTo = enclosingScrollView?.documentVisibleRect.origin ?? .zero
+            setFrameSize(shownPicture.size)
+            onPictureResize?(previous, scrolledTo)
+        }
         needsDisplay = true
         updateCursorForCurrentPointer()
         eyedropper.pictureDidChange()
