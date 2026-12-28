@@ -169,8 +169,10 @@ Each tool has a key, also shown when the pointer rests on its button:
 | O | Ellipse | N | Number | I | Pick Color |
 
 For sensitive details, choose **Redact** (the filled rectangle between
-Blur and Crop) and drag over the entire name or address. Redact covers the
-area in solid black. **Blur** softens the pixels underneath.
+Blur and Crop) and drag over the entire name or address. The box is
+see-through while you draw, move or resize it with the mouse, so you can
+check what it covers. When you let go, it covers the area in solid black.
+**Blur** softens the pixels underneath.
 
 - Correct the mark you just drew without leaving its tool: drag the blue dot
   in its middle to move it or a white dot to stretch it, or press Delete.
