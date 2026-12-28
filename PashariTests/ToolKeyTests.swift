@@ -20,7 +20,6 @@ struct ToolKeyTests {
             harness.press(keyCode: keyCode, characters: letter)
             #expect(harness.model.tool == tool)
         }
-        // Caps Lock gives capitals.
         harness.press(keyCode: kVK_ANSI_A, characters: "A", modifiers: .capsLock)
         #expect(harness.model.tool == .arrow)
     }
@@ -31,16 +30,12 @@ struct ToolKeyTests {
         }
     }
 
-    /// The canvas takes no text, so an input method never sees its keys.
-    /// With kana typing the keys still arrive as kana, and with a Russian
-    /// layout as Cyrillic letters.
     @Test(arguments: ["ち", "ф"])
     func aKeyWorksWhateverItTypes(characters: String) throws {
         let harness = CanvasHarness()
         #expect(harness.canvas.inputContext == nil)
         harness.model.tool = .pen
 
-        // Where the letter A is on the user's own Latin keyboard layout.
         let keyCode = try #require((0..<50).first { KeyLetter.onLatinLayout(keyCode: UInt16($0)) == "a" })
         harness.press(keyCode: keyCode, characters: characters)
 

@@ -23,7 +23,6 @@ struct ColorFormatTests {
         ([0, 255, 0], "hsl(120, 100%, 50%)"),
         ([0, 0, 255], "hsl(240, 100%, 50%)"),
         ([255, 0, 255], "hsl(300, 100%, 50%)"),
-        // 359.8°, which is not written 360.
         ([255, 0, 1], "hsl(0, 100%, 50%)"),
     ] as [([UInt8], String)])
     func hslCoversTheWholeCircle(rgb: [UInt8], code: String) {
@@ -37,7 +36,6 @@ struct ColorFormatTests {
         #expect(ColorFormat.rgb.code(for: half) == "rgba(255, 0, 0, 0.5)")
         #expect(ColorFormat.hsl.code(for: half) == "hsla(0, 100%, 50%, 0.5)")
 
-        // Two decimals would say 1.0.
         let nearlyOpaque = PickedColor(red: 0, green: 0, blue: 0, alpha: 254)
         #expect(ColorFormat.rgb.code(for: nearlyOpaque) == "rgba(0, 0, 0, 0.996)")
     }
@@ -65,8 +63,6 @@ struct PixelSamplerTests {
         #expect(sampler.clamped(PixelPoint(x: 20, y: -3)) == PixelPoint(x: 19, y: 0))
     }
 
-    /// Screenshots carry the colour space of their display. The bytes of the
-    /// bitmap are not the numbers a web page would use.
     @Test func coloursAreConvertedToSRGB() throws {
         let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
         let context = try #require(
@@ -89,7 +85,6 @@ struct PixelSamplerTests {
     }
 
     @Test func theAverageIsOfTheMarkedPixelsInsideTheImage() {
-        // Red over the left quarter.
         let image = TestImages.make(width: 40, height: 10, patchRect: CGRect(x: 0, y: 0, width: 10, height: 10))
         let sampler = PixelSampler(image: image)
 
@@ -98,9 +93,7 @@ struct PixelSamplerTests {
         #expect(sampler.average(in: CGRect(x: 50, y: 0, width: 5, height: 5)) == nil)
     }
 
-    /// Read in several strips.
     @Test func largeAreasAreReadWhole() {
-        // Red over the bottom half of the last rows and nowhere else.
         let image = TestImages.make(
             width: 1500, height: 2000, patchRect: CGRect(x: 0, y: 1000, width: 1500, height: 1000)
         )
@@ -108,7 +101,6 @@ struct PixelSamplerTests {
         let all = CGRect(x: 0, y: 0, width: 1500, height: 2000)
 
         #expect(sampler.average(in: all) == PickedColor(red: 128, green: 0, blue: 128))
-        // Pure blue is darker than pure red.
         let darkest = sampler.darkest(in: all, near: PixelPoint(x: 700, y: 1990))
         #expect(darkest?.color == PickedColor(red: 0, green: 0, blue: 255))
         #expect(darkest?.point == PixelPoint(x: 700, y: 999))
@@ -129,7 +121,6 @@ struct PixelSamplerTests {
         #expect(sampler.darkest(in: CGRect(x: 6, y: 0, width: 4, height: 4), near: PixelPoint(x: 7, y: 2)) == nil)
     }
 
-    /// The smooth edges of a letter are lighter than its strokes.
     @Test func theDarkestPixelOfTextIsItsRealColour() throws {
         let ink = AnnotationColor.blue
         let model = EditorModel(
@@ -168,16 +159,12 @@ struct PixelSamplerTests {
     }
 }
 
-/// The tool in the editor's window, as far as events without a real pointer
-/// reach. Points are in the canvas's coordinates; there are two pixels per
-/// point.
 @MainActor
 struct EyedropperToolTests {
     private let red = PickedColor(red: 255, green: 0, blue: 0)
     private let blue = PickedColor(red: 0, green: 0, blue: 255)
 
     @Test func pointingShowsThePixelAndAClickCopiesIt() {
-        // Pixel (61, 40) is the only red one.
         let editor = EyedropperHarness(patchRect: CGRect(x: 61, y: 40, width: 1, height: 1))
 
         editor.move(to: CGPoint(x: 30.4, y: 20.4))
@@ -192,7 +179,6 @@ struct EyedropperToolTests {
         #expect(editor.copied == ["#FF0000"])
         #expect(editor.eyedropper.lastCopied == red)
         #expect(editor.eyedropper.justCopied == "#FF0000")
-        // Picking a colour is not a change to the picture.
         #expect(editor.model.document.isEmpty)
         #expect(!editor.model.canUndo)
     }
@@ -221,7 +207,6 @@ struct EyedropperToolTests {
     }
 
     @Test func aDragCopiesTheAverageAndMarksNothing() {
-        // The left half of the marked pixels, x 20...39, is red.
         let editor = EyedropperHarness(patchRect: CGRect(x: 20, y: 20, width: 10, height: 20))
 
         editor.mouse(.leftMouseDown, at: CGPoint(x: 10.1, y: 10.1))
@@ -278,7 +263,6 @@ struct EyedropperToolTests {
         #expect(editor.eyedropper.sample?.color == blue)
     }
 
-    /// The area ends at the pointer, not at the pixel that was there before.
     @Test func scrollingDuringADragMovesTheEndOfTheArea() throws {
         let editor = EyedropperHarness()
         let clipView = try #require(editor.controller.canvas.enclosingScrollView?.contentView)
@@ -306,7 +290,6 @@ struct EyedropperToolTests {
     }
 
     @Test func optionPicksTheDarkestPixelNearby() {
-        // Blue is darker than red.
         let editor = EyedropperHarness(patchRect: CGRect(x: 0, y: 0, width: 62, height: 120))
 
         editor.move(to: CGPoint(x: 30.2, y: 20.2))
@@ -403,12 +386,7 @@ struct EyedropperToolTests {
         #expect(editor.copied.isEmpty)
     }
 
-    // MARK: - Secrets
-
-    /// Neither the code, the average, the darkest pixel nor the magnifier
-    /// may show what is under a black box.
     @Test func nothingUnderABlackBoxCanBeRead() throws {
-        // The secret is the red patch, x 40...59 and y 40...59.
         let editor = EyedropperHarness(patchRect: CGRect(x: 40, y: 40, width: 20, height: 20))
         editor.model.add(.redaction(CGRect(x: 20, y: 20, width: 10, height: 10)))
         editor.model.tool = .eyedropper
@@ -429,13 +407,11 @@ struct EyedropperToolTests {
     }
 
     @Test func whatWasCroppedAwayIsOutOfReach() throws {
-        // Red just outside the crop.
         let editor = EyedropperHarness(patchRect: CGRect(x: 0, y: 0, width: 40, height: 120))
         editor.model.crop(to: CGRect(x: 20, y: 0, width: 50, height: 60))
 
         editor.move(to: CGPoint(x: 0, y: 10))
 
-        // Counted from the crop's corner.
         #expect(editor.eyedropper.sample?.pixel == PixelPoint(x: 0, y: 20))
         #expect(editor.eyedropper.sample?.color == blue)
         let magnified = try #require(editor.eyedropper.sample?.magnified)
@@ -471,8 +447,6 @@ struct EyedropperToolTests {
         #expect(editor.copied == ["#0000FF", "#000000", "#0000FF"])
     }
 
-    // MARK: - Leaving the picture alone
-
     @Test func theExportHasNoTraceOfTheTool() throws {
         let editor = EyedropperHarness(patchRect: CGRect(x: 40, y: 40, width: 20, height: 20))
         editor.model.add(.redaction(CGRect(x: 70, y: 10, width: 10, height: 10)))
@@ -488,8 +462,6 @@ struct EyedropperToolTests {
         #expect(!editor.overlay.isDescendant(of: editor.controller.canvas))
     }
 
-    /// ⌘C copies the picture, also in the middle of a drag. Letting go of
-    /// the button must not put a colour on the clipboard instead.
     @Test func exportingDropsADragWithoutCopyingAColour() {
         let editor = EyedropperHarness()
         editor.mouse(.leftMouseDown, at: CGPoint(x: 10, y: 10))
@@ -550,7 +522,6 @@ struct EyedropperToolTests {
         #expect(!frame.intersects(pixel))
     }
 
-    /// The window is only measured once, with the arrow tool chosen.
     @Test func theToolbarFitsTheNarrowestWindow() throws {
         let editor = EyedropperHarness()
         editor.click(at: CGPoint(x: 10, y: 10))
@@ -565,8 +536,6 @@ struct EyedropperToolTests {
     }
 }
 
-// MARK: - Helpers
-
 private func makeColorDefaults() -> UserDefaults {
     let name = "PashariTests.Eyedropper.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: name)!
@@ -574,8 +543,6 @@ private func makeColorDefaults() -> UserDefaults {
     return defaults
 }
 
-/// A real editor window that is never shown. Copied colours are collected
-/// here and the format is not saved, so the user's own are left alone.
 @MainActor
 private final class EyedropperHarness {
     let controller: AnnotationEditorWindowController
@@ -585,7 +552,6 @@ private final class EyedropperHarness {
     var eyedropper: Eyedropper { model.eyedropper }
     var overlay: EyedropperOverlayView { controller.canvas.eyedropper.overlay }
 
-    /// 200 × 120 pixels of blue with a red patch.
     init(
         patchRect: CGRect = .zero,
         renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:)

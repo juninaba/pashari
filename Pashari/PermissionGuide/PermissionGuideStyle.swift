@@ -1,11 +1,7 @@
 import Foundation
 
-/// How to add Pashari to the list in System Settings when it is missing.
 enum PermissionGuideStyle {
-    /// Drag the app's icon into the list.
     case dragIcon
-    /// Click the + button under the list. Since macOS 27.3 the lists take no
-    /// dragged apps.
     case addButton
 
     init(systemVersion: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion) {

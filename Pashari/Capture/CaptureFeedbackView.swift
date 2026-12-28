@@ -12,13 +12,11 @@ final class CaptureFeedbackView: NSVisualEffectView {
         setUpAppearance()
     }
 
-    /// Shows where a link leads, with a button that opens it.
     init(message: String, link: URL, onOpen: @escaping () -> Void) {
         let label = NSTextField(labelWithString: message)
         label.font = .systemFont(ofSize: 13, weight: .medium)
         label.sizeToFit()
 
-        // `absoluteString` spells out look-alike letters in a host as xn--.
         let address = NSTextField(wrappingLabelWithString: link.absoluteString)
         address.font = .systemFont(ofSize: 12)
         address.textColor = .secondaryLabelColor
@@ -26,7 +24,6 @@ final class CaptureFeedbackView: NSVisualEffectView {
         address.lineBreakMode = .byCharWrapping
         address.maximumNumberOfLines = 3
         address.cell?.truncatesLastVisibleLine = true
-        // `intrinsicContentSize` is a little too narrow here and cuts off the end.
         address.setFrameSize(address.sizeThatFits(CGSize(width: 360, height: CGFloat.greatestFiniteMagnitude)))
 
         let button = PanelButton(title: String(localized: "Open"))

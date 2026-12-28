@@ -3,15 +3,10 @@ import AppKit
 final class ThumbnailController {
     static let feedbackDuration: Duration = .milliseconds(800)
 
-    /// Called when the user asks to annotate a screenshot. The thumbnail is
-    /// already gone by then; the editor takes over.
     var onAnnotate: ((Screenshot, _ removingBackground: Bool) -> Void)?
 
-    /// Hands the working capture and its display to the pin controller.
     var onPin: ((PendingCapture, CGDirectDisplayID) -> Void)?
 
-    /// Called when the user asks to play a recording. The thumbnail is
-    /// already gone by then, but not its file: the player takes it over.
     var onPlay: ((Recording) -> Void)?
 
     private final class Entry {
@@ -22,10 +17,6 @@ final class ThumbnailController {
         var hasReportedBackgroundError = false
         var shouldStartFeedbackTimer = false
         var isDelivered: Bool { card?.showsFeedback == true }
-        /// The display the thumbnail is on. Not an `NSScreen`: that describes
-        /// the display as it was when the thumbnail appeared, and says
-        /// nothing useful once the display is unplugged. The ID can be
-        /// looked up among the screens there are now.
         var displayID: CGDirectDisplayID
 
         init(capture: PendingCapture, displayID: CGDirectDisplayID) {
@@ -34,9 +25,7 @@ final class ThumbnailController {
         }
     }
 
-    /// Newest first.
     private var entries: [Entry] = []
-    /// One window for each display with thumbnails on it.
     private var panels: [CGDirectDisplayID: ThumbnailPanel] = [:]
     let storage: CaptureStorage
     let pasteboard: NSPasteboard
@@ -45,19 +34,11 @@ final class ThumbnailController {
     private let recognizeText: (CGImage) async throws -> String?
     private let showTextFeedback: @MainActor (TextCaptureFeedback) -> Void
 
-    struct ClipboardRequest: Equatable {
-        fileprivate let id: UInt64
-        fileprivate let initialChangeCount: Int
-    }
-
     private var capturesBeingDelivered: Set<ObjectIdentifier> = []
-    private var latestClipboardRequest: UInt64 = 0
 
-    /// Includes captures waiting for room in the visible stack.
     var hasPendingCaptures: Bool { entries.contains { !$0.isDelivered } }
     var pendingCount: Int { entries.count { !$0.isDelivered } }
 
-    /// The visible pending captures. Newest first. Only tests use it.
     var cards: [ThumbnailCardView] {
         entries.compactMap(\.card).filter { $0.superview != nil && !$0.showsFeedback }
     }
@@ -93,8 +74,6 @@ final class ThumbnailController {
         show(PendingCapture(screenshot: screenshot, storage: storage), onDisplay: displayID)
     }
 
-    /// With no screen at hand, say just after its display was unplugged,
-    /// the recording waits for one, as restored captures do.
     func show(_ recording: Recording) {
         show(recording, onDisplay: (NSScreen.underMouse ?? NSScreen.main)?.displayID ?? CGMainDisplayID())
     }
@@ -157,7 +136,6 @@ final class ThumbnailController {
         }
         card.setActionsEnabled(!capturesBeingDelivered.contains(ObjectIdentifier(capture)))
 
-        // Keep Retina detail when a display change moves this card to another screen.
         let maxPixelSize = Int(ThumbnailLayout.maximumPreviewSize.width * max(2, screen.backingScaleFactor))
         let part = ThumbnailLayout.previewedPart(of: capture.pointSize)
         let isEncodingGIF = capture.isPreparingGIF
@@ -169,7 +147,6 @@ final class ThumbnailController {
                 card?.show(image)
             } catch {
                 guard !Task.isCancelled, card != nil else { return }
-                // Let the GIF conversion task handle recovery or report one error.
                 if isEncodingGIF { return }
                 self?.reportBackgroundError(error, title: String(localized: "The screenshot could not be opened"), for: entry)
             }
@@ -209,15 +186,12 @@ final class ThumbnailController {
         return card
     }
 
-    // MARK: - Actions
-
     func beginClipboardRequest() -> ClipboardRequest {
-        latestClipboardRequest &+= 1
-        return ClipboardRequest(id: latestClipboardRequest, initialChangeCount: pasteboard.changeCount)
+        ClipboardRequest(for: pasteboard)
     }
 
     func isCurrentClipboardRequest(_ request: ClipboardRequest) -> Bool {
-        request.id == latestClipboardRequest && pasteboard.changeCount == request.initialChangeCount
+        request.isCurrent
     }
 
     private func copy(_ capture: PendingCapture) {
@@ -228,13 +202,11 @@ final class ThumbnailController {
         case .screenshot:
             deliver(capture, message: message, errorTitle: String(localized: "The screenshot could not be copied")) { capture in
                 let file = try await capture.file()
-                guard request.id == self.latestClipboardRequest else { return false }
+                guard request.isCurrent else { return false }
                 try Clipboard.copy(pngData: file.data, to: self.pasteboard)
                 return true
             }
         case .recording:
-            // The file itself goes on the clipboard, so it must stay until
-            // it has been pasted: until Pashari quits, as after a drop.
             deliver(
                 capture,
                 message: message,
@@ -242,7 +214,7 @@ final class ThumbnailController {
                 errorTitle: String(localized: "The recording could not be copied")
             ) { capture in
                 let url = try await capture.fileURL()
-                guard request.id == self.latestClipboardRequest else { return false }
+                guard request.isCurrent else { return false }
                 guard Clipboard.copy(fileURL: url, to: self.pasteboard) else {
                     throw CaptureError.cannotWriteClipboard
                 }
@@ -326,9 +298,6 @@ final class ThumbnailController {
         }
     }
 
-    /// Right after a capture the PNG may still be encoding. Clicks on Copy
-    /// or Save in that time are ignored while the first one waits, so that
-    /// a double-click does not save the same screenshot twice.
     private func deliver(
         _ capture: PendingCapture,
         message: String,
@@ -422,7 +391,6 @@ final class ThumbnailController {
             }
             do {
                 let screenshot = try await capture.screenshot()
-                // The thumbnail may have been closed while its PNG was loading.
                 guard entries.contains(where: { $0.capture === capture }) else { return }
                 dismiss(capture)
                 onAnnotate(screenshot, removingBackground)
@@ -443,8 +411,6 @@ final class ThumbnailController {
         dismiss(capture)
     }
 
-    /// Removes the thumbnail, and its temporary file unless `keepingFile`:
-    /// after a drag and drop the receiving app may still need the file.
     private func dismiss(_ capture: PendingCapture, keepingFile: Bool = false) {
         guard let index = entries.firstIndex(where: { $0.capture === capture }) else { return }
         let entry = entries.remove(at: index)
@@ -458,9 +424,6 @@ final class ThumbnailController {
         layout()
     }
 
-    // MARK: - Layout
-
-    /// Lets go of the card and its preview image. The PNG stays.
     private func release(_ entry: Entry) {
         entry.previewTask?.cancel()
         entry.previewTask = nil
@@ -475,10 +438,6 @@ final class ThumbnailController {
             || capturesBeingDelivered.contains(ObjectIdentifier(entry.capture))
     }
 
-    /// Piles the thumbnails up in the bottom-left corner of their screen,
-    /// newest in front; spread out, the older ones stand in a column above the
-    /// newest. Captures there is no room for in it wait off-screen.
-    /// Their cards and preview images are released; the PNG stays.
     private func layout() {
         moveOffMissingDisplays()
         let groups = Dictionary(grouping: entries, by: \.displayID)
@@ -492,7 +451,6 @@ final class ThumbnailController {
         }
         for (displayID, group) in groups {
             guard let screen = Self.screen(for: displayID) else { continue }
-            // Keep a card the user just acted on in view when a new capture arrives.
             let prioritized = group.sorted { needsCard($0) && !needsCard($1) }
             let fitting = ThumbnailLayout.fittingCount(
                 for: prioritized.map { ThumbnailLayout.cardSize(for: $0.capture.pointSize) },
@@ -512,8 +470,6 @@ final class ThumbnailController {
                 visible.compactMap(\.card), pendingCount: group.count { !$0.isDelivered }, in: screen.visibleFrame
             )
             for entry in visible where entry.shouldStartFeedbackTimer {
-                // A display change can leave the card waiting for room. Count
-                // the notification's time from when the card can be seen.
                 entry.shouldStartFeedbackTimer = false
                 Task { [weak self, capture = entry.capture] in
                     try? await Task.sleep(for: Self.feedbackDuration)
@@ -550,10 +506,6 @@ final class ThumbnailController {
         return panel
     }
 
-    /// The display to show a capture on: where it was taken when `captureFrame`
-    /// identifies a connected screen, otherwise the fallback screen, the first
-    /// connected screen, or `CGMainDisplayID()` so the capture waits until a
-    /// display returns.
     static func displayID(
         for captureFrame: CGRect?,
         in screens: [(displayID: CGDirectDisplayID, frame: CGRect)],

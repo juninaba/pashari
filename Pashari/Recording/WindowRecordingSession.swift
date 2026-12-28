@@ -1,20 +1,12 @@
 import AppKit
 import ScreenCaptureKit
 
-/// Record Window, from start to end. First the user picks a window on screen;
-/// clicking it begins recording that window on its own, without whatever is in
-/// front of or behind it, and Stop ends it.
-///
-/// While recording, every click, scroll and key goes to the apps as usual:
-/// there is no overlay over the screen, and the bar never takes the keyboard.
 final class WindowRecordingSession: RecordingSession {
-    /// Called with true when recording begins, and with false when it ends.
     var onRecordingChange: ((Bool) -> Void)? {
         get { runner.onRecordingChange }
         set { runner.onRecordingChange = newValue }
     }
 
-    /// True while the chosen window is being recorded, not while picking it.
     var isRecording: Bool { runner.isRecording }
 
     private let storage: CaptureStorage
@@ -52,8 +44,6 @@ final class WindowRecordingSession: RecordingSession {
         self.resolveMicrophonePermission = resolveMicrophonePermission
     }
 
-    /// Returns the recording, or nil when the user cancelled before picking a
-    /// window, or nothing was recorded.
     func run() async throws -> Recording? {
         guard let window = try await chooseWindow() else { return nil }
         let chosenFormat = format()
@@ -65,7 +55,6 @@ final class WindowRecordingSession: RecordingSession {
         return try await record(window, audio: resolvedAudio, format: chosenFormat)
     }
 
-    /// The hotkey again: stops once recording has begun.
     func advance() {
         if isRecording {
             stop()
@@ -83,8 +72,6 @@ final class WindowRecordingSession: RecordingSession {
             primaryScreenHeight: ScreenGeometry.primaryScreenHeight
         )
         let barAnchor = Self.screen(for: windowFrame).map { (rect: windowFrame, screen: $0) }
-        // Pashari's own windows kept alive after closing (such as Settings)
-        // stay on the window server with the same ID, so watch `willClose`.
         let closeObserver = NSApp.windows
             .first { $0.windowNumber > 0 && $0.windowNumber == Int(windowID) }
             .map { ownWindow in
@@ -119,8 +106,6 @@ final class WindowRecordingSession: RecordingSession {
         )
     }
 
-    /// The display holding the largest part of `rect`, or the current screen
-    /// when `rect` does not intersect any display.
     static func screen(for rect: CGRect) -> NSScreen? {
         let screens = NSScreen.screens
         let overlapping = screens.compactMap { screen -> (NSScreen, CGFloat)? in

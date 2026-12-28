@@ -1,7 +1,3 @@
-# Builds Pashari and runs the PashariTests unit test suite on pull requests.
-#
-# Suites that capture or record the real screen skip automatically when the
-# runner does not have the Screen Recording permission.
 name: CI
 
 on:

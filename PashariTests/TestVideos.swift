@@ -4,10 +4,7 @@ import Testing
 
 @testable import Pashari
 
-/// Frames and MP4 files for tests, made and read without the screen.
 enum TestVideos {
-    /// A frame like the ones the screen sends: BGRA, on an IOSurface,
-    /// filled with one colour.
     static func frame(width: Int, height: Int, color: TestImages.RGBA) -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         let attributes: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [:] as [CFString: Any]]
@@ -35,8 +32,6 @@ enum TestVideos {
         return frame
     }
 
-    /// Writes an MP4 of `frames`, each showing from its time in seconds,
-    /// that ends at `end`, and gives its length.
     @discardableResult
     static func makeMP4(
         at url: URL,
@@ -47,7 +42,6 @@ enum TestVideos {
     ) async throws -> TimeInterval? {
         let writer = try RecordingWriter(url: url, width: width, height: height)
         for frame in frames {
-            // The encoder keeps up with real time only; tests send faster.
             var outcome = RecordingWriter.Outcome.dropped
             for _ in 0..<200 {
                 outcome = try writer.append(
@@ -67,7 +61,6 @@ enum TestVideos {
         }
     }
 
-    /// A time as the screen gives it: the host clock, in nanoseconds.
     static func time(_ seconds: Double) -> CMTime {
         CMTime(seconds: 1_000 + seconds, preferredTimescale: 1_000_000_000)
     }
@@ -77,8 +70,6 @@ enum TestVideos {
         let duration: Double
     }
 
-    /// The frames in the file, each with when it starts and how long it
-    /// shows, in seconds from the start.
     static func samples(in url: URL) async throws -> [Sample] {
         let asset = AVURLAsset(url: url)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
@@ -94,7 +85,6 @@ enum TestVideos {
         return samples
     }
 
-    /// The picture the file shows `seconds` from the start.
     static func image(in url: URL, at seconds: Double) async throws -> CGImage {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.requestedTimeToleranceBefore = .zero
@@ -108,10 +98,6 @@ enum TestVideos {
         return directory.appending(path: name)
     }
 
-    /// Creates a Linear PCM `CMSampleBuffer` at `seconds` (on `TestVideos.time`
-    /// clock unless `rawTime` is true) containing a sine wave or constant
-    /// value. Supports Float32/Int16, mono/stereo, interleaved/non-interleaved,
-    /// and arbitrary sample rates for testing format conversion and mixing.
     static func audioBuffer(
         sampleRate: Double = Double(RecordingWriter.audioSampleRate),
         channels: Int = 2,
@@ -233,8 +219,6 @@ enum TestVideos {
         return try #require(sampleBuffer)
     }
 
-    /// Reads the MP4's first audio track decoded into 48 kHz stereo Float32
-    /// interleaved samples.
     static func decodedAudioSamples(in url: URL) async throws -> [Float] {
         let asset = AVURLAsset(url: url)
         let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
@@ -267,7 +251,6 @@ enum TestVideos {
         return result
     }
 
-    /// Root-mean-square level of a stereo interleaved sample slice on one channel.
     static func rms(of samples: [Float], channel: Int = 0, from startSecond: Double, to endSecond: Double) -> Float {
         let startFrame = max(0, Int((startSecond * Double(RecordingWriter.audioSampleRate)).rounded()))
         let endFrame = min(samples.count / 2, Int((endSecond * Double(RecordingWriter.audioSampleRate)).rounded()))

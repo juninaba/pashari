@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// What the player's toolbar shows. The window controller keeps it up to
-/// date.
 @Observable
 final class RecordingPlayerModel {
     enum ExportKind {
@@ -20,10 +18,7 @@ final class RecordingPlayerModel {
     var canUndo = false
     var canRedo = false
     var format: RecordingFormat = .mp4
-    /// While the trim handles are out, or the recording is being cut,
-    /// copied or saved.
     var isBusy = false
-    /// While the recording is being cut or converted to GIF, which can take a while.
     var isExporting = false
     var exportKind: ExportKind = .trimming
 }

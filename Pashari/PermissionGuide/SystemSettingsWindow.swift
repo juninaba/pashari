@@ -1,7 +1,5 @@
 import AppKit
 
-/// Finds the window of System Settings. The window server tells every app
-/// where windows are; only their titles and contents need a permission.
 enum SystemSettingsWindow {
     static let bundleIdentifier = "com.apple.systempreferences"
 
@@ -13,8 +11,6 @@ enum SystemSettingsWindow {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == bundleIdentifier
     }
 
-    /// The window's frame in AppKit's coordinates, or nil while it is not on
-    /// screen.
     static func frame() -> CGRect? {
         let processIDs = Set(
             NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
@@ -33,8 +29,6 @@ enum SystemSettingsWindow {
         return ScreenGeometry.flipped(frame, primaryScreenHeight: ScreenGeometry.primaryScreenHeight)
     }
 
-    /// The largest ordinary window. Sheets, such as the one that asks for a
-    /// password, are windows of their own.
     static func mainWindowFrame(in windows: [[CFString: Any]], ownedBy processIDs: Set<pid_t>) -> CGRect? {
         windows
             .compactMap { window -> CGRect? in

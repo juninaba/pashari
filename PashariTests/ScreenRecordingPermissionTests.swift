@@ -47,8 +47,6 @@ struct ScreenRecordingPermissionTests {
 
         #expect(!system.attempt())
         #expect(!system.attempt())
-        // Asking again puts Pashari back in the list in System Settings,
-        // should its entry have been removed since the first attempt.
         #expect(system.requests == 3)
         #expect(system.instructionsShown == 2)
     }

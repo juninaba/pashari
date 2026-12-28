@@ -240,6 +240,24 @@ struct PinnedScreenshotTests {
         #expect(!panel.makeZoomMenu().items[2].isEnabled)
     }
 
+    @Test func aCopyDoesNotOverwriteWhatAnotherAppCopiedMeanwhile() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let capture = fixture.makeCapture()
+        let panel = try fixture.show(capture)
+
+        panel.onCopy?()
+        #expect(Clipboard.copy(text: "Newer", to: fixture.pasteboard))
+        try await waitFor {
+            panel.onUnpin?()
+            return fixture.pins.panels.isEmpty
+        }
+
+        #expect(fixture.pasteboard.string(forType: .string) == "Newer")
+        #expect(fixture.thumbnails.hasPendingCaptures)
+        #expect(FileManager.default.fileExists(atPath: try await capture.fileURL().path))
+    }
+
     @Test func originalSizeFitsAnOversizedPinToTheScreen() throws {
         let visibleFrame = try #require(NSScreen.main?.visibleFrame)
         let imageSize = CGSize(width: 100, height: visibleFrame.height * 2)
@@ -305,7 +323,6 @@ struct PinnedScreenshotTests {
         let panel = try fixture.show(capture)
         #expect(panel.isVisible)
 
-        // With no windows to pick, the selection waits until it is cancelled.
         let selection = Task { await WindowSelectionSession().run(with: []) == nil }
         try await waitFor { WindowSelectionSession.isActive }
         #expect(!panel.isVisible)

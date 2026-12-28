@@ -124,9 +124,6 @@ struct RecordingControlPanelTests {
         let recordTitle = try middleOfInk(of: record, inColumnsOf: recordCell.titleRect(forBounds: record.bounds))
         let recordDot = try middleOfInk(of: record, inColumnsOf: recordCell.imageRect(forBounds: record.bounds))
 
-        // Left to AppKit, the title sits 2 points lower than Cancel's, next
-        // to a symbol smaller than the text. At 1x, a row of ink more or
-        // less at one edge moves its middle by half a point.
         #expect(abs(recordTitle - cancelTitle) <= 0.75)
         #expect(abs(recordDot - recordTitle) <= 0.75)
     }
@@ -143,8 +140,6 @@ struct RecordingControlPanelTests {
     }
 }
 
-/// These record a test window through the whole session, so they run only
-/// where Pashari has the Screen Recording permission.
 @MainActor
 @Suite(
     .serialized,
@@ -232,7 +227,6 @@ struct AreaRecordingSessionTests {
         session.advance()
         _ = try await waitForTheBar { if case .recording = $0 { true } else { false } }
         try await Task.sleep(for: .milliseconds(200))
-        // Before a dialog shows, `ModalPresentation` ends the overlays.
         OverlayPanel.cancelSelection()
 
         let recording = try #require(try await run.value)
@@ -259,8 +253,6 @@ struct AreaRecordingSessionTests {
         session.advance()
         _ = try await waitForTheBar { if case .recording = $0 { true } else { false } }
         try await Task.sleep(for: .milliseconds(500))
-        // Before a dialog shows, `ModalPresentation` ends the overlays. The
-        // dialog then keeps the main thread in its own loop until it closes.
         OverlayPanel.cancelSelection()
         usleep(1_500_000)
 
@@ -286,12 +278,9 @@ struct AreaRecordingSessionTests {
 
         _ = try await waitForTheFrameOverlay()
         session.advance()
-        // Before the first frame, while the bar says "Getting ready…".
         _ = try await waitForTheBar { $0 == .preparing }
         OverlayPanel.cancelSelection()
 
-        // Nothing, or the frame or two that came before the dialog: the bar
-        // says "Getting ready…" until the first frame has reached it.
         let recording = try await run.value
         #expect((recording?.duration ?? 0) < 0.3, "\(recording?.duration ?? 0) s recorded")
     }
@@ -329,7 +318,6 @@ struct AreaRecordingSessionTests {
         coordinator.recordArea()
         _ = try await waitForTheBar { if case .recording = $0 { true } else { false } }
         #expect(changes == [true])
-        // Other captures wait until the recording ends.
         #expect(coordinator.run { nil } == nil)
         try await Task.sleep(for: .milliseconds(300))
         coordinator.recordArea()
@@ -341,8 +329,6 @@ struct AreaRecordingSessionTests {
     }
 }
 
-/// The frame on the overlay, before anything is recorded, which needs no
-/// permission.
 @MainActor
 @Suite(.takesTurnsOnTheScreen)
 struct RecordingAreaOverlayTests {
@@ -383,7 +369,6 @@ struct RecordingAreaOverlayTests {
         try drag(from: CGPoint(x: 100, y: 100), to: CGPoint(x: 400, y: 300))
         #expect(view.frameRect == CGRect(x: 100, y: 100, width: 300, height: 200))
         let bar = try await waitForTheBar { $0 == .adjusting(CGSize(width: 300, height: 200)) }
-        // On screen, AppKit's y grows upwards: the bar sits under the frame.
         let frameOnScreen = window.convertToScreen(view.convert(CGRect(x: 100, y: 100, width: 300, height: 200), to: nil))
         #expect(bar.frame.maxY <= frameOnScreen.minY)
 
@@ -427,7 +412,6 @@ struct RecordingAreaOverlayTests {
             microphoneAuthorizationStatus: { .notDetermined },
             requestMicrophoneAccess: {
                 requests += 1
-                // Overlays must step aside while the macOS permission prompt is up.
                 #expect(!NSApp.windows.contains { $0 is OverlayPanel && $0.isVisible })
                 return true
             },
@@ -448,7 +432,6 @@ struct RecordingAreaOverlayTests {
         #expect(bar.audio == RecordingAudio(systemAudio: true, microphone: true))
         #expect(store.systemUpdates == [true])
         #expect(store.microphoneUpdates == [true])
-        // Overlays and bar come back after the permission request finishes.
         #expect(bar.isVisible)
         #expect(NSApp.windows.contains { $0 is OverlayPanel && $0.isVisible })
 
@@ -483,7 +466,6 @@ struct RecordingAreaOverlayTests {
             },
             microphoneAuthorizationStatus: { .notDetermined },
             requestMicrophoneAccess: {
-                // Settings changes system audio while the permission prompt is open.
                 store.audio.systemAudio = true
                 NotificationCenter.default.post(name: Preferences.recordingAudioDidChangeNotification, object: nil)
                 return true
@@ -499,7 +481,6 @@ struct RecordingAreaOverlayTests {
             try await Task.sleep(for: .milliseconds(10))
         }
 
-        // System audio turned on in Settings stayed on and was never overwritten.
         #expect(store.audio == RecordingAudio(systemAudio: true, microphone: true))
         #expect(bar.audio == RecordingAudio(systemAudio: true, microphone: true))
         #expect(store.systemUpdates.isEmpty)
@@ -515,7 +496,6 @@ struct RecordingAreaOverlayTests {
         let screen = try #require(NSScreen.main)
         let displayID = try #require(screen.displayID)
 
-        // Cancel on the denied alert restores the frame and keeps mic off.
         do {
             final class AlertDecision {
                 var openSettings = false
@@ -544,7 +524,6 @@ struct RecordingAreaOverlayTests {
             #expect(bar.isVisible)
             #expect(NSApp.windows.contains { $0 is OverlayPanel && $0.isVisible })
 
-            // Choosing "Open System Settings" ends the selection cleanly.
             decision.openSettings = true
             bar.microphoneButton.performClick(nil)
             #expect(try await run.value == nil)
@@ -616,10 +595,8 @@ struct RecordingAreaOverlayTests {
         #expect(bar.format == .gif)
         #expect(store.updates == [.gif])
         #expect(!bar.systemAudioButton.isEnabled)
-        // Clicking disabled audio button does nothing.
         bar.systemAudioButton.performClick(nil)
 
-        // Settings switching back to MP4 syncs the bar.
         store.format = .mp4
         NotificationCenter.default.post(name: Preferences.recordingFormatDidChangeNotification, object: nil)
         #expect(bar.format == .mp4)
@@ -632,9 +609,6 @@ struct RecordingAreaOverlayTests {
 }
 
 extension RecordingAreaOverlayTests {
-    /// A click reaches the overlay through its window, which AppKit brings
-    /// to the front: over the bar, at the same level, unless the bar comes
-    /// back up.
     @Test func theBarStaysInFrontOfTheOverlayAfterTheFrameIsDragged() async throws {
         let storage = try TestStorage()
         defer { storage.remove() }
@@ -653,7 +627,6 @@ extension RecordingAreaOverlayTests {
         let bar = try await waitForTheBar { if case .adjusting = $0 { true } else { false } }
 
         let inside = view.convert(CGPoint(x: 300, y: 300), to: nil)
-        // The mouse-up waits in the queue until the mouse-down is handled.
         NSApp.postEvent(try mouseEvent(.leftMouseUp, at: inside, in: overlay), atStart: false)
         overlay.sendEvent(try mouseEvent(.leftMouseDown, at: inside, in: overlay))
         for _ in 0..<20 {
@@ -681,7 +654,6 @@ extension RecordingAreaOverlayTests {
     }
 }
 
-/// Capture storage in a folder of its own, removed afterwards.
 @MainActor
 struct TestStorage {
     let root: URL
@@ -698,8 +670,6 @@ struct TestStorage {
     }
 }
 
-/// The texts of `view` and the views inside it that show, excluding internal
-/// label views AppKit creates inside buttons.
 @MainActor
 private func visibleTexts(in view: NSView?) -> [String] {
     guard let view, !view.isHidden, !(view is NSButton) else { return [] }
@@ -721,9 +691,6 @@ private func button(titled title: String, in view: NSView?) -> NSButton? {
     return view.subviews.lazy.compactMap { button(titled: title, in: $0) }.first
 }
 
-/// The middle, in points from the top of the bar, of the rows in which
-/// `button` draws over its bezel, in the columns of `part` (a rect in the
-/// button). The bar is drawn offscreen.
 @MainActor
 private func middleOfInk(of button: NSButton, inColumnsOf part: CGRect) throws -> CGFloat {
     let content = try #require(button.window?.contentView)
@@ -733,7 +700,6 @@ private func middleOfInk(of button: NSButton, inColumnsOf part: CGRect) throws -
     let frame = button.convert(button.bounds, to: content)
     let columns = button.convert(part, to: content)
     func color(_ x: Int, _ y: Int) -> NSColor? { rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) }
-    // The bitmap's rows count from the top; the bar's points from the bottom.
     let rows = Int((content.bounds.height - frame.maxY) * scale)..<Int((content.bounds.height - frame.minY) * scale)
     let bezel = try #require(color(Int((frame.minX + 4) * scale), (rows.lowerBound + rows.upperBound) / 2))
     let inked = rows.filter { y in

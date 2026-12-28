@@ -26,8 +26,6 @@ class SelectionOverlayView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        // `.activeAlways`: deliver these events even though Pashari is not the
-        // active app.
         addTrackingArea(
             NSTrackingArea(
                 rect: .zero,

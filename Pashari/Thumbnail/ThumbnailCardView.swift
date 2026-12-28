@@ -1,14 +1,6 @@
 import AppKit
 import QuartzCore
 
-/// One capture's thumbnail: a little instant photo with its buttons on the
-/// wide bottom edge of the paper.
-///
-/// What it shows is drawn by layers of its own, `paper` and the ones on
-/// it, so that a pile can turn and move the photo freely. (AppKit puts a
-/// view's own layer straight again whenever the view moves.) The views on
-/// top are see-through and always upright: they only take clicks and
-/// drags, and tell VoiceOver what is there.
 final class ThumbnailCardView: NSView, NSMenuDelegate {
     var onCopy: (() -> Void)?
     var onCopyText: (() -> Void)?
@@ -16,12 +8,10 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     var onAnnotate: (() -> Void)?
     var onRemoveBackground: (() -> Void)?
     var onPin: (() -> Void)?
-    /// A recording's card has Play where a screenshot's has Annotate.
     var onPlay: (() -> Void)?
     var onClose: (() -> Void)?
     var onMenuEnd: (() -> Void)?
 
-    /// How long the recording is, for a recording's card.
     let duration: TimeInterval?
     let recordingFormat: RecordingFormat?
     private let isCutout: Bool
@@ -38,7 +28,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     private weak var activeMenu: NSMenu?
     private(set) var isConvertingGIF = false
 
-    /// The photo as it shows on screen.
     let paper = CALayer()
     private let picture = CALayer()
     private var durationTag: CALayer?
@@ -48,34 +37,24 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     private let badgeLabel = CATextLayer()
     private(set) var badgeCount: Int?
 
-    /// Set while the card fades away; it takes no more clicks by then.
     private(set) var isLeaving = false
-    /// Where the photo showed, in the superview, when it began to fade away.
     private(set) var leavingFrame: CGRect?
-    /// Where the photo is gliding to, and how fast it does now.
     private var target: Pose?
     private var velocity = Pose.zero
     private var hasGrip = false
-    /// What slows the spring down: a new card may bounce more.
     private var damping = ThumbnailCardView.calmDamping
     private static let calmDamping: Double = 28
     private static let stiffness: Double = 330
 
-    /// Whether the card shows its buttons: the newest one does, and the one
-    /// at the pointer while they may be needed. Otherwise a click there is
-    /// one on the photo.
     var showsButtons = true {
         didSet {
             guard showsButtons != oldValue else { return }
-            // Hidden, they are out of reach for clicks and VoiceOver.
             toolbar.isHidden = !showsButtons || showsFeedback
             actionButtons.forEach { $0.isShown = showsButtons }
             updatePreviewToolTip()
         }
     }
 
-    /// The buttons of a quiet card are faint until the pointer is on it, so
-    /// that the photo is what one sees.
     var isQuiet = false {
         didSet {
             guard isQuiet != oldValue else { return }
@@ -84,7 +63,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     }
     private var isPointerInside = false
 
-    /// Dragging and menus can skip the pointer's exit.
     func refreshHover() {
         if let window {
             let pointer = window.convertPoint(fromScreen: NSEvent.mouseLocation)
@@ -110,7 +88,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         updateQuiet()
     }
 
-    /// `duration` is given for a recording, and nil for a screenshot.
     init(
         imageSize: CGSize,
         isCutout: Bool = false,
@@ -155,8 +132,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         fatalError("ThumbnailCardView is created in code only")
     }
 
-    /// The picture "develops" on the paper when it is ready, like an
-    /// instant photo does.
     func show(_ image: CGImage) {
         previewView.show(image)
         CATransaction.begin()
@@ -211,7 +186,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard !isLeaving, !showsFeedback, let hit = super.hitTest(point) else { return nil }
-        // The photo can be taken by its paper too.
         return hit === self ? previewView : hit
     }
 
@@ -296,7 +270,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         onPlay?()
     }
 
-    /// Does what the card's Annotate or Play button does.
     func open() {
         if duration == nil {
             performAnnotate()
@@ -320,28 +293,20 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         onClose?()
     }
 
-    /// Where the photo shows now, in the superview. While it glides to a
-    /// new place, that is not where the card is laid out.
     var shownFrame: CGRect {
         paper.frame.offsetBy(dx: frame.minX, dy: frame.minY)
     }
 
-    /// Where `point` (in the superview), on the card as it shows on screen
-    /// now, lies on the card as it is laid out; nil where the card does not
-    /// show. The two differ while the photo glides to a new place.
     func laidOutPoint(forShownPoint point: CGPoint) -> CGPoint? {
         guard !isLeaving else { return nil }
         let shown = paper.transform
         guard CATransform3DIsAffine(shown) else { return nil }
-        // The paper turns and moves around its centre, the card's centre.
         let fromCenter = CGPoint(x: point.x - frame.midX, y: point.y - frame.midY)
             .applying(CATransform3DGetAffineTransform(shown).inverted())
         let onCard = CGPoint(x: bounds.midX + fromCenter.x, y: bounds.midY + fromCenter.y)
         guard bounds.contains(onCard) else { return nil }
         return CGPoint(x: frame.minX + onCard.x, y: frame.minY + onCard.y)
     }
-
-    // MARK: - The look
 
     private func setUpPaper(previewFrame: CGRect) {
         paper.frame = bounds
@@ -352,8 +317,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         paper.shadowOpacity = 0.32
         paper.shadowRadius = 9
         paper.shadowOffset = CGSize(width: 0, height: -4)
-        // Given the shape, Core Animation does not have to work it out
-        // from the pixels, which would take an extra pass for every frame.
         paper.shadowPath = CGPath(
             roundedRect: bounds,
             cornerWidth: ThumbnailStyle.cornerRadius,
@@ -366,7 +329,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         picture.cornerCurve = .continuous
         picture.masksToBounds = true
         picture.contentsGravity = .resizeAspect
-        // Small in the column, the picture would shimmer as it moves.
         picture.minificationFilter = .trilinear
         picture.borderWidth = 0.5
         paper.addSublayer(picture)
@@ -377,7 +339,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         updateColors()
     }
 
-    /// Paints the photo for the card's appearance, light or dark.
     private func updateColors() {
         let colors = ThumbnailStyle.colors(for: effectiveAppearance)
         CALayer.withoutAnimation {
@@ -385,13 +346,10 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             paper.borderColor = colors.edge
             picture.backgroundColor = colors.pictureBackground
             picture.borderColor = colors.pictureEdge
-            // A ring of paper sets the badge off from the photo under it.
             badge.borderColor = colors.paper
         }
     }
 
-    /// A play mark (or "GIF") and the recording's length, in the bottom-right
-    /// corner of the picture, as videos have in Photos.
     private func setUpDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
         let tag = CALayer()
         tag.backgroundColor = CGColor(gray: 0, alpha: 0.6)
@@ -415,8 +373,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         label.font = font
         label.fontSize = font.pointSize
         label.foregroundColor = CGColor(gray: 1, alpha: 1)
-        // Text is drawn as pixels; two per point keeps it sharp on Retina
-        // displays and is merely sampled down on others.
         label.contentsScale = 2
         label.truncationMode = .end
         tag.addSublayer(label)
@@ -454,8 +410,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         durationTagLabel?.string as? String
     }
 
-    /// "0:12": whole seconds, and at least one for a recording that lasted
-    /// less.
     static func durationText(_ duration: TimeInterval) -> String {
         RecordingControlPanel.time(max(1, duration.rounded()))
     }
@@ -487,8 +441,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         paper.addSublayer(badge)
     }
 
-    /// Shows how many captures there are, in the top right corner, or hides
-    /// the badge for nil.
     func setBadgeCount(_ count: Int?, animated: Bool) {
         guard count != badgeCount else { return }
         let wasShown = badgeCount != nil
@@ -533,22 +485,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         }
     }
 
-    // MARK: - Moving
-
-    /// Puts the card at `placement` (in its superview's coordinates).
-    ///
-    /// The see-through views jump straight there. With `animated`, the
-    /// photo glides from wherever it shows now, keeping its speed if it is
-    /// on its way already, so the two meet when it arrives (see `advance`).
-    ///
-    /// The card at the pointer has a `grip` on it: it gets there faster than
-    /// the others make way. One that is there already is `clinging`: it
-    /// moves along with its place at once, like something held in the hand,
-    /// and only glides over what is left of an earlier move.
-    ///
-    /// Without `movingViews` the views stay behind: a small card in the
-    /// column has no use for them, and moving those of every card with each
-    /// move of the pointer would be work for nothing.
     func place(
         at placement: ThumbnailLayout.Placement,
         movingViews: Bool = true,
@@ -583,8 +519,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         }
     }
 
-    /// Where the photo's centre is in the superview (x and y), how far it is
-    /// turned, and how much it is scaled.
     private typealias Pose = SIMD4<Double>
 
     private var shownPose: Pose {
@@ -604,12 +538,8 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         CALayer.withoutAnimation { paper.transform = transform }
     }
 
-    /// Lets the photo's spring pull it for `time` seconds. Returns whether
-    /// it is still on its way.
     func advance(by time: TimeInterval) -> Bool {
         guard let target else { return false }
-        // The spring is worked out in small steps, or it would overshoot
-        // when a frame comes late.
         let stiffness = hasGrip ? Self.stiffness * 1.7 : Self.stiffness
         let damping = hasGrip ? self.damping * 1.3 : self.damping
         let steps = max(1, Int((time * 240).rounded(.up)))
@@ -619,7 +549,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             velocity += ((target - pose) * stiffness - velocity * damping) * step
             pose += velocity * step
         }
-        // A twentieth of a point, or what that is at the edge of the card.
         let near = Pose(0.05, 0.05, 0.0004, 0.0004)
         let left = target - pose
         let hasArrived = (0..<4).allSatisfy {
@@ -633,7 +562,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         return !hasArrived
     }
 
-    /// Puts the photo where it is going at once.
     func finishMoving() {
         guard let target else { return }
         velocity = .zero
@@ -651,8 +579,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         }
     }
 
-    /// For a new capture: the photo pops up from the corner of the screen
-    /// with a little bounce.
     func popIn() {
         guard !ThumbnailMotion.isReduced else { return fadeIn() }
         var pose = shownPose
@@ -667,15 +593,11 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         paper.add(ThumbnailMotion.fade(from: 0, to: 1, duration: 0.2), forKey: "fade")
     }
 
-    /// Fades the photo away, shrinking it a little, then calls `completion`.
     func fadeOut(completion: @escaping () -> Void) {
         activeMenu?.cancelTracking()
         isLeaving = true
         leavingFrame = shownFrame
         setBadgeCount(nil, animated: false)
-        // Feedback sits above `paper` as its own view, so hiding it here
-        // would uncover the thumbnail picture while the card fades out.
-        // Fade the card's own layer instead so paper and feedback leave together.
         let target = showsFeedback ? (layer ?? paper) : paper
         guard !ThumbnailMotion.isReduced else {
             CALayer.withoutAnimation { target.opacity = 0 }
@@ -727,8 +649,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         return CATransform3DTranslate(result, -dx, -dy, 0)
     }
 
-    // MARK: - Buttons
-
     private func makeButtons() {
         var buttons = [
             ThumbnailButton(
@@ -768,8 +688,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         ))
 
         actionButtons = buttons
-        // Pulled by a button, the photo comes along. Not by Close: sliding
-        // off it is how one changes one's mind.
         for button in buttons.dropLast() {
             button.onPull = { [weak self] event in self?.previewView.beginDrag(with: event) ?? false }
         }
@@ -783,35 +701,23 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             )
             button.frame = frame
             toolbar.addSubview(button)
-            // The toolbar sits at the card's origin, so the button's frame
-            // is also where its icon goes on the paper.
             CALayer.withoutAnimation { button.placeLook(in: frame) }
             paper.addSublayer(button.look)
         }
     }
 }
 
-/// A see-through button over one of the card's icons. The icon, and the
-/// highlight under it while the pointer is over it, are layers on the
-/// card's photo (`look`), so that they move and turn with it.
 final class ThumbnailButton: NSButton {
     let look = CALayer()
     private let highlight = CALayer()
     private let icon = CALayer()
     private let symbolName: String
     private let label: String
-    /// Whether it throws the capture away, which cannot be undone.
     private let isDiscarding: Bool
     private let handler: () -> Void
     private var appearedAt = CACurrentMediaTime()
-    /// How long a button that discards has to show before it can be pressed:
-    /// it may come up right under a pointer about to click the photo.
     static let discardingDelay: CFTimeInterval = 0.15
-    /// How clear an icon is on a quiet card: clearly more than a disabled
-    /// one, and at least 3:1 against the paper.
     static let faintOpacity: Float = 0.65
-    /// Off for a small card in the column: its views are larger than the photo
-    /// that shows, so they must not light up or explain themselves there.
     var isShown = true {
         didSet {
             toolTip = isShown ? label : nil
@@ -819,7 +725,6 @@ final class ThumbnailButton: NSButton {
                 if !oldValue { appearedAt = CACurrentMediaTime() }
                 isHovered = isPointerOver
             }
-            // Quick to come, as the pointer waits for it.
             updateLook(animated: true, duration: isShown ? 0.08 : 0.12)
         }
     }
@@ -829,12 +734,9 @@ final class ThumbnailButton: NSButton {
             updateLook(animated: true)
         }
     }
-    /// Called with the mouse-down when the mouse then moves away with the
-    /// button pressed. Returns whether that began a drag.
     var onPull: ((NSEvent) -> Bool)?
     private var isHovered = false
     private var isPressed = false
-    /// What the icon is drawn in now.
     private(set) var iconInk: NSColor?
 
     init(symbolName: String, label: String, isDiscarding: Bool = false, action handler: @escaping () -> Void) {
@@ -919,18 +821,11 @@ final class ThumbnailButton: NSButton {
         return bounds.contains(convert(point, from: nil))
     }
 
-    /// Follows the mouse until it goes up, and acts if that is over the
-    /// button as it shows on screen. NSButton's own tracking would test the
-    /// button's frame, which jumps ahead while the photo glides to a new
-    /// place, and ignore a click on the button the user sees.
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control), let menu = menu(for: event) {
             NSMenu.popUpContextMenu(menu, with: event, for: self)
             return
         }
-        // The second click of a double-click would land on the card that
-        // takes this one's place once it goes: Close would then throw away
-        // a capture nobody meant to.
         guard isEnabled, event.clickCount < 2, let window else { return }
         if isDiscarding, CACurrentMediaTime() - appearedAt < Self.discardingDelay {
             return
@@ -955,9 +850,6 @@ final class ThumbnailButton: NSButton {
         }
     }
 
-    /// Where `event` happened, in `window`. An event can come with another
-    /// window, or none, and then gives its position in that window or on
-    /// the screen.
     private static func location(of event: NSEvent, in window: NSWindow) -> NSPoint {
         if event.window === window {
             return event.locationInWindow
@@ -966,9 +858,6 @@ final class ThumbnailButton: NSButton {
         return window.convertPoint(fromScreen: onScreen)
     }
 
-    /// Whether the button shows at `location`, in the window, and is not
-    /// covered by another card: the window's hit test knows where the cards
-    /// show and which lies on top.
     private func showsButton(at location: NSPoint) -> Bool {
         guard let content = window?.contentView else { return false }
         let point = content.superview?.convert(location, from: nil) ?? location
@@ -988,7 +877,6 @@ final class ThumbnailButton: NSButton {
 
     private var isLit: Bool { isShown && isEnabled && (isHovered || isPressed) }
 
-    /// The ink of the icon and its highlight, for the card's appearance.
     private var ink: NSColor {
         let colors = ThumbnailStyle.colors(for: effectiveAppearance)
         return isDiscarding && isLit ? colors.warning : colors.ink
@@ -1017,8 +905,6 @@ final class ThumbnailButton: NSButton {
         handler()
     }
 
-    // MARK: - Icons
-
     private struct IconKey: Hashable {
         let symbolName: String
         let ink: NSColor
@@ -1026,8 +912,6 @@ final class ThumbnailButton: NSButton {
 
     private static var icons: [IconKey: (image: CGImage, size: CGSize)] = [:]
 
-    /// The symbol in `ink`, drawn at twice its size in points: sharp on
-    /// Retina displays, and merely sampled down on others.
     private static func icon(named symbolName: String, in ink: NSColor) -> (image: CGImage, size: CGSize)? {
         let key = IconKey(symbolName: symbolName, ink: ink)
         if let icon = icons[key] { return icon }

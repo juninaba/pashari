@@ -1,8 +1,6 @@
 import Darwin
 import Foundation
 
-/// Runs share an excluded root, but only the process holding a run's lock
-/// can write, recover or discard its captures.
 final class CaptureStorage {
     static let current = CaptureStorage()
 
@@ -34,11 +32,9 @@ final class CaptureStorage {
         try manager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
         try excludeRootFromBackup()
         try manager.createDirectory(at: directory, withIntermediateDirectories: false)
-        // A scanner may briefly lock the empty directory before we do.
         runLock = try RunLock(directory, wait: true)
     }
 
-    /// Holds the locks through the user's choice and the resulting file operations.
     func withInterruptedFiles(
         includeLegacy: () -> Bool,
         _ handle: ([URL]) throws -> Void
@@ -114,8 +110,6 @@ final class CaptureStorage {
             if hasValidSiblingMP4,
                let entries = try? manager.contentsOfDirectory(atPath: capture.path),
                Set(entries.filter { $0 != ".DS_Store" }) == [file.lastPathComponent, siblingMP4.lastPathComponent] {
-                // Move the capture directory atomically as one unit so the GIF
-                // and its sibling source MP4 can never be split across runs.
                 try ensureRunDirectory()
                 let targetDirectory = directory.appending(path: UUID().uuidString)
                 try manager.moveItem(at: capture, to: targetDirectory)
@@ -123,10 +117,6 @@ final class CaptureStorage {
                 return targetDirectory.appending(path: file.lastPathComponent)
             }
             if hasValidSiblingMP4 {
-                // Another entry (e.g. a non-Pashari file) prevents moving `capture`
-                // directly. Isolate the pair inside `oldRun` under the same single
-                // run lock first, then move the clean folder into this run with one
-                // atomic rename so hard links never span two different runs.
                 guard access(capture.path, W_OK) == 0, access(oldRun.path, W_OK) == 0 else {
                     throw CocoaError(.fileWriteNoPermission)
                 }
@@ -141,10 +131,6 @@ final class CaptureStorage {
                     try? manager.removeItem(at: staging)
                     throw error
                 }
-                // Remove originals from `capture` while both copies live under
-                // `oldRun`'s single lock. If unlinking fails, roll back `isolated`
-                // whenever originals can be restored; a crash here is deduplicated
-                // inside `scanFiles(in: oldRun)` under that same lock.
                 do {
                     try manager.removeItem(at: siblingMP4)
                 } catch {
@@ -184,8 +170,6 @@ final class CaptureStorage {
         let destination = targetDirectory.appending(path: file.lastPathComponent)
         let pendingGIF = file.pathExtension == "mp4" && isRegularFile(formatMarker)
         if pendingGIF {
-            // Establish the marker in the destination before moving the MP4 so
-            // a crash in between still recovers the capture as GIF.
             Self.setPendingGIF(true, in: targetDirectory)
         }
         do {
@@ -207,17 +191,13 @@ final class CaptureStorage {
     func discard(_ file: URL) throws {
         let capture = file.deletingLastPathComponent()
         try clearAmbiguousDropMarker(in: capture)
-        // Remove a GIF's sibling MP4 before the GIF so an interruption never
-        // resurrects a discarded source MP4, and clear .gif-format only after
-        // removing the primary file so a failed MP4 discard keeps its GIF intent.
+        // Deleting the GIF first could leave its source MP4 recoverable after a crash.
         try removeSiblingMP4(of: file)
         try FileManager.default.removeItem(at: file)
         removeGIFFormatMarker(in: capture)
         removeEmptyCaptureDirectory(capture)
     }
 
-    /// A delivered capture can stay on disk without coming back as unsaved
-    /// work. Keep the existing marker name for files left by older builds.
     func recordDelivery(of file: URL) {
         let marker = dropMarker(in: file.deletingLastPathComponent())
         if !FileManager.default.createFile(atPath: marker.path, contents: Data(file.lastPathComponent.utf8)) {
@@ -225,9 +205,7 @@ final class CaptureStorage {
         }
     }
 
-    /// A normal quit also cleans up interrupted drops found at launch.
     func removeFiles() {
-        // Re-read the directory type in case the root changed after launch.
         let root = URL(fileURLWithPath: rootDirectory.path)
         guard (try? root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return }
         if runLock != nil {
@@ -247,9 +225,6 @@ final class CaptureStorage {
                     let marker = dropMarker(in: capture)
                     do {
                         guard let file = droppedFile(in: try captureFiles(in: capture), markedBy: marker) else { continue }
-                        // Remove any sibling MP4 before the delivered GIF so an
-                        // interruption never turns a surviving MP4 into unsaved
-                        // work, then clear .gif-format after removing the file.
                         try removeSiblingMP4(of: file)
                         try manager.removeItem(at: file)
                         removeGIFFormatMarker(in: capture)
@@ -296,8 +271,6 @@ final class CaptureStorage {
     private func clearAmbiguousDropMarker(in capture: URL) throws {
         let marker = dropMarker(in: capture)
         let properties = try? marker.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-        // A blank marker beside a pending file was ambiguous at launch. Clear
-        // it before moving or removing a file could make it name a survivor.
         if properties?.isRegularFile == true && properties?.fileSize == 0 {
             try FileManager.default.removeItem(at: marker)
         }
@@ -306,7 +279,6 @@ final class CaptureStorage {
     private func droppedFile(in files: [URL], markedBy marker: URL) -> URL? {
         guard (try? marker.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
               let name = try? String(contentsOf: marker, encoding: .utf8) else { return nil }
-        // Earlier builds left an empty marker and wrote one PNG per capture.
         if name.isEmpty && files.count == 1 { return files.first }
         return files.first { $0.lastPathComponent == name }
     }
@@ -323,8 +295,6 @@ final class CaptureStorage {
                     .filter { $0.pathExtension == "gif" && GIFFileInfo.isValidGIF(at: $0) }
                     .map { $0.deletingPathExtension().lastPathComponent }
             )
-            // A recording that was cut short cannot be played. Its folder
-            // also holds what AVFoundation was still writing.
             if files.contains(where: {
                 $0.pathExtension == "mp4"
                     && !validGIFBaseNames.contains($0.deletingPathExtension().lastPathComponent)
@@ -339,7 +309,6 @@ final class CaptureStorage {
                     .filter { $0.pathExtension == "mp4" && RecordingFileInfo(contentsOf: $0) != nil }
                     .map { $0.deletingPathExtension().lastPathComponent }
             )
-            // Drop a broken GIF when its valid sibling MP4 can still be recovered.
             files.removeAll { file in
                 guard file.pathExtension == "gif",
                       !validGIFBaseNames.contains(file.deletingPathExtension().lastPathComponent),
@@ -348,8 +317,6 @@ final class CaptureStorage {
                 try? FileManager.default.removeItem(at: file)
                 return true
             }
-            // When a valid GIF and its sibling source MP4 sit together in one
-            // folder, the GIF represents the capture; do not offer both.
             files.removeAll { file in
                 file.pathExtension == "mp4"
                     && validGIFBaseNames.contains(file.deletingPathExtension().lastPathComponent)
@@ -361,7 +328,6 @@ final class CaptureStorage {
         return (deduplicateInterruptedHardLinks(in: pending), hasDrop)
     }
 
-    /// The screenshot's PNG, or the recording's MP4 or GIF.
     private func captureFiles(in capture: URL) throws -> [URL] {
         let files = try FileManager.default.contentsOfDirectory(
             at: capture, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
@@ -393,9 +359,6 @@ final class CaptureStorage {
         return Int(info.st_nlink)
     }
 
-    /// Cleans up duplicate hard links left inside one locked run if isolating
-    /// a multi-file GIF+MP4 capture crashed between renaming the staging folder
-    /// and unlinking the originals. Never hides a copy whose unlink failed.
     private func deduplicateInterruptedHardLinks(in files: [URL]) -> [URL] {
         guard files.count > 1 else { return files }
         struct Candidate {
@@ -447,7 +410,6 @@ final class CaptureStorage {
                     try manager.removeItem(at: sibling)
                 }
             } catch {
-                // Never delete the GIF if removing its sibling MP4 failed.
                 return false
             }
             do {
@@ -463,9 +425,6 @@ final class CaptureStorage {
             return true
         }
 
-        // Prefer complete GIF+MP4 pairs (and clean capture folders over ones
-        // holding unrelated files) so duplicate originals next to extra files
-        // are removed first.
         let ordered = candidates.sorted { lhs, rhs in
             if (lhs.siblingID != nil) != (rhs.siblingID != nil) {
                 return lhs.siblingID != nil

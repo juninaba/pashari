@@ -61,13 +61,10 @@ struct WindowRecordingCursorAndModalTests {
         )
 
         #expect(try await session.run() == nil)
-        // Permission is only resolved after a window is actually picked.
         #expect(resolved == 0)
     }
 }
 
-/// Real-screen window recording tests, which run only where Pashari has the
-/// Screen Recording permission.
 @MainActor
 @Suite(
     .serialized,
@@ -91,8 +88,6 @@ struct WindowRecordingTests {
 
         try await recorder.start()
         try await events.waitForStart()
-        // Cover the window completely with an opaque red panel. Because the
-        // window is captured on its own, the cover must not appear.
         let cover = try await Cover.show(over: page.window.frame)
         defer { cover.orderOut(nil) }
         try await Task.sleep(for: .milliseconds(350))
@@ -110,9 +105,7 @@ struct WindowRecordingTests {
             try await track.load(.naturalSize)
                 == CGSize(width: ColorPage.size.width * scale, height: ColorPage.size.height * scale)
         )
-        // Before the change: blue, not the red cover.
         #expect(page.isShowing(.pageBlue, in: try await TestVideos.image(in: url, at: coveredTime)))
-        // After moving and resizing: the centre of the letterboxed frame shows red.
         let afterResize = try await TestVideos.image(in: url, at: duration - 0.05)
         let center = TestImages.pixel(of: afterResize, x: afterResize.width / 2, y: afterResize.height / 2)
         #expect(center.isClose(to: .pageRed, within: 12), "got \(center)")
@@ -199,14 +192,11 @@ struct WindowRecordingTests {
         let bar = try await waitForTheBar { if case .recording = $0 { true } else { false } }
         #expect(changes == [true])
         #expect(!bar.isKeyWindow)
-        // Window recording leaves no dimming overlay over the screen.
         #expect(!NSApp.windows.contains { $0 is OverlayPanel && $0.isVisible })
-        // Other modes are ignored while recording a window.
         #expect(coordinator.recordArea() == nil)
         #expect(coordinator.run { nil } == nil)
         page.fill(.pageRed)
         try await Task.sleep(for: .milliseconds(400))
-        // Pressing the Record Window hotkey again stops the recording.
         coordinator.recordWindow()
         await run.value
 
@@ -243,8 +233,6 @@ struct WindowRecordingTests {
     }
 
     @Test func closingARetainedWindowEndsTheRecordingAndKeepsWhatWasRecorded() async throws {
-        // ColorPage sets `isReleasedWhenClosed = false` like Settings, so its
-        // CGWindowID stays on the window server after `close()`.
         let page = try await ColorPage.show(.pageBlue)
         defer { page.close() }
         let scWindow = try await page.scWindow()
@@ -285,7 +273,6 @@ struct WindowRecordingTests {
 
         try await recorder.start()
         try await events.waitForStart()
-        // Move the right half of the window past the right edge of the display.
         let halfOffScreen = CGPoint(
             x: (screen.frame.maxX - page.window.frame.width / 2).rounded(),
             y: page.window.frame.minY
@@ -296,7 +283,6 @@ struct WindowRecordingTests {
         let duration = try #require(try await recorder.stop())
 
         let frame = try await TestVideos.image(in: url, at: duration - 0.05)
-        // Sample inside the right half that extended off the display edge.
         let offScreenSide = TestImages.pixel(of: frame, x: Int(Double(frame.width) * 0.8), y: frame.height / 2)
         #expect(offScreenSide.isClose(to: .pageRed, within: 12), "got \(offScreenSide)")
     }
@@ -305,8 +291,6 @@ struct WindowRecordingTests {
         let page = try await ColorPage.show(.pageBlue)
         defer { page.close() }
         let scWindow = try await page.scWindow()
-        // Hide the window before the stream starts so ScreenCaptureKit suspends
-        // immediately without delivering a first frame.
         page.window.orderOut(nil)
         let storage = try TestStorage()
         defer { storage.remove() }
@@ -382,8 +366,6 @@ struct WindowRecordingTests {
 
         delegate.captureCoordinator.recordWindow()
         _ = try await waitForTheBar { if case .recording = $0 { true } else { false } }
-        // Regression check: triggering another recording mode must not lose
-        // track of the running recording task before quit.
         #expect(delegate.captureCoordinator.recordArea() == nil)
         try await Task.sleep(for: .milliseconds(300))
 

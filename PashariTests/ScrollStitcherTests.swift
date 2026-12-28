@@ -62,7 +62,6 @@ struct ScrollStitcherTests {
             _ = stitcher.add(frame)
         }
 
-        // The content under the header and footer is hidden in every frame.
         let picture = rows(of: stitcher)
         let contentEnd = 75 + frameHeight - 5
         #expect(picture.count == 75 + frameHeight)
@@ -72,7 +71,6 @@ struct ScrollStitcherTests {
     }
 
     @Test func blankRowsOnlyCountAroundTheRowsThatShowWhatMoved() {
-        // Mostly white, like a page of text with space between the lines.
         let document = Document.lines(width: width, height: 400)
         var stitcher = makeStitcher()
 
@@ -89,7 +87,6 @@ struct ScrollStitcherTests {
 
         for (index, offset) in [0, 25, 50].enumerated() {
             var frame = document.slice(at: offset, height: frameHeight)
-            // The scroll bar's thumb moves down while the content moves up.
             frame.paint(columns: (width - 3)..<width, rows: (index * 15)..<(index * 15 + 20), value: 40)
             _ = stitcher.add(frame)
         }
@@ -102,15 +99,11 @@ struct ScrollStitcherTests {
         var stitcher = makeStitcher(ignoringRightColumns: 4)
         _ = stitcher.add(document.frame(at: 0, height: frameHeight))
 
-        // While the page scrolls, its scroll bar shows over its right edge,
-        // low in the area, as near the end of a page.
         for (offset, thumbTop) in [(20, 40), (40, 42)] {
             var frame = document.slice(at: offset, height: frameHeight)
             frame.paint(columns: (width - 3)..<width, rows: thumbTop..<(thumbTop + 14), value: 40)
             _ = stitcher.add(frame)
         }
-        // Then it fades, which changes only columns the frames are not
-        // compared by.
         #expect(stitcher.add(document.frame(at: 40, height: frameHeight)) == .unchanged)
 
         #expect(isClose(rows(of: stitcher), document.rows(0..<(40 + frameHeight))))
@@ -122,11 +115,9 @@ struct ScrollStitcherTests {
         _ = stitcher.add(document.frame(at: 0, height: frameHeight))
         _ = stitcher.add(document.frame(at: 20, height: frameHeight))
 
-        // Further than the area is tall: nothing lines up with the last frame.
         #expect(stitcher.add(document.frame(at: 120, height: frameHeight)) == .lost)
         #expect(stitcher.pictureHeight == 20 + frameHeight)
 
-        // The user scrolls back up, to where the last placed frame overlaps.
         #expect(stitcher.add(document.frame(at: 60, height: frameHeight)) == .scrolled(40))
         #expect(isClose(rows(of: stitcher), document.rows(0..<(60 + frameHeight))))
     }
@@ -136,12 +127,10 @@ struct ScrollStitcherTests {
         var stitcher = makeStitcher()
         _ = stitcher.add(document.frame(at: 0, height: frameHeight))
 
-        // A video plays over half of the area before the user scrolls.
         var playing = document
         playing.rows.replaceSubrange(15..<45, with: Document.noise(width: width, height: 30, seed: 18).rows)
         #expect(stitcher.add(playing.frame(at: 0, height: frameHeight)) == .ignored)
 
-        // A first scroll further than the area is tall still is one.
         #expect(stitcher.add(document.frame(at: 100, height: frameHeight)) == .lost)
     }
 
@@ -150,7 +139,6 @@ struct ScrollStitcherTests {
         var stitcher = makeStitcher()
         _ = stitcher.add(document.frame(at: 0, height: frameHeight))
 
-        // A blinking text cursor: a few rows change, nothing moves.
         var frame = document.slice(at: 0, height: frameHeight)
         frame.paint(columns: 5..<7, rows: 30..<36, value: 0)
 
@@ -165,15 +153,12 @@ struct ScrollStitcherTests {
         _ = stitcher.add(document.frame(at: 0, height: frameHeight, header: header))
         _ = stitcher.add(document.frame(at: 30, height: frameHeight, header: header))
 
-        // An image finishes loading low in the area. Should the recording
-        // end now, the picture ends as the area looks now.
         var loaded = document
         loaded.paint(columns: 0..<width, rows: 70..<85, value: 200)
 
         #expect(stitcher.add(loaded.frame(at: 30, height: frameHeight, header: header)) == .changedInPlace)
         #expect(isClose(Array(rows(of: stitcher)[70..<85]), loaded.rows(70..<85)))
 
-        // Then it scrolls up past the middle.
         for offset in [35, 45, 55] {
             _ = stitcher.add(loaded.frame(at: offset, height: frameHeight, header: header))
         }
@@ -188,9 +173,6 @@ struct ScrollStitcherTests {
         var stitcher = makeStitcher()
         _ = stitcher.add(document.frame(at: 0, height: frameHeight))
 
-        // Two images finish loading before the user starts scrolling, one
-        // of them high in the area: no later frame shows it nearer the
-        // middle.
         var loaded = document
         loaded.paint(columns: 0..<width, rows: 10..<16, value: 200)
         loaded.paint(columns: 0..<width, rows: 40..<46, value: 90)
@@ -209,8 +191,6 @@ struct ScrollStitcherTests {
         var stitcher = makeStitcher()
 
         for offset in [0, 12, 30, 51, 80] {
-            // Bars that show the content under them, dimmed, as macOS's
-            // toolbars do: their rows change with every scroll.
             var frame = document.slice(at: offset, height: frameHeight)
             frame.dim(rows: 0..<6)
             frame.dim(rows: (frameHeight - 4)..<frameHeight)
@@ -232,9 +212,6 @@ struct ScrollStitcherTests {
         let document = Document.noise(width: width, height: 400, seed: 12)
         var stitcher = makeStitcher()
 
-        // Under a bar that only dims, rows a few apart still look alike
-        // after a small scroll, so the dimmed rows seem to move along with
-        // the content.
         for offset in stride(from: 0, through: 40, by: 4) {
             var frame = document.slice(at: offset, height: frameHeight)
             frame.dim(rows: 0..<12)
@@ -262,7 +239,6 @@ struct ScrollStitcherTests {
         for offset in [0, 20, 40] {
             _ = stitcher.add(document.frame(at: offset, height: frameHeight))
         }
-        // A bar slides in over the top, then stays while the page scrolls.
         #expect(stitcher.add(document.frame(at: 40, height: frameHeight, header: header)) == .changedInPlace)
         for offset in [55, 70, 90] {
             _ = stitcher.add(document.frame(at: offset, height: frameHeight, header: header))
@@ -279,12 +255,9 @@ struct ScrollStitcherTests {
         for offset in [0, 20, 40] {
             _ = stitcher.add(document.frame(at: offset, height: frameHeight))
         }
-        // A bar slides in over the bottom and stays, while the page scrolls
-        // on by less than the bar is tall.
         #expect(stitcher.add(document.frame(at: 40, height: frameHeight, footer: footer)) == .changedInPlace)
         _ = stitcher.add(document.frame(at: 45, height: frameHeight, footer: footer))
 
-        // What came into view before the bar did, then the bar, once.
         let seen = 40 + frameHeight
         var picture = rows(of: stitcher)
         #expect(picture.count == seen + 20)
@@ -309,7 +282,6 @@ struct ScrollStitcherTests {
         for offset in [0, 50, 100, end] {
             _ = stitcher.add(document.frame(at: offset, height: frameHeight))
         }
-        // Past the end, blank space shows below the page, then it springs back.
         for overshoot in [10, 20, 12] {
             var frame = document.slice(at: end + overshoot, height: frameHeight - overshoot)
             frame.rows += Array(repeating: [UInt8](repeating: 236, count: width * 4), count: overshoot)
@@ -332,7 +304,6 @@ struct ScrollStitcherTests {
     }
 
     @Test func thePictureIsABGRAImage() throws {
-        // Blue, green, red, alpha: opaque red.
         let red: [UInt8] = [0, 0, 255, 255]
         let pixels = Array(repeating: red, count: 4 * 3).flatMap { $0 }
         var stitcher = ScrollStitcher(width: 4, height: 3, maximumHeight: 10)
@@ -353,7 +324,6 @@ struct ScrollStitcherTests {
 
         for offset in [0, 17] {
             let slice = document.slice(at: offset, height: frameHeight)
-            // Each row followed by 8 bytes of padding, as video buffers often are.
             let bytesPerRow = width * 4 + 8
             var padded = [UInt8](repeating: 0xEE, count: bytesPerRow * frameHeight)
             for y in 0..<frameHeight {
@@ -391,7 +361,6 @@ struct ScrollStitcherTests {
         let expectedFirstTail = document.rows((20 + frameHeight - 25)..<(20 + frameHeight))
         #expect(isClose(rows(of: firstTail), expectedFirstTail))
 
-        // Appending more frames leaves an earlier tail image untouched.
         _ = stitcher.add(document.frame(at: 50, height: frameHeight))
         #expect(isClose(rows(of: firstTail), expectedFirstTail))
         let nextTail = try #require(stitcher.makeTailImage(maximumRows: 25, colorSpace: colorSpace))
@@ -494,8 +463,6 @@ struct ScrollStitcherTests {
 
         #expect(stitcher.add(document.frame(at: 150, height: frameHeight)) == .lost)
 
-        // Scrolling slightly back up to recover leaves pictureHeight at 90,
-        // while overlapping the tail rows and updating pixels nearer the middle.
         var updated = document
         updated.paint(columns: 0..<width, rows: 48..<55, value: 210)
         #expect(stitcher.add(updated.frame(at: 20, height: frameHeight)) == .scrolled(-10))
@@ -505,7 +472,6 @@ struct ScrollStitcherTests {
         let tail = try #require(stitcher.makeTailImage(maximumRows: 45, colorSpace: colorSpace))
         #expect(isClose(Array(rows(of: tail)[3..<10]), updated.rows(48..<55)))
 
-        // Scrolling far above the tail does not overlap it.
         _ = stitcher.add(document.frame(at: 60, height: frameHeight))
         _ = stitcher.add(document.frame(at: 100, height: frameHeight))
         _ = stitcher.add(document.frame(at: 70, height: frameHeight))
@@ -518,8 +484,6 @@ struct ScrollStitcherTests {
         let document = Document.noise(width: width, height: 400, seed: 30)
         let header = Document.noise(width: width, height: 10, seed: 31)
         var stitcher = makeStitcher()
-        // Start mid-document so scrolling up leaves frameEnd between tailStart (0)
-        // and canvasHeader (10), where the clipped content range is empty.
         _ = stitcher.add(document.frame(at: 120, height: frameHeight, header: header))
         #expect(stitcher.add(document.frame(at: 90, height: frameHeight, header: header)) == .scrolled(-30))
         #expect(stitcher.add(document.frame(at: 65, height: frameHeight, header: header)) == .scrolled(-25))
@@ -542,11 +506,8 @@ struct ScrollStitcherTests {
         let started = try #require(step(document.frame(at: 0, height: frameHeight, header: header)))
         #expect(started.preview != nil)
 
-        // Idle `.unchanged` frames must not allocate a new preview or emit progress.
         #expect(step(document.frame(at: 0, height: frameHeight, header: header)) == nil)
 
-        // Grow the picture, then apply an in-place change above the tail:
-        // must not rebuild the preview even though the frame overlaps the tail.
         for offset in [40, 80] {
             _ = step(document.frame(at: offset, height: frameHeight, header: header))
         }
@@ -554,25 +515,20 @@ struct ScrollStitcherTests {
         upperChange.paint(columns: 0..<width, rows: 90..<100, value: 190)
         #expect(step(upperChange.frame(at: 80, height: frameHeight, header: header)) == nil)
 
-        // An in-place change inside the tail updates the preview.
         var loaded = upperChange
         loaded.paint(columns: 0..<width, rows: 120..<132, value: 215)
         let inPlace = try #require(step(loaded.frame(at: 80, height: frameHeight, header: header)))
         let inPlaceTail = try #require(inPlace.preview)
         #expect(isClose(Array(rows(of: inPlaceTail)[5..<17]), loaded.rows(120..<132)))
 
-        // Jump upward past the tail: `lastFrame` no longer overlays the tail, so
-        // the preview refreshes once to match `makeImage` without the in-place overlay.
         let scrolledUp = try #require(step(loaded.frame(at: 40, height: frameHeight, header: header)))
         #expect(!scrolledUp.isLost)
         let afterLeaveTail = try #require(scrolledUp.preview)
         #expect(afterLeaveTail !== inPlaceTail)
         #expect(isClose(rows(of: afterLeaveTail), Array(rows(of: stitcher).suffix(25))))
 
-        // Further scrolls above the tail do not rebuild the preview.
         #expect(step(loaded.frame(at: 10, height: frameHeight, header: header)) == nil)
 
-        // Lost keeps the exact preview instance until recovery.
         let lost = try #require(step(loaded.frame(at: 200, height: frameHeight, header: header)))
         #expect(lost.isLost)
         #expect(lost.preview === afterLeaveTail)
@@ -591,21 +547,14 @@ struct ScrollStitcherTests {
             return tracker.update(after: outcome, stitcher: stitcher, colorSpace: colorSpace)
         }
 
-        // Grow canvas to 110 rows (tail is 85..<110).
         _ = step(document.frame(at: 0, height: frameHeight))
         _ = step(document.frame(at: 50, height: frameHeight))
 
-        // Scroll back up with a tall footer so the placed frame ends at row 80
-        // (above tailStart 85). Replace rows 85..<95 in the source so backfilled
-        // rows are visibly distinct in the tail.
         var refreshed = document
         refreshed.paint(columns: 0..<width, rows: 85..<95, value: 225)
         _ = step(refreshed.frame(at: 40, height: frameHeight, footer: tallFooter))
         let beforeBackfill = try #require(tracker.progress.preview)
 
-        // Scroll further up while the footer shrinks 20 -> 5: rows 80..<95 of the
-        // previous frame are backfilled into canvas (overlapping tail 85..<110)
-        // even though both frames end at or above tailStart (85).
         let backfilled = try #require(step(refreshed.frame(at: 25, height: frameHeight, footer: shortFooter)))
         let afterBackfill = try #require(backfilled.preview)
         #expect(afterBackfill !== beforeBackfill)
@@ -638,8 +587,6 @@ struct ScrollStitcherTests {
         #expect(step(updated.frame(at: 50, height: frameHeight)) == nil)
     }
 
-    // MARK: - Helpers
-
     private func makeStitcher(ignoringRightColumns: Int = 0) -> ScrollStitcher {
         ScrollStitcher(
             width: width,
@@ -649,15 +596,12 @@ struct ScrollStitcherTests {
         )
     }
 
-    /// Whether two lists of rows are the same, give or take the noise that
-    /// every frame gets on its way to the stitcher (see the end of the file).
     private func isClose(_ a: [[UInt8]], _ b: [[UInt8]]) -> Bool {
         a.count == b.count && zip(a, b).allSatisfy { rowA, rowB in
             rowA.count == rowB.count && zip(rowA, rowB).allSatisfy { abs(Int($0) - Int($1)) <= 1 }
         }
     }
 
-    /// The picture's rows, each as its bytes.
     private func rows(of stitcher: ScrollStitcher) -> [[UInt8]] {
         guard let image = stitcher.makeImage(colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return [] }
         return rows(of: image)
@@ -673,13 +617,11 @@ struct ScrollStitcherTests {
     }
 }
 
-/// A tall picture to scroll through, 4 bytes per pixel.
 private struct Document {
     var rows: [[UInt8]]
 
     var width: Int { rows[0].count / 4 }
 
-    /// Every pixel different from its neighbours, so every row is unique.
     static func noise(width: Int, height: Int, seed: UInt64 = 0) -> Document {
         var generator = Generator(seed: seed)
         return Document(rows: (0..<height).map { _ in
@@ -687,7 +629,6 @@ private struct Document {
         })
     }
 
-    /// Short runs of noise between longer runs of white rows.
     static func lines(width: Int, height: Int) -> Document {
         var generator = Generator(seed: 7)
         return Document(rows: (0..<height).map { y in
@@ -707,8 +648,6 @@ private struct Document {
         rows = slice.rows
     }
 
-    /// What the area shows when scrolled down by `offset` rows, under a
-    /// fixed header and over a fixed footer if given.
     func slice(at offset: Int, height: Int, header: Document? = nil, footer: Document? = nil) -> Slice {
         var slice = Slice(rows: Array(rows[offset..<(offset + height)]))
         if let header {
@@ -735,7 +674,6 @@ private struct Document {
             }
         }
 
-        /// Adds 0 or 1 at random to the colour bytes, but not to alpha.
         func withNoise() -> Slice {
             Self.noiseCount += 1
             var generator = Generator(seed: 1000 + Self.noiseCount)
@@ -750,7 +688,6 @@ private struct Document {
 
         private static var noiseCount: UInt64 = 0
 
-        /// Halves every byte, the way a see-through bar dims what is under it.
         mutating func dim(rows rowRange: Range<Int>) {
             for y in rowRange {
                 rows[y] = rows[y].map { $0 / 2 }
@@ -780,7 +717,6 @@ private struct Document {
         }
 
         mutating func next() -> UInt8 {
-            // SplitMix64: plenty random for test pictures, and repeatable.
             state &+= 0x9E37_79B9_7F4A_7C15
             var z = state
             z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
@@ -791,9 +727,6 @@ private struct Document {
 }
 
 private extension ScrollStitcher {
-    /// Every frame gets faint noise first, as on a real screen: macOS adds
-    /// some to the colours each time it draws (dithering), so the same
-    /// content never comes out exactly the same twice.
     mutating func add(_ slice: Document.Slice) -> Outcome {
         slice.withNoise().withFrame { add($0) }
     }

@@ -2,14 +2,12 @@ import AppKit
 import AVFoundation
 
 enum MicrophonePermission {
-    /// What to do when a recording is about to start with the microphone on.
     enum RecordingDecision: Equatable {
         case recordWithMicrophone
         case recordWithoutMicrophone
         case cancel
     }
 
-    /// Choice made in the alert shown when microphone access was denied.
     enum DeniedChoice: Equatable {
         case openSettings
         case recordWithoutMicrophone
@@ -28,8 +26,6 @@ enum MicrophonePermission {
         }
     }
 
-    /// Checks or requests microphone access when the user turns the microphone
-    /// toggle on in Settings or the area recording bar.
     static func requestForToggle(
         showDeniedAlert: () -> Void = { _ = showInstructions() }
     ) async -> Bool {
@@ -59,8 +55,6 @@ enum MicrophonePermission {
         }
     }
 
-    /// Resolves whether a recording with `audio` should include the microphone,
-    /// fall back to recording without it, or cancel.
     static func resolveAudio(
         _ audio: RecordingAudio,
         using resolve: () async -> RecordingDecision = { await resolveForRecording() }
@@ -118,11 +112,6 @@ enum MicrophonePermission {
         }
     }
 
-    /// Explains how to grant microphone access in System Settings.
-    /// Returns true if the user chose to open System Settings.
-    ///
-    /// Pass `cancelOverlays: false` when the caller has already temporarily
-    /// hidden its own overlays and will restore them on cancel.
     @discardableResult
     static func showInstructions(cancelOverlays: Bool = true) -> Bool {
         let alert = NSAlert()

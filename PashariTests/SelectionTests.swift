@@ -9,7 +9,6 @@ struct AnnotationGeometryTests {
     @Test func boundsIncludeHalfTheStrokeOnEachSide() {
         let annotation = make(.rectangle(CGRect(x: 10, y: 10, width: 40, height: 20)), size: .medium)
 
-        // Medium is 4 points wide: 2 outside the rectangle on every side.
         #expect(annotation.bounds == CGRect(x: 8, y: 8, width: 44, height: 24))
     }
 
@@ -19,7 +18,6 @@ struct AnnotationGeometryTests {
         #expect(annotation.isHit(at: CGPoint(x: 50, y: 0)))
         #expect(annotation.isHit(at: CGPoint(x: 50, y: 5)))
         #expect(!annotation.isHit(at: CGPoint(x: 50, y: 12)))
-        // Past the end of the line, not merely beside it.
         #expect(!annotation.isHit(at: CGPoint(x: 115, y: 0)))
     }
 
@@ -38,7 +36,6 @@ struct AnnotationGeometryTests {
         #expect(annotation.isHit(at: CGPoint(x: 0, y: 30)))
         #expect(annotation.isHit(at: CGPoint(x: 50, y: 0)))
         #expect(!annotation.isHit(at: CGPoint(x: 50, y: 30)))
-        // The corner of the bounding box is well outside the curve.
         #expect(!annotation.isHit(at: CGPoint(x: 0, y: 0)))
     }
 
@@ -52,14 +49,11 @@ struct AnnotationGeometryTests {
     }
 
     @Test func aPenStrokeIsHitWhereItsCurveIsDrawn() {
-        // The pen draws a smooth curve that cuts the corner at (120, 20).
         let annotation = make(
             .pen([CGPoint(x: 20, y: 20), CGPoint(x: 120, y: 20), CGPoint(x: 120, y: 120)])
         )
 
-        // On the curve, 12.5 points in from the corner.
         #expect(annotation.isHit(at: CGPoint(x: 95, y: 32.5)))
-        // The corner itself is about 24 points away from the ink.
         #expect(!annotation.isHit(at: CGPoint(x: 120, y: 20)))
     }
 
@@ -136,15 +130,12 @@ struct AnnotationGeometryTests {
     @Test func aClickOnARedactionGoesThroughALaterBlur() {
         var document = AnnotationDocument()
         let redaction = make(.redaction(CGRect(x: 20, y: 20, width: 40, height: 20)))
-        // Added later, around the black box. It is not drawn over it.
         let blur = make(.blur(CGRect(x: 0, y: 0, width: 100, height: 60)))
-        // Added later still, wholly inside the box, so it shows nothing.
         let hiddenBlur = make(.blur(CGRect(x: 30, y: 25, width: 10, height: 10)))
         document.annotations = [redaction, blur, hiddenBlur]
 
         #expect(document.topmostAnnotation(at: CGPoint(x: 35, y: 30))?.id == redaction.id)
         #expect(document.topmostAnnotation(at: CGPoint(x: 50, y: 30))?.id == redaction.id)
-        // Right next to the box, the blur shows and is what gets picked.
         #expect(document.topmostAnnotation(at: CGPoint(x: 18, y: 30))?.id == blur.id)
         #expect(document.topmostAnnotation(at: CGPoint(x: 10, y: 10))?.id == blur.id)
     }
@@ -152,30 +143,23 @@ struct AnnotationGeometryTests {
     @Test func aBlurIsPickedOnlyNearWhereItIsDrawn() {
         var document = AnnotationDocument()
         let redaction = make(.redaction(CGRect(x: 20, y: 20, width: 40, height: 20)))
-        // Wholly inside the box, so it shows nothing.
         let hiddenBlur = make(.blur(CGRect(x: 21, y: 25, width: 10, height: 10)))
-        // Its left end is under the box: only x 60..<75 shows.
         let partBlur = make(.blur(CGRect(x: 55, y: 22, width: 20, height: 4)))
         document.annotations = [redaction, hiddenBlur, partBlur]
 
-        // Just outside the box, near only the parts of the blurs it hides.
         #expect(document.topmostAnnotation(at: CGPoint(x: 19, y: 30))?.id == redaction.id)
         #expect(document.topmostAnnotation(at: CGPoint(x: 54, y: 19))?.id == redaction.id)
-        // Next to where it shows, the blur is picked.
         #expect(document.topmostAnnotation(at: CGPoint(x: 77, y: 24))?.id == partBlur.id)
     }
 
     @Test func aBlurKeepsItsSquareHitMarginBesideRedactions() {
         var document = AnnotationDocument()
         let blur = make(.blur(CGRect(x: 20, y: 20, width: 20, height: 20)))
-        // 3 points left of and above the blur's top-left corner.
         let nearCorner = CGPoint(x: 17, y: 17)
 
-        // A redaction elsewhere changes nothing.
         document.annotations = [make(.redaction(CGRect(x: 70, y: 40, width: 10, height: 10))), blur]
         #expect(document.topmostAnnotation(at: nearCorner)?.id == blur.id)
 
-        // One over the blur's right side leaves its other corners square too.
         document.annotations = [make(.redaction(CGRect(x: 35, y: 20, width: 20, height: 20))), blur]
         #expect(document.topmostAnnotation(at: nearCorner)?.id == blur.id)
     }
@@ -187,7 +171,6 @@ struct AnnotationGeometryTests {
             make(.counter(3, center: .zero)),
         ]
 
-        // Number 2 was deleted. Counting the badges would give 3 again.
         #expect(document.nextCounterNumber == 4)
     }
 
@@ -212,28 +195,23 @@ struct AnnotationGeometryTests {
         #expect(Set(large.handles().map(\.handle)) == [
             .topLeft, .top, .topRight, .right, .bottomRight, .bottom, .bottomLeft, .left,
         ])
-        // Just at the side-handle threshold, a stroke point midway between corner
-        // and side handles remains free to move the box.
         #expect(Set(justAtThreshold.handles().map(\.handle)) == [
             .topLeft, .top, .topRight, .right, .bottomRight, .bottom, .bottomLeft, .left,
         ])
         #expect(justAtThreshold.isHit(at: CGPoint(x: 11, y: 0)))
         #expect(justAtThreshold.handle(at: CGPoint(x: 11, y: 0)) == nil)
 
-        // Below the threshold, side handles are omitted so the stroke stays easy to grab.
         #expect(Set(belowThreshold.handles().map(\.handle)) == [
             .topLeft, .topRight, .bottomRight, .bottomLeft,
         ])
         #expect(belowThreshold.handle(at: CGPoint(x: 16, y: 0)) == nil)
 
-        // When the short side leaves no room between opposite edge handles, only corners appear.
         #expect(Set(wideAndThin.handles().map(\.handle)) == [
             .topLeft, .topRight, .bottomRight, .bottomLeft,
         ])
         #expect(Set(small.handles().map(\.handle)) == [
             .topLeft, .topRight, .bottomRight, .bottomLeft,
         ])
-        // Zooming in gives the small ellipse enough room on screen for side handles too.
         #expect(Set(small.handles(magnification: 4).map(\.handle)) == [
             .topLeft, .top, .topRight, .right, .bottomRight, .bottom, .bottomLeft, .left,
         ])
@@ -242,22 +220,17 @@ struct AnnotationGeometryTests {
     @Test func handleHitReachAdaptsToZoomMagnification() {
         let arrow = make(.arrow(from: CGPoint(x: 20, y: 20), to: CGPoint(x: 80, y: 20)))
 
-        // 12 image points away is outside the 1x hit radius (7 pt), but inside at 0.5x (14 image pt).
         #expect(arrow.handle(at: CGPoint(x: 92, y: 20), magnification: 1) == nil)
         #expect(arrow.handle(at: CGPoint(x: 92, y: 20), magnification: 0.5) == .end)
 
-        // 5 image points away is inside at 1x, but outside at 4x (1.75 image pt).
         #expect(arrow.handle(at: CGPoint(x: 85, y: 20), magnification: 1) == .end)
         #expect(arrow.handle(at: CGPoint(x: 85, y: 20), magnification: 4) == nil)
 
-        // A 40 pt line at 0.1x keeps its outer visible handle reachable (3 screen pt = 30 image pt outside)
-        // while yielding the middle to move drags.
         let shortLine = make(.line(from: CGPoint(x: 20, y: 20), to: CGPoint(x: 60, y: 20)))
         #expect(shortLine.handle(at: CGPoint(x: -10, y: 20), magnification: 0.1) == .start)
         #expect(shortLine.handle(at: CGPoint(x: 90, y: 20), magnification: 0.1) == .end)
         #expect(shortLine.handle(at: CGPoint(x: 40, y: 20), magnification: 0.1) == nil)
 
-        // A wide, thin blur at 0.1x omits opposite edge handles and keeps its centre free to move.
         let thinBlur = make(.blur(CGRect(x: 0, y: 0, width: 400, height: 30)))
         #expect(thinBlur.handle(at: CGPoint(x: 200, y: 15), magnification: 0.1) == nil)
         #expect(thinBlur.handle(at: CGPoint(x: -30, y: 0), magnification: 0.1) == .topLeft)
@@ -283,15 +256,12 @@ struct AnnotationGeometryTests {
         let movedEnd = arrow.resized(dragging: .end, to: CGPoint(x: 5, y: 40), within: bounds)
         #expect(movedEnd.shape == .arrow(from: CGPoint(x: 10, y: 20), to: CGPoint(x: 5, y: 40)))
 
-        // Shift snaps the dragged endpoint in 45° steps around the fixed end.
         let snappedEnd = arrow.resized(dragging: .end, to: CGPoint(x: 80, y: 25), constrained: true, within: bounds)
         #expect(snappedEnd.shape == .arrow(from: CGPoint(x: 10, y: 20), to: CGPoint(x: 80, y: 20)))
 
         let snappedStart = arrow.resized(dragging: .start, to: CGPoint(x: 57, y: 50), constrained: true, within: bounds)
         #expect(snappedStart.shape == .arrow(from: CGPoint(x: 60, y: 50), to: CGPoint(x: 60, y: 20)))
 
-        // When the fixed end sits outside a cropped view, a snap that would pull the
-        // dragged end out of bounds falls back to the clamped pointer instead of vanishing.
         let cropped = CGRect(x: 50, y: 0, width: 100, height: 100)
         let croppedLine = make(.line(from: CGPoint(x: 39, y: 10), to: CGPoint(x: 90, y: 10)))
         let verticalFallback = croppedLine.resized(
@@ -301,7 +271,6 @@ struct AnnotationGeometryTests {
             within: cropped
         )
         #expect(verticalFallback.shape == .line(from: CGPoint(x: 39, y: 10), to: CGPoint(x: 55, y: 80)))
-        // A snap whose dragged end stays inside the crop still snaps cleanly.
         let horizontalSnap = croppedLine.resized(
             dragging: .end,
             to: CGPoint(x: 110, y: 14),
@@ -323,13 +292,11 @@ struct AnnotationGeometryTests {
             rect.resized(dragging: .topLeft, to: CGPoint(x: 10, y: 5), within: bounds).shape
                 == .rectangle(CGRect(x: 10, y: 5, width: 50, height: 35))
         )
-        // Dragging past the opposite edge clamps at the minimum side length.
         #expect(
             rect.resized(dragging: .left, to: CGPoint(x: 90, y: 25), within: bounds).shape
                 == .rectangle(CGRect(x: 57, y: 10, width: 3, height: 30))
         )
 
-        // Shift on a rectangle or ellipse corner constrains to a square/circle inside bounds.
         let square = rect.resized(dragging: .bottomRight, to: CGPoint(x: 70, y: 25), constrained: true, within: bounds)
         #expect(square.shape == .rectangle(CGRect(x: 20, y: 10, width: 50, height: 50)))
 
@@ -337,12 +304,10 @@ struct AnnotationGeometryTests {
         let circle = ellipse.resized(dragging: .topLeft, to: CGPoint(x: 30, y: 20), constrained: true, within: bounds)
         #expect(circle.shape == .ellipse(CGRect(x: 30, y: 10, width: 30, height: 30)))
 
-        // Blur stays unconstrained even with Shift.
         let blur = make(.blur(CGRect(x: 20, y: 10, width: 40, height: 30)))
         let resizedBlur = blur.resized(dragging: .bottomRight, to: CGPoint(x: 75, y: 30), constrained: true, within: bounds)
         #expect(resizedBlur.shape == .blur(CGRect(x: 20, y: 10, width: 55, height: 20)))
 
-        // So does a redaction.
         let redaction = make(.redaction(CGRect(x: 20, y: 10, width: 40, height: 30)))
         let resizedRedaction = redaction.resized(
             dragging: .bottomRight,
@@ -352,8 +317,6 @@ struct AnnotationGeometryTests {
         )
         #expect(resizedRedaction.shape == .redaction(CGRect(x: 20, y: 10, width: 55, height: 20)))
 
-        // When a box's fixed corner lies outside a crop and a square snap would pull
-        // the dragged corner outside the crop too, fall back to unconstrained resize.
         let cropped = CGRect(x: 50, y: 0, width: 100, height: 60)
         let croppedRect = make(.rectangle(CGRect(x: 0, y: 30, width: 80, height: 20)))
         let fallbackRect = croppedRect.resized(
@@ -489,7 +452,6 @@ struct EditorSelectionTests {
         #expect(model.displayedColor == .green)
         #expect(model.displayedSize == .large)
 
-        // Picking the same colour again does not add a redundant undo step.
         model.chooseColor(.green)
 
         model.undo()
@@ -564,7 +526,6 @@ struct EditorSelectionTests {
         #expect(model.color == .blue)
         #expect(model.size == .large)
 
-        // Deselecting restores the toolbar's default drawing style.
         model.deselect()
         #expect(model.canEditStyle)
         #expect(model.displayedColor == .blue)
@@ -609,7 +570,6 @@ struct CanvasSelectionTests {
         harness.model.add(.counter(1, center: CGPoint(x: 20, y: 20)))
         harness.model.tool = .select
 
-        // Three mouse-move events, but a single change to the document.
         harness.stroke(through: [
             CGPoint(x: 20, y: 20), CGPoint(x: 30, y: 25), CGPoint(x: 45, y: 30), CGPoint(x: 60, y: 35),
         ])
@@ -709,13 +669,11 @@ struct CanvasSelectionTests {
         harness.model.tool = .select
         harness.click(at: CGPoint(x: 10, y: 20))
 
-        // Drag bottom-right corner with Shift -> square.
         harness.drag(from: CGPoint(x: 50, y: 40), to: CGPoint(x: 60, y: 30), modifiers: .shift)
         #expect(harness.shapes == [.rectangle(CGRect(x: 10, y: 10, width: 50, height: 50))])
         harness.model.undo()
         #expect(harness.shapes == [.rectangle(CGRect(x: 10, y: 10, width: 40, height: 30))])
 
-        // Ellipse corner handle is outside its stroke, yet grabbing it resizes instead of deselecting.
         let ellipseHarness = CanvasHarness()
         ellipseHarness.model.add(.ellipse(CGRect(x: 10, y: 10, width: 40, height: 30)))
         ellipseHarness.model.tool = .select
@@ -724,7 +682,6 @@ struct CanvasSelectionTests {
         ellipseHarness.drag(from: CGPoint(x: 50, y: 40), to: CGPoint(x: 80, y: 50))
         #expect(ellipseHarness.shapes == [.ellipse(CGRect(x: 10, y: 10, width: 70, height: 40))])
 
-        // Blur side handle (edge >= 44 screen pt so side handles are present).
         let blurHarness = CanvasHarness()
         blurHarness.model.add(.blur(CGRect(x: 10, y: 8, width: 46, height: 44)))
         blurHarness.model.tool = .select
@@ -762,9 +719,6 @@ struct CanvasSelectionTests {
             )
         }
 
-        // 10 image points past the tip is 5 screen points at 0.5x magnification:
-        // inside the 7-point screen hit radius. Dragging by (+15, +20) shifts the
-        // tip by that exact delta rather than jumping by the off-centre grab offset.
         editor.canvas.mouseDown(with: try mouse(.leftMouseDown, at: CGPoint(x: 70, y: 20)))
         editor.canvas.mouseDragged(with: try mouse(.leftMouseDragged, at: CGPoint(x: 85, y: 40)))
         editor.canvas.mouseUp(with: try mouse(.leftMouseUp, at: CGPoint(x: 85, y: 40)))
@@ -803,7 +757,6 @@ struct CanvasSelectionTests {
             )
         }
 
-        // At 0.1x, dragging the midpoint moves the whole line rather than grabbing an endpoint.
         editor.canvas.mouseDown(with: try mouse(.leftMouseDown, at: CGPoint(x: 40, y: 20)))
         editor.canvas.mouseDragged(with: try mouse(.leftMouseDragged, at: CGPoint(x: 50, y: 35)))
         editor.canvas.mouseUp(with: try mouse(.leftMouseUp, at: CGPoint(x: 50, y: 35)))
@@ -858,8 +811,6 @@ struct CanvasSelectionTests {
             return TestImages.pixel(of: image, x: Int(point.x), y: Int(point.y))
         }
 
-        // Drag with Shift held -> preview snaps horizontally; releasing Shift before mouseUp
-        // updates the preview immediately to the unsnapped diagonal.
         harness.canvas.mouseDown(with: try mouse(.leftMouseDown, at: CGPoint(x: 50, y: 20), modifiers: []))
         harness.canvas.mouseDragged(with: try mouse(.leftMouseDragged, at: CGPoint(x: 70, y: 34), modifiers: .shift))
         #expect(try renderedPixel(at: CGPoint(x: 68, y: 33)) == .blue)
@@ -877,8 +828,6 @@ struct CanvasSelectionTests {
         harness.canvas.mouseUp(with: try mouse(.leftMouseUp, at: CGPoint(x: 70, y: 34), modifiers: []))
         #expect(harness.shapes == [.line(from: CGPoint(x: 10, y: 20), to: CGPoint(x: 70, y: 34))])
 
-        // Drag without Shift, then press Shift before mouseUp -> preview snaps horizontally
-        // immediately before release.
         harness.canvas.mouseDown(with: try mouse(.leftMouseDown, at: CGPoint(x: 70, y: 34), modifiers: []))
         harness.canvas.mouseDragged(with: try mouse(.leftMouseDragged, at: CGPoint(x: 80, y: 36), modifiers: []))
         #expect(try renderedPixel(at: CGPoint(x: 76, y: 35)) != .blue)
