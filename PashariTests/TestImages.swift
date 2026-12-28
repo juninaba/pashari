@@ -30,6 +30,7 @@ enum TestImages {
 
         static let red = RGBA(red: 255, green: 0, blue: 0, alpha: 255)
         static let blue = RGBA(red: 0, green: 0, blue: 255, alpha: 255)
+        static let black = RGBA(red: 0, green: 0, blue: 0, alpha: 255)
     }
 
     static func make(
