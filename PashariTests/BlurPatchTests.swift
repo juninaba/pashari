@@ -8,12 +8,15 @@ import Testing
 struct BlurPatchTests {
     /// Black bars on white, as far apart as the stems of a letter that
     /// fills `text`.
-    private func stems(in text: CGRect, scale: CGFloat) -> Screenshot {
+    private func stems(in text: CGRect, scale: CGFloat, cornerRadius: CGFloat = 0) -> Screenshot {
         let context = CGContext(
             data: nil, width: Int(400 * scale), height: Int(240 * scale), bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
         context.scaleBy(x: scale, y: scale)
+        let window = CGRect(x: 0, y: 0, width: 400, height: 240)
+        context.addPath(CGPath(roundedRect: window, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil))
+        context.clip()
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 400, height: 240))
         context.setFillColor(CGColor(gray: 0, alpha: 1))
@@ -46,7 +49,14 @@ struct BlurPatchTests {
         #expect(try contrast(of: screenshot, blurring: [text], over: text) < 5)
     }
 
-    @Test(arguments: [0, 3] as [CGFloat])
+    @Test func theOriginalDoesNotShowThroughTheBlurOfARoundedWindow() throws {
+        let text = CGRect(x: 0, y: 0, width: 400, height: 240)
+        let screenshot = stems(in: text, scale: 1, cornerRadius: 26)
+
+        #expect(try contrast(of: screenshot, blurring: [text], over: text) < 5)
+    }
+
+    @Test(arguments: [0, 4] as [CGFloat])
     func stripsOverOneHeadingBlurItAsAWhole(gap: CGFloat) throws {
         let text = CGRect(x: 0, y: 40, width: 400, height: 120)
         let screenshot = stems(in: text, scale: 1)
@@ -66,11 +76,12 @@ struct BlurPatchTests {
         #expect(BlurPatch.rects(for: marks) == [rects[2], CGRect(x: 0, y: 0, width: 50, height: 80)])
     }
 
-    @Test func coloursBesideABlurStayOut() throws {
+    @Test(arguments: [0, 0.4] as [CGFloat])
+    func coloursBesideABlurStayOut(overlap: CGFloat) throws {
         let covered = CGRect(x: 40, y: 20, width: 120, height: 80)
         let image = TestImages.make(width: 200, height: 120, patchRect: covered)
         let model = EditorModel(screenshot: Screenshot(image: image, scale: 1, capturedAt: Date()))
-        model.add(.blur(covered))
+        model.add(.blur(covered.insetBy(dx: -overlap, dy: -overlap)))
 
         let pixel = try TestImages.pixelReader(for: model.flattened().image)
         for (x, y) in [(40, 20), (159, 99), (100, 60)] {

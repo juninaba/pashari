@@ -27,7 +27,7 @@ struct BlurPatch {
     }
 
     private static func covers(_ group: CGRect, _ rect: CGRect) -> Bool {
-        group.insetBy(dx: -joiningDistance, dy: -joiningDistance).intersects(rect)
+        !group.insetBy(dx: -joiningDistance, dy: -joiningDistance).intersection(rect).isNull
     }
 
     /// In points. Covered text is at most as tall as the mark, and stays
@@ -36,45 +36,45 @@ struct BlurPatch {
         10 + rect.height * 0.7
     }
 
+    /// Exactly the pixels an export blurs. One more would let the colour of
+    /// a neighbour spread over the whole patch.
+    static func pixels(under rect: CGRect, in screenshot: Screenshot) -> CGRect {
+        let scale = screenshot.scale
+        return CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
+            .snappedToPixels(scale: 1)
+            .intersection(CGRect(x: 0, y: 0, width: screenshot.image.width, height: screenshot.image.height))
+    }
+
     private static let context = CIContext(options: [.cacheIntermediates: false])
 
     static func render(_ rect: CGRect, of screenshot: Screenshot) -> BlurPatch? {
         let input = CIImage(cgImage: screenshot.image)
         let scale = screenshot.scale
         let height = input.extent.height
-        let source = CGRect(
-            x: rect.minX * scale, y: height - rect.maxY * scale,
-            width: rect.width * scale, height: rect.height * scale
-        ).integral.intersection(input.extent)
-        guard !source.isEmpty else { return nil }
+        let pixels = pixels(under: rect, in: screenshot)
+        guard !pixels.isEmpty else { return nil }
+        let source = CGRect(x: pixels.minX, y: height - pixels.maxY, width: pixels.width, height: pixels.height)
 
-        // Core Image is slow and inexact with a large sigma, so blur a small
-        // copy. A soft result needs few pixels too, except to follow the
-        // outline of a cutout.
+        // The margin leaves no gap at the edges when zoomed out.
+        let extent = source.insetBy(dx: -16, dy: -16).intersection(input.extent)
+
+        // Core Image is slow and inexact with a large sigma: blur a small copy.
         let sigma = sigma(for: rect) * scale
         let reduction = min(16 / sigma, 1)
-        let detail = screenshot.isCutout ? 1 : min(64 / sigma, 1)
-        // The margin leaves no gap at the edges when zoomed out.
-        let extent = source.applying(CGAffineTransform(scaleX: detail, y: detail))
-            .insetBy(dx: -16, dy: -16)
-            .integral
-        // Only the covered pixels go in: colours beside them stay out.
-        var output = input
+        let output = input
             .cropped(to: source)
             .clampedToExtent()
             .transformed(by: CGAffineTransform(scaleX: reduction, y: reduction), highQualityDownsample: true)
             .applyingGaussianBlur(sigma: Double(sigma * reduction))
-            .transformed(by: CGAffineTransform(scaleX: detail / reduction, y: detail / reduction))
+            .transformed(by: CGAffineTransform(scaleX: 1 / reduction, y: 1 / reduction))
             .cropped(to: extent)
-        if screenshot.isCutout {
-            output = output.unpremultiplyingAlpha()
-                .settingAlphaOne(in: extent)
-                .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
-        }
+            .unpremultiplyingAlpha()
+            .settingAlphaOne(in: extent)
+            .applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
         guard let image = context.createCGImage(output, from: extent) else { return nil }
         let imageRect = CGRect(
-            x: extent.minX / detail / scale, y: (height - extent.maxY / detail) / scale,
-            width: extent.width / detail / scale, height: extent.height / detail / scale
+            x: extent.minX / scale, y: (height - extent.maxY) / scale,
+            width: extent.width / scale, height: extent.height / scale
         )
         return BlurPatch(rect: rect, image: image, imageRect: imageRect)
     }

@@ -8,20 +8,19 @@ enum AnnotationRenderer {
         in context: CGContext
     ) {
         let bounds = CGRect(origin: .zero, size: screenshot.pointSize)
-        var laterBlurs: [CGRect] = []
-        if screenshot.isCutout {
-            laterBlurs = annotations.reversed().compactMap { annotation in
-                guard case .blur(let rect) = annotation.shape, blurPatches.contains(where: { $0.covers(rect) })
-                else { return nil }
-                let pixels = context.convertToDeviceSpace(rect).snappedToPixels(scale: 1)
-                return context.convertToUserSpace(pixels)
-            }
+        // Blurs replace the original pixels: drawn over them, a blur that is
+        // not opaque, as in a window with round corners, would let them through.
+        var laterBlurs: [CGRect] = annotations.reversed().compactMap { annotation in
+            guard case .blur(let rect) = annotation.shape, blurPatches.contains(where: { $0.covers(rect) })
+            else { return nil }
+            let pixels = context.convertToDeviceSpace(rect).snappedToPixels(scale: 1)
+            return context.convertToUserSpace(pixels)
         }
         let originalArea = laterBlurs.isEmpty ? nil : blurArea(bounds, outside: laterBlurs)
         drawImage(screenshot.image, in: bounds, clip: originalArea, context: context)
         var redactions: [CGRect] = []
         for var annotation in annotations {
-            if screenshot.isCutout, case .redaction(let rect) = annotation.shape {
+            if screenshot.isCutout || originalArea != nil, case .redaction(let rect) = annotation.shape {
                 let pixels = context.convertToDeviceSpace(rect).integral
                 annotation.shape = .redaction(context.convertToUserSpace(pixels))
             }
@@ -89,8 +88,8 @@ enum AnnotationRenderer {
             )
 
         case .blur(let rect):
-            guard let patch = blurPatches.first(where: { $0.covers(rect) }) else { return }
-            let area = laterBlurs.popLast() ?? rect
+            guard let patch = blurPatches.first(where: { $0.covers(rect) }), let area = laterBlurs.popLast()
+            else { return }
             let visible = blurArea(area, outside: redactions + laterBlurs)
             drawImage(patch.image, in: patch.imageRect, clip: visible, context: context)
 
@@ -174,7 +173,7 @@ enum AnnotationRenderer {
     }
 
     /// Exclude earlier redactions so a blur never uncovers them, and any
-    /// later blurs that supply the same cutout pixels.
+    /// later blurs that supply the same pixels.
     static func blurArea(_ rect: CGRect, outside exclusions: [CGRect]) -> CGPath {
         let excluded = CGMutablePath()
         excluded.addRects(exclusions)
@@ -213,7 +212,8 @@ enum AnnotationRenderer {
     ) throws -> Screenshot {
         let scale = screenshot.scale
         let imageBounds = CGRect(origin: .zero, size: screenshot.pointSize)
-        for case .blur(let rect) in document.annotations.map(\.shape) where rect.intersects(imageBounds) {
+        for case .blur(let rect) in document.annotations.map(\.shape)
+        where !BlurPatch.pixels(under: rect, in: screenshot).isEmpty {
             guard blurPatches.contains(where: { $0.covers(rect) }) else { throw CaptureError.cannotApplyEdits }
         }
         let crop = (document.cropRect ?? imageBounds).intersection(imageBounds)

@@ -225,6 +225,13 @@ struct AnnotationRendererTests {
         }
     }
 
+    private func patch(of color: TestImages.RGBA) -> BlurPatch {
+        let rect = CGRect(x: 0, y: 0, width: 100, height: 60)
+        return BlurPatch(
+            rect: rect, image: TestImages.make(width: 200, height: 120, background: color), imageRect: rect
+        )
+    }
+
     private func blurPatches(for document: AnnotationDocument, of screenshot: Screenshot) -> [BlurPatch] {
         BlurPatch.rects(for: document.annotations).compactMap { BlurPatch.render($0, of: screenshot) }
     }
@@ -237,18 +244,13 @@ struct AnnotationRendererTests {
         )
         let screenshot = Screenshot(image: image, scale: 2, capturedAt: Date())
         let green = TestImages.RGBA(red: 0, green: 255, blue: 0, alpha: 255)
-        let patch = BlurPatch(
-            rect: CGRect(x: 0, y: 0, width: 100, height: 60),
-            image: TestImages.make(width: 200, height: 120, background: green),
-            imageRect: CGRect(x: 0, y: 0, width: 100, height: 60)
-        )
         var document = AnnotationDocument()
         document.annotations = [
             Annotation(shape: .redaction(CGRect(x: 5, y: 3, width: 30, height: 15)), color: .red, size: .medium),
             Annotation(shape: .blur(CGRect(x: 20, y: 0, width: 60, height: 60)), color: .red, size: .medium),
         ]
 
-        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurPatches: [patch])
+        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurPatches: [patch(of: green)])
 
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
         for (x, y) in [(40, 6), (50, 20), (69, 35), (20, 20)] {
@@ -269,11 +271,6 @@ struct AnnotationRendererTests {
         )
         let screenshot = Screenshot(image: image, scale: 2, capturedAt: Date())
         let green = TestImages.RGBA(red: 0, green: 255, blue: 0, alpha: 255)
-        let patch = BlurPatch(
-            rect: CGRect(x: 0, y: 0, width: 100, height: 60),
-            image: TestImages.make(width: 200, height: 120, background: green),
-            imageRect: CGRect(x: 0, y: 0, width: 100, height: 60)
-        )
         var document = AnnotationDocument()
         document.annotations = [
             Annotation(shape: .redaction(CGRect(x: 5, y: 3, width: 20, height: 15)), color: .red, size: .medium),
@@ -281,7 +278,7 @@ struct AnnotationRendererTests {
             Annotation(shape: .blur(CGRect(x: 0, y: 0, width: 100, height: 60)), color: .red, size: .medium),
         ]
 
-        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurPatches: [patch])
+        let result = try AnnotationRenderer.flatten(screenshot, with: document, blurPatches: [patch(of: green)])
 
         let black = TestImages.RGBA(red: 0, green: 0, blue: 0, alpha: 255)
         for (x, y) in [(20, 20), (40, 20), (60, 20)] {
