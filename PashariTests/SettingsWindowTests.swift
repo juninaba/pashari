@@ -33,8 +33,7 @@ struct SettingsWindowTests {
     }
 
     @Test func anEmptyShortcutFieldGoesBackToOurWordsAfterRecording() async throws {
-        let name = KeyboardShortcuts.Name("emptyShortcutFieldTest")
-        let recorder = KeyboardShortcuts.RecorderCocoa(for: name)
+        let recorder = KeyboardShortcuts.RecorderCocoa(shortcut: nil)
         let observation = recorder.replaceEmptyPlaceholder(with: "Ours")
         defer { observation.invalidate() }
         #expect(recorder.placeholderString == "Ours")
