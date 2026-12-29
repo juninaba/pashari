@@ -85,17 +85,27 @@ struct SettingsView: View {
             Divider()
 
             LabeledContent("Shutter sound") {
-                Picker("Shutter sound", selection: $model.shutterSound) {
-                    ForEach(ShutterSound.allCases) { sound in
-                        Text(sound.label).tag(sound)
+                HStack(spacing: 8) {
+                    Button("Play Shutter Sound", systemImage: "play.fill") {
+                        model.shutterSound.play()
                     }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .fixedSize()
-                .onChange(of: model.shutterSound) { _, newValue in
-                    Preferences.setShutterSound(newValue)
-                    newValue.play()
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.circle)
+                    .help("Play Shutter Sound")
+                    .disabled(model.shutterSound == .off)
+                    Picker("Shutter sound", selection: $model.shutterSound) {
+                        ForEach(ShutterSound.allCases) { sound in
+                            Text(sound.label).tag(sound)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .onChange(of: model.shutterSound) { _, newValue in
+                        Preferences.setShutterSound(newValue)
+                        newValue.play()
+                    }
                 }
             }
 

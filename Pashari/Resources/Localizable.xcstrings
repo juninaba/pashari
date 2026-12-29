@@ -1061,6 +1061,16 @@
         }
       }
     },
+    "Play Shutter Sound" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シャッター音を再生"
+          }
+        }
+      }
+    },
     "Press %@ and drag over part of the screen. The picture lands in the bottom-left corner." : {
       "localizations" : {
         "ja" : {
