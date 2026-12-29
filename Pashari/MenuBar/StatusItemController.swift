@@ -108,7 +108,8 @@ final class StatusItemController: NSObject {
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
-        item.setShortcut(for: shortcut)
+        // Passing nil would also clear the ⌘ of a key equivalent set later.
+        if let shortcut { item.setShortcut(for: shortcut) }
         return item
     }
 

@@ -46,6 +46,20 @@ struct StatusItemTests {
         #expect(openedFolders.map(\.path) == [Preferences.saveDirectory().path])
     }
 
+    @Test func settingsKeepsTheCommandKeyInItsShortcut() throws {
+        let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
+        let controller = StatusItemController(
+            captureCoordinator: coordinator,
+            settingsWindowController: SettingsWindowController()
+        )
+        let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+        let item = try #require(statusItem.menu?.item(withTitle: String(localized: "Settings…")))
+
+        #expect(item.keyEquivalent == ",")
+        #expect(item.keyEquivalentModifierMask == .command)
+    }
+
     @Test func whileRecordingTheIconIsAStopButtonInsteadOfTheMenu() throws {
         let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
         let controller = StatusItemController(
