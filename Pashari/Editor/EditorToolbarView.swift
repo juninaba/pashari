@@ -42,7 +42,12 @@ struct EditorToolbarView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(toolGroup.label)
         }
-        if model.tool == .redact || model.redactionSource != nil {
+        if model.pendingCrop != nil {
+            Button(String(localized: "Cancel")) { model.pendingCrop = nil }
+                .buttonStyle(PillButtonStyle(isProminent: false))
+            Button(String(localized: "Crop"), action: model.applyPendingCrop)
+                .buttonStyle(PillButtonStyle(isProminent: true))
+        } else if model.tool == .redact || model.redactionSource != nil {
             Button(String(localized: "Find Same Text"), action: onFindSameText)
                 .buttonStyle(PillButtonStyle(isProminent: false))
                 .disabled(model.redactionSource == nil)

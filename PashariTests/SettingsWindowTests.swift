@@ -1,4 +1,5 @@
 import AppKit
+import KeyboardShortcuts
 import SwiftUI
 import Testing
 
@@ -10,6 +11,7 @@ struct SettingsWindowTests {
         let host = NSHostingController(rootView: SettingsView(model: SettingsModel()))
         let window = NSWindow(contentViewController: host)
         window.styleMask = [.titled, .closable]
+        SettingsWindowController.addHeader(to: window)
         window.setFrameTopLeftPoint(CGPoint(x: 20, y: 1950))
         let initialTop = window.frame.maxY
 
@@ -50,13 +52,39 @@ struct SettingsWindowTests {
             window.displayIfNeeded()
             let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
             content.cacheDisplay(in: content.bounds, to: bitmap)
-            // Between the edge of the first card and its rows.
+            // Between the edge of the tall Capture Shortcuts card and its rows.
             let scale = CGFloat(bitmap.pixelsWide) / content.bounds.width
-            let color = try #require(bitmap.colorAt(x: Int(27 * scale), y: Int(200 * scale)))
+            let color = try #require(bitmap.colorAt(x: Int(437 * scale), y: Int(200 * scale)))
             brightness.append(try #require(color.usingColorSpace(.sRGB)).brightnessComponent)
         }
         #expect(brightness[0] > 0.9)
         #expect(brightness[1] < 0.3)
         #expect(brightness[2] > 0.9)
+    }
+
+    @Test func anEmptyShortcutFieldGoesBackToOurWordsAfterRecording() async throws {
+        let recorder = KeyboardShortcuts.RecorderCocoa(shortcut: nil)
+        let observation = recorder.replaceEmptyPlaceholder(with: "Ours")
+        defer { observation.invalidate() }
+        #expect(recorder.placeholderString == "Ours")
+
+        let window = NSWindow(contentRect: recorder.frame, styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(recorder)
+        // Adding the recorder keeps it from taking focus for one turn.
+        try await waitUntil { recorder.canBecomeKeyView }
+
+        #expect(window.makeFirstResponder(recorder))
+        #expect(recorder.placeholderString != "Ours")
+
+        window.makeFirstResponder(nil)
+        try await waitUntil { recorder.placeholderString == "Ours" }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
     }
 }

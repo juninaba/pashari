@@ -188,6 +188,11 @@ area in solid black. **Blur** softens the pixels underneath.
   change nothing, as with Blur or Crop. The next editor starts with both.
 - Press an arrow key to move the selected mark by one point, or by ten with
   Shift.
+- After dragging a crop, adjust it by its edges and corners, or drag inside
+  to move it. Press Return, double-click or click **Crop** to apply it, or
+  Escape to drop it. Copying, saving, pinning or closing applies it too.
+- Zoom with ⌘+ and ⌘−, by pinching, or by scrolling with ⌘ held down. ⌘0
+  goes back to the fitted view.
 - Hold Shift to snap arrows and lines in 45° steps or draw squares and
   circles. This also works when dragging an endpoint or corner.
 - Use ⌘Z to undo and ⇧⌘Z to redo. The crop and marks become part of the
@@ -318,15 +323,17 @@ duration to appear. If conversion fails, click Copy or Save to try again.
 Choose **Settings** from the camera menu. If the icon is hidden, reopen
 Pashari from Spotlight or Finder to bring up Settings.
 
-- **General** lets you launch at login, choose System, Light or Dark
-  appearance, and turn on the **Film camera** shutter sound or a sound for
-  when a background has been removed. Both are off by default.
-- **Save to** sets the destination for screenshots and recordings. Choose
+- **General** lets you launch at login and choose System, Light or Dark
+  appearance.
+- **Save Location** sets the destination for screenshots and recordings. Choose
   **Open Save Folder** from the camera menu to see them in Finder. Names
   like `pashari-20260728-bnan.png` encode the date and time so files sort
   in capture order.
-- **Recording** sets the format and audio. **Shortcuts** lets you assign
-  keys to any of the [capture commands](#capture-shortcuts).
+- **Sounds** turns on the **Film camera** shutter sound or a sound for when a
+  background has been removed. Both are off by default.
+- **Recording** sets the format and audio.
+- **Capture Shortcuts** and **Recording Shortcuts** let you assign keys to any
+  of the [capture commands](#capture-shortcuts).
 
 <p align="center">
   <img src="docs/images/settings.png" width="840" alt="Pashari Settings. General and Recording are on the left, with MP4 selected, system audio on and the microphone off. The eight capture shortcuts are on the right.">

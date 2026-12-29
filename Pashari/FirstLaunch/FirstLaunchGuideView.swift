@@ -107,6 +107,7 @@ struct FirstLaunchGuideView: View {
                     conflicts: conflicts, names: [.captureArea, .captureWindow, .captureFullscreen]
                 )
             }
+            .buttonStyle(PillButtonStyle(isProminent: false))
             .labeledContentStyle(SettingsRowStyle())
         } buttons: {
             Spacer()

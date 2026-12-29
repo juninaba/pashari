@@ -11,7 +11,6 @@ struct SettingsView: View {
         light: NSColor(white: 0, alpha: 0.6),
         dark: NSColor(white: 1, alpha: 0.6)
     ))
-    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private static let windowWidth: CGFloat = 840
 
     @Bindable var model: SettingsModel
@@ -19,7 +18,6 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             Divider()
             ViewThatFits(in: .vertical) {
                 desk.fixedSize(horizontal: false, vertical: true)
@@ -35,40 +33,25 @@ struct SettingsView: View {
             .background(SettingsDesk())
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 36, height: 36)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Pashari Settings")
-                    .font(.system(size: 15, weight: .semibold))
-                if let version = Self.version {
-                    Text("Version \(version)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Self.quietText)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-        .frame(height: EditorToolbarView.height)
-        .background(Color(nsColor: EditorStyle.header))
-    }
-
     private var settings: some View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 18) {
                 generalSection
+                saveLocationSection
+                soundsSection
                 recordingSection
             }
             .frame(maxWidth: .infinity)
 
-            shortcutsSection
-                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 18) {
+                captureShortcutsSection
+                recordingShortcutsSection
+            }
+            .frame(maxWidth: .infinity)
         }
+        // Matches the shortcut fields, which are capsules from macOS 26. Earlier
+        // versions ignore it and round the corners of every control alike.
+        .buttonBorderShape(.capsule)
         .labeledContentStyle(SettingsRowStyle())
     }
 
@@ -87,49 +70,6 @@ struct SettingsView: View {
 
             Divider()
 
-            LabeledContent("Save to") {
-                HStack(spacing: 8) {
-                    Text(FileManager.default.displayName(atPath: model.saveDirectory.path))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(Self.quietText)
-                        .textSelection(.enabled)
-                        .help(model.saveDirectory.path)
-                    Button("Choose…") {
-                        chooseSaveDirectory()
-                    }
-                    .buttonStyle(PillButtonStyle(isProminent: false))
-                    .fixedSize()
-                }
-            }
-
-            Divider()
-
-            LabeledContent("Shutter sound") {
-                Picker("Shutter sound", selection: $model.shutterSound) {
-                    ForEach(ShutterSound.allCases) { sound in
-                        Text(sound.label).tag(sound)
-                    }
-                }
-                .pickerStyle(.menu)
-                .labelsHidden()
-                .fixedSize()
-                .onChange(of: model.shutterSound) { _, newValue in
-                    Preferences.setShutterSound(newValue)
-                    newValue.play()
-                }
-            }
-
-            Divider()
-
-            SettingsSwitch("Background removal sound", isOn: $model.playsCutoutSound)
-                .onChange(of: model.playsCutoutSound) { _, newValue in
-                    Preferences.setPlaysCutoutSound(newValue)
-                    if newValue { CutoutSound.play() }
-                }
-
-            Divider()
-
             LabeledContent("Appearance") {
                 Picker("Appearance", selection: $model.appearance) {
                     ForEach(AppAppearance.allCases) { appearance in
@@ -144,6 +84,62 @@ struct SettingsView: View {
                     newValue.apply()
                 }
             }
+        }
+    }
+
+    private var saveLocationSection: some View {
+        section("Save Location") {
+            LabeledContent("Screenshots and recordings") {
+                HStack(spacing: 8) {
+                    Text(FileManager.default.displayName(atPath: model.saveDirectory.path))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(Self.quietText)
+                        .textSelection(.enabled)
+                        .help(model.saveDirectory.path)
+                    Button("Choose…") {
+                        chooseSaveDirectory()
+                    }
+                    .fixedSize()
+                }
+            }
+        }
+    }
+
+    private var soundsSection: some View {
+        section("Sounds") {
+            LabeledContent("Shutter sound") {
+                HStack(spacing: 8) {
+                    Button("Play Shutter Sound", systemImage: "play.fill") {
+                        model.shutterSound.play()
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.circle)
+                    .help("Play Shutter Sound")
+                    .disabled(model.shutterSound == .off)
+                    Picker("Shutter sound", selection: $model.shutterSound) {
+                        ForEach(ShutterSound.allCases) { sound in
+                            Text(sound.label).tag(sound)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                    .onChange(of: model.shutterSound) { _, newValue in
+                        Preferences.setShutterSound(newValue)
+                        newValue.play()
+                    }
+                }
+            }
+
+            Divider()
+
+            SettingsSwitch("Background removal sound", isOn: $model.playsCutoutSound)
+                .onChange(of: model.playsCutoutSound) { _, newValue in
+                    Preferences.setPlaysCutoutSound(newValue)
+                    if newValue { CutoutSound.play() }
+                }
         }
     }
 
@@ -187,8 +183,8 @@ struct SettingsView: View {
         }
     }
 
-    private var shortcutsSection: some View {
-        section("Shortcuts") {
+    private var captureShortcutsSection: some View {
+        section("Capture Shortcuts") {
             shortcutRecorder("Capture Area", name: .captureArea)
             Divider()
             shortcutRecorder("Capture Window", name: .captureWindow)
@@ -198,13 +194,20 @@ struct SettingsView: View {
             shortcutRecorder("Capture Scrolling Area", name: .captureScrollingArea)
             Divider()
             shortcutRecorder("Capture Text", name: .captureText)
-            Divider()
+            ShortcutConflictHelp(conflicts: conflicts, names: [
+                .captureArea, .captureWindow, .captureFullscreen, .captureScrollingArea, .captureText,
+            ])
+        }
+    }
+
+    private var recordingShortcutsSection: some View {
+        section("Recording Shortcuts") {
             shortcutRecorder("Record Area", name: .recordArea)
             Divider()
             shortcutRecorder("Record Window", name: .recordWindow)
             Divider()
             shortcutRecorder("Record Fullscreen", name: .recordFullscreen)
-            ShortcutConflictHelp(conflicts: conflicts)
+            ShortcutConflictHelp(conflicts: conflicts, names: [.recordArea, .recordWindow, .recordFullscreen])
         }
     }
 
