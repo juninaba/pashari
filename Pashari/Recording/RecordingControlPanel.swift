@@ -90,7 +90,7 @@ final class RecordingControlPanel: NSPanel {
     }
 
     func cursor(at screenPoint: CGPoint) -> NSCursor? {
-        guard frame.contains(screenPoint) else { return nil }
+        guard NSMouseInRect(screenPoint, frame, false) else { return nil }
         var view = contentView?.hitTest(convertPoint(fromScreen: screenPoint))
         while let current = view {
             if let button = current as? NSButton {
@@ -162,6 +162,7 @@ final class RecordingControlPanel: NSPanel {
         microphoneButton.isUnavailable = !audioSupported
         systemAudioButton.isEnabled = !areButtonsDisabled && audioSupported
         microphoneButton.isEnabled = !areButtonsDisabled && audioSupported
+        cursorUnderPointer?.set()
     }
 
     func place(nextTo rect: CGRect, on screen: NSScreen) {
