@@ -10,10 +10,9 @@ struct ShortcutRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            KeyboardShortcuts.Recorder(title, name: name) { _ in
+            ShortcutRecorder(title: title, name: name) {
                 NotificationCenter.default.post(name: ShortcutConflicts.shortcutDidChange, object: nil)
             }
-            .shortcutValidation { Hotkeys.validate($0, for: name) }
             if conflicts.names.contains(name) {
                 Label("macOS uses these keys too", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11, weight: .medium))
