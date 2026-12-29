@@ -194,14 +194,16 @@ final class StatusItemController: NSObject {
 }
 
 extension StatusItemController: NSMenuDelegate, NSMenuItemValidation {
-    func menuWillOpen(_ menu: NSMenu) {
+    func menuNeedsUpdate(_ menu: NSMenu) {
         showActivity()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
         isMenuOpen = true
     }
 
     func menuDidClose(_ menu: NSMenu) {
         isMenuOpen = false
-        showActivity()
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

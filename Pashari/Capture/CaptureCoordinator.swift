@@ -108,7 +108,11 @@ final class CaptureCoordinator {
             session.advance()
             return nil
         }
-        return startRecording(makeRecordingSession)
+        return startRecording { [self] storage in
+            let session = makeRecordingSession(storage)
+            session.onChoosingChange = { [weak self] in self?.onActivityChange?() }
+            return session
+        }
     }
 
     @discardableResult

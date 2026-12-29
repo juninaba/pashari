@@ -115,6 +115,7 @@ struct StatusItemTests {
         #expect(bar.visibleTitles.first == String(localized: "Ready to capture"))
         #expect(bar.disabledTitles == [String(localized: "Ready to capture")])
         bar.menu.delegate?.menuDidClose?(bar.menu)
+        bar.menu.delegate?.menuNeedsUpdate?(bar.menu)
         #expect(bar.visibleTitles.first == String(localized: "Capture Area"))
     }
 

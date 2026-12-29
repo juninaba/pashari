@@ -539,8 +539,10 @@ struct RecordingAreaOverlayTests {
         let storage = try TestStorage()
         defer { storage.remove() }
         let displayID = try #require(NSScreen.main?.displayID)
-        var canRecordAreaWhileAsking: Bool?
+        var shownInTheMenu = false
+        var shownWhileAsking: Bool?
         var coordinator: CaptureCoordinator!
+        defer { coordinator = nil }
         coordinator = CaptureCoordinator(
             thumbnailController: ThumbnailController(storage: storage.storage),
             ensurePermission: { true },
@@ -552,23 +554,26 @@ struct RecordingAreaOverlayTests {
                     readFormat: { .mp4 },
                     readAudio: { RecordingAudio(systemAudio: false, microphone: true) },
                     resolveMicrophonePermission: {
-                        canRecordAreaWhileAsking = coordinator.canRecordArea
+                        shownWhileAsking = shownInTheMenu
                         return .cancel
                     }
                 )
             }
         )
 
+        coordinator.onActivityChange = { shownInTheMenu = coordinator.canRecordArea }
+
         let run = try #require(coordinator.recordArea())
+        #expect(!shownInTheMenu)
         _ = try await waitForTheFrameOverlay()
-        #expect(coordinator.canRecordArea)
+        #expect(shownInTheMenu)
         #expect(!coordinator.canRecordWindow)
         #expect(!coordinator.canRecordFullscreen)
         #expect(!coordinator.canCapture)
 
         coordinator.recordArea()
         await run.value
-        #expect(canRecordAreaWhileAsking == false)
+        #expect(shownWhileAsking == false)
         #expect(coordinator.canCapture)
     }
 

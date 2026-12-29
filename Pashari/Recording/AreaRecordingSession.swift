@@ -12,6 +12,8 @@ final class AreaRecordingSession: RecordingSession {
         set { runner.onRecordingChange = newValue }
     }
 
+    var onChoosingChange: (() -> Void)?
+
     var isRecording: Bool { runner.isRecording }
     var canAdvance: Bool { confirmableArea != nil || runner.canStop }
 
@@ -125,6 +127,7 @@ final class AreaRecordingSession: RecordingSession {
         await withCheckedContinuation { continuation in
             choice = continuation
             showOverlays()
+            onChoosingChange?()
         }
     }
 
@@ -336,6 +339,7 @@ final class AreaRecordingSession: RecordingSession {
             controls.orderOut(nil)
         }
         NSCursor.arrow.set()
+        onChoosingChange?()
         choice.resume(returning: area)
     }
 
