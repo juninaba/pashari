@@ -38,6 +38,9 @@ struct SettingsView: View {
             shortcutsSection
                 .frame(maxWidth: .infinity)
         }
+        // Matches the shortcut fields, which are capsules from macOS 26. Earlier
+        // versions ignore it and round the corners of every control alike.
+        .buttonBorderShape(.capsule)
         .labeledContentStyle(SettingsRowStyle())
     }
 
@@ -75,7 +78,6 @@ struct SettingsView: View {
                     Button("Choose…") {
                         chooseSaveDirectory()
                     }
-                    .buttonStyle(PillButtonStyle(isProminent: false))
                     .fixedSize()
                 }
             }
