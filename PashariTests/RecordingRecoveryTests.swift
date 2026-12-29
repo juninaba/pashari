@@ -371,6 +371,87 @@ struct RecordingRecoveryTests {
         storage.removeFiles()
     }
 
+    @Test(arguments: [true, false])
+    func anInterruptedTrimLeavesNothingOnceItsRecordingIsRestoredOrDiscarded(restores: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mp4 = try await writeRecordingAndReleaseRun(root: root, end: 1.5)
+        let original = try Data(contentsOf: mp4)
+        let folder = mp4.deletingLastPathComponent()
+        // Stopped before the finished cut took the recording's place.
+        try FileManager.default.copyItem(at: mp4, to: folder.appending(path: "trimming-\(UUID().uuidString).mp4"))
+        // Stopped while AVFoundation was still writing the cut.
+        let unfinished = "trimming-\(UUID().uuidString).mp4"
+        try Data().write(to: folder.appending(path: unfinished))
+        try Data("partial".utf8).write(to: folder.appending(path: unfinished + ".sb-0b220e3e-St5Ded"))
+
+        let storage = CaptureStorage(rootDirectory: root)
+        try storage.withInterruptedFiles(includeLegacy: { false }) { files in
+            #expect(files.map(\.lastPathComponent) == [mp4.lastPathComponent])
+            let file = try #require(files.first)
+            #expect(try Data(contentsOf: file) == original)
+            if restores {
+                let capture = try PendingCapture(restoring: file, storage: storage, screenScale: 2)
+                #expect(try Data(contentsOf: try #require(capture.readyFileURL)) == original)
+            } else {
+                try storage.discard(file)
+            }
+        }
+
+        #expect(!FileManager.default.fileExists(atPath: folder.deletingLastPathComponent().path))
+        storage.removeFiles()
+    }
+
+    @Test func aTrimLeftBehindByAnEarlierDiscardIsRemovedWithItsFolder() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mp4 = try await writeRecordingAndReleaseRun(root: root, end: 1)
+        let folder = mp4.deletingLastPathComponent()
+        try FileManager.default.moveItem(at: mp4, to: folder.appending(path: "trimming-\(UUID().uuidString).mp4"))
+
+        try CaptureStorage(rootDirectory: root).withInterruptedFiles(includeLegacy: { false }) { files in
+            #expect(files.isEmpty)
+        }
+
+        #expect(!FileManager.default.fileExists(atPath: folder.deletingLastPathComponent().path))
+    }
+
+    @Test func cleaningUpTrimsKeepsLiveRunsAndFilesThatOnlyLookAlike() async throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: "PashariTests-\(UUID().uuidString)")
+        defer { try? manager.removeItem(at: root) }
+        let live = CaptureStorage(rootDirectory: root)
+        let liveFolder = try live.makeCaptureDirectory()
+        let trimName = "trimming-\(UUID().uuidString).mp4"
+        var kept = [liveFolder.appending(path: trimName), liveFolder.appending(path: trimName + ".sb-0b220e3e-St5Ded")]
+
+        let mp4 = try await writeRecordingAndReleaseRun(root: root, end: 1)
+        let folder = mp4.deletingLastPathComponent()
+        let outside = root.appending(path: "outside.mp4")
+        kept += [mp4, outside] + [
+            "trimming-notes.mp4", "my-\(trimName)", "\(trimName).txt", "trimming-\(UUID().uuidString).mov",
+        ].map { folder.appending(path: $0) }
+        for file in kept where file != mp4 {
+            try Data("keep".utf8).write(to: file)
+        }
+        let link = folder.appending(path: "trimming-\(UUID().uuidString).mp4")
+        try manager.createSymbolicLink(at: link, withDestinationURL: outside)
+        let directory = folder.appending(path: "trimming-\(UUID().uuidString).mp4")
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        let trim = folder.appending(path: trimName)
+        try Data("partial".utf8).write(to: trim)
+
+        try CaptureStorage(rootDirectory: root).withInterruptedFiles(includeLegacy: { false }) { files in
+            #expect(files.map(\.lastPathComponent) == [mp4.lastPathComponent])
+        }
+
+        #expect(!manager.fileExists(atPath: trim.path))
+        for file in kept + [link, directory] {
+            #expect(manager.fileExists(atPath: file.path), "\(file.lastPathComponent)")
+        }
+        live.removeFiles()
+    }
+
     private func writeGIFRecordingAndReleaseRun(root: URL, end: Double) async throws -> (mp4: URL, gif: URL) {
         let run = CaptureStorage(rootDirectory: root)
         let folder = try run.makeCaptureDirectory()
