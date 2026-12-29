@@ -13,6 +13,7 @@ final class AreaRecordingSession: RecordingSession {
     }
 
     var isRecording: Bool { runner.isRecording }
+    var canAdvance: Bool { confirmableArea != nil || runner.canStop }
 
     private let storage: CaptureStorage
     private let rememberArea: @MainActor (RecordingArea) -> Void
@@ -298,15 +299,20 @@ final class AreaRecordingSession: RecordingSession {
         controls.place(nextTo: Self.onScreenRect(frame.rect, on: screen), on: screen)
     }
 
-    private func confirm() {
+    private var confirmableArea: RecordingArea? {
         guard
             choice != nil,
             !isRequestingMicrophonePermission,
             !editor.isDragging,
             let frame = editor.frame,
             RecordingFrameEditor.isLargeEnough(frame.rect)
-        else { return }
-        finishChoosing(with: RecordingArea(screen: overlays[frame.screen].screen, rect: frame.rect))
+        else { return nil }
+        return RecordingArea(screen: overlays[frame.screen].screen, rect: frame.rect)
+    }
+
+    private func confirm() {
+        guard let confirmableArea else { return }
+        finishChoosing(with: confirmableArea)
     }
 
     private func finishChoosing(with area: RecordingArea?) {

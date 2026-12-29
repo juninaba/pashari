@@ -8,6 +8,7 @@ final class WindowRecordingSession: RecordingSession {
     }
 
     var isRecording: Bool { runner.isRecording }
+    var canAdvance: Bool { runner.canStop }
 
     private let storage: CaptureStorage
     private let chooseWindow: @MainActor () async throws -> SCWindow?

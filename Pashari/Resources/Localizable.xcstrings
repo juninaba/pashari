@@ -11,6 +11,16 @@
         }
       }
     },
+    "A dialog is open" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダイアログが開いています"
+          }
+        }
+      }
+    },
     "Adjust" : {
       "localizations" : {
         "ja" : {
@@ -227,6 +237,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ウインドウをキャプチャ"
+          }
+        }
+      }
+    },
+    "Capturing a scrolling area…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクロールキャプチャ中…"
           }
         }
       }
@@ -1081,6 +1101,16 @@
         }
       }
     },
+    "Preparing to record…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画の準備中…"
+          }
+        }
+      }
+    },
     "Press %@ and drag over part of the screen. The picture lands in the bottom-left corner." : {
       "localizations" : {
         "ja" : {
@@ -1147,6 +1177,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pashariを終了しますか？"
+          }
+        }
+      }
+    },
+    "Reading text…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字を読み取り中…"
+          }
+        }
+      }
+    },
+    "Ready to capture" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャプチャできます"
           }
         }
       }
@@ -1227,6 +1277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "録画のショートカット"
+          }
+        }
+      }
+    },
+    "Recording…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画中…"
           }
         }
       }
@@ -1557,6 +1617,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最初の1枚を撮る"
+          }
+        }
+      }
+    },
+    "Taking a screenshot…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを撮影中…"
           }
         }
       }
