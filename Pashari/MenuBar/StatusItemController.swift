@@ -130,7 +130,10 @@ final class StatusItemController: NSObject {
     private func setSymbol(_ name: String, on item: NSMenuItem) {
         item.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
         // macOS 27 hides menu images unless an item asks for its own to be visible.
+        // The Xcode 26 SDK does not know this property.
+        #if compiler(>=6.4)
         if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
+        #endif
     }
 
     @objc private func captureArea() {

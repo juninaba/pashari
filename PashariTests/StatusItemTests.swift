@@ -55,7 +55,7 @@ struct StatusItemTests {
         let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
         let menu = try #require(statusItem.menu)
-        let sections = menu.items.split(whereSeparator: \.isSeparatorItem).map(Array.init)
+        let sections = menu.items.split(whereSeparator: \.isSeparatorItem)
         let commands: [(section: Int, header: String, items: [(title: String, spoken: String, action: String)])] = [
             (0, String(localized: "Screenshot"), [
                 (String(localized: "Area"), String(localized: "Capture Area"), "captureArea"),
