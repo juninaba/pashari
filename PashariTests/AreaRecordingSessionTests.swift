@@ -315,10 +315,7 @@ struct AreaRecordingSessionTests {
         let run = try #require(coordinator.recordArea())
         _ = try await waitForTheFrameOverlay()
         #expect(changes.isEmpty)
-        #expect(coordinator.canRecordArea)
-        #expect(!coordinator.canRecordWindow)
         coordinator.recordArea()
-        #expect(!coordinator.canRecordArea)
         _ = try await waitForTheBar { if case .recording = $0 { true } else { false } }
         #expect(changes == [true])
         #expect(coordinator.canRecordArea)
@@ -536,6 +533,43 @@ struct RecordingAreaOverlayTests {
             #expect(!NSApp.windows.contains { $0 is OverlayPanel && $0.isVisible })
             _ = view
         }
+    }
+
+    @Test func onlyTheAreaItemWorksWhileTheAreaIsChosenAndNoneWhileTheMicrophoneIsAskedFor() async throws {
+        let storage = try TestStorage()
+        defer { storage.remove() }
+        let displayID = try #require(NSScreen.main?.displayID)
+        var canRecordAreaWhileAsking: Bool?
+        var coordinator: CaptureCoordinator!
+        coordinator = CaptureCoordinator(
+            thumbnailController: ThumbnailController(storage: storage.storage),
+            ensurePermission: { true },
+            makeRecordingSession: { storage in
+                AreaRecordingSession(
+                    storage: storage,
+                    remembered: (displayID, CGRect(x: 200, y: 200, width: 400, height: 300)),
+                    rememberArea: { _ in },
+                    readFormat: { .mp4 },
+                    readAudio: { RecordingAudio(systemAudio: false, microphone: true) },
+                    resolveMicrophonePermission: {
+                        canRecordAreaWhileAsking = coordinator.canRecordArea
+                        return .cancel
+                    }
+                )
+            }
+        )
+
+        let run = try #require(coordinator.recordArea())
+        _ = try await waitForTheFrameOverlay()
+        #expect(coordinator.canRecordArea)
+        #expect(!coordinator.canRecordWindow)
+        #expect(!coordinator.canRecordFullscreen)
+        #expect(!coordinator.canCapture)
+
+        coordinator.recordArea()
+        await run.value
+        #expect(canRecordAreaWhileAsking == false)
+        #expect(coordinator.canCapture)
     }
 
     @Test func cancellingMicrophoneResolutionBeforeAreaRecordingHidesTheBarBeforePrompting() async throws {
