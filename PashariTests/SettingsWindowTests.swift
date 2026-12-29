@@ -45,21 +45,21 @@ struct SettingsWindowTests {
         SettingsWindowController.fit(window, in: nil)
         let content = try #require(window.contentView)
 
-        var brightness: [CGFloat] = []
-        for name in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
-            window.appearance = NSAppearance(named: name)
-            try await Task.sleep(for: .milliseconds(100))
-            window.displayIfNeeded()
-            let bitmap = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        func cardBrightness() -> CGFloat? {
+            guard let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return nil }
             content.cacheDisplay(in: content.bounds, to: bitmap)
             // Between the edge of the tall Capture Shortcuts card and its rows.
             let scale = CGFloat(bitmap.pixelsWide) / content.bounds.width
-            let color = try #require(bitmap.colorAt(x: Int(437 * scale), y: Int(200 * scale)))
-            brightness.append(try #require(color.usingColorSpace(.sRGB)).brightnessComponent)
+            return bitmap.colorAt(x: Int(437 * scale), y: Int(200 * scale))?
+                .usingColorSpace(.sRGB)?.brightnessComponent
         }
-        #expect(brightness[0] > 0.9)
-        #expect(brightness[1] < 0.3)
-        #expect(brightness[2] > 0.9)
+
+        window.appearance = NSAppearance(named: .aqua)
+        try await waitUntil { cardBrightness().map { $0 > 0.9 } == true }
+        window.appearance = NSAppearance(named: .darkAqua)
+        try await waitUntil { cardBrightness().map { $0 < 0.3 } == true }
+        window.appearance = NSAppearance(named: .aqua)
+        try await waitUntil { cardBrightness().map { $0 > 0.9 } == true }
     }
 
     @Test func anEmptyShortcutFieldGoesBackToOurWordsAfterRecording() async throws {
@@ -82,7 +82,8 @@ struct SettingsWindowTests {
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {
-        for _ in 0..<100 where !condition() {
+        for _ in 0..<100 {
+            if condition() { return }
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(condition())
