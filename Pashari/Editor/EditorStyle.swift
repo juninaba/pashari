@@ -17,7 +17,7 @@ enum EditorStyle {
         dark: NSColor(white: 1, alpha: 0.09)
     )
 
-    private static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
+    static func dynamic(light: NSColor, dark: NSColor) -> NSColor {
         NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
         }
@@ -97,6 +97,20 @@ final class EditorPrintView: NSView {
     }
 
     override var isFlipped: Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(
+            NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .inVisibleRect, .mouseMoved], owner: self)
+        )
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if !canvas.frame.contains(convert(event.locationInWindow, from: nil)) {
+            canvas.pointerMovedOutside(with: event)
+        }
+    }
 
     @objc private func canvasFrameDidChange(_ notification: Notification) {
         fitCanvas()

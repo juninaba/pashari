@@ -29,14 +29,16 @@ see features here that haven't shipped yet.
    the download, go to **System Settings → Privacy & Security**,
    click [Open Anyway](https://support.apple.com/en-us/102445) next to
    Pashari and confirm.
-3. Click the camera icon in the menu bar and choose **Capture Area**.
-   When macOS asks for screen recording access, enable Pashari under
-   **System Settings → Privacy & Security → Screen & System Audio Recording**.
-   Quit and reopen Pashari.
+3. A small guide opens the first time. It helps you allow screen recording,
+   shows the shortcuts and lets you take a first screenshot. If Pashari has
+   to reopen for the permission, the guide continues where you left off. You
+   can skip any step or close the guide for good.
 
-To take your first screenshot, press **⇧⌘2**, drag over part of the screen
-and release. Click **Copy** on the thumbnail and paste with ⌘V, or click
-**Save** to put a PNG on your Desktop.
+Without the guide, press **⇧⌘2**, drag over part of the screen and release.
+Click **Copy** on the thumbnail and paste with ⌘V, or click **Save** to put
+a PNG on your Desktop. If macOS asks for screen recording access, enable
+Pashari under **System Settings → Privacy & Security → Screen & System Audio
+Recording**, then quit and reopen Pashari.
 
 <details>
 <summary>Updating Pashari or restoring screen recording access</summary>
@@ -73,9 +75,10 @@ Assign or change shortcuts in [Settings](#settings).
 
 Press Escape or right-click to cancel while selecting an area or window.
 
-macOS also uses ⇧⌘3 and ⇧⌘4. Choose different shortcuts in Pashari or
-turn off the conflicting ones in **System Settings → Keyboard → Keyboard
-Shortcuts → Screenshots**.
+macOS uses ⇧⌘3 and ⇧⌘4 for its own screenshots. [Settings](#settings) marks
+the keys that are still turned on there. Click **Open Keyboard Settings** to
+turn them off under **Keyboard Shortcuts → Screenshots**, or choose other
+keys in Pashari.
 
 ### Thumbnails
 
@@ -172,7 +175,8 @@ adjust. Each tool has a key, also shown when the pointer rests on its button:
 
 For sensitive details, choose **Redact** (the lines of text with black
 bars, next to Blur) and drag over the entire name or address. Redact covers the
-area in solid black. **Blur** softens the pixels underneath.
+area in solid black. **Blur** softens the pixels underneath, more strongly
+the taller the area, but only Redact is sure to leave nothing to recover.
 
 - A redaction is see-through while you draw, move or resize it with the
   mouse, so you can check what it covers. It turns solid black when you let
@@ -186,6 +190,11 @@ area in solid black. **Blur** softens the pixels underneath.
   change nothing, as with Blur or Crop. The next editor starts with both.
 - Press an arrow key to move the selected mark by one point, or by ten with
   Shift.
+- After dragging a crop, adjust it by its edges and corners, or drag inside
+  to move it. Press Return, double-click or click **Crop** to apply it, or
+  Escape to drop it. Copying, saving, pinning or closing applies it too.
+- Zoom with ⌘+ and ⌘−, by pinching, or by scrolling with ⌘ held down. ⌘0
+  goes back to the fitted view.
 - Hold Shift to snap arrows and lines in 45° steps or draw squares and
   circles. This also works when dragging an endpoint or corner.
 - Use ⌘Z to undo and ⇧⌘Z to redo. The crop and marks become part of the
@@ -316,17 +325,19 @@ duration to appear. If conversion fails, click Copy or Save to try again.
 Choose **Settings** from the camera menu. If the icon is hidden, reopen
 Pashari from Spotlight or Finder to bring up Settings.
 
-- **General** lets you launch at login, choose System, Light or Dark
-  appearance, and turn on the **Film camera** shutter sound or a sound for
-  when a background has been removed. Both are off by default.
-- **Save to** sets the destination for screenshots and recordings. Choose
+- **General** lets you launch at login and choose System, Light or Dark
+  appearance.
+- **Save Location** sets the destination for screenshots and recordings. Choose
   **Open Save Folder** from the camera menu to see them in Finder. Names
   like `pashari-20260728-bnan.png` encode the date and time so files sort
   in capture order. If the folder you chose is missing, for example because
   its drive is not connected, Pashari never saves to another place on its
   own. It asks you to choose again.
-- **Recording** sets the format and audio. **Shortcuts** lets you assign
-  keys to any of the [capture commands](#capture-shortcuts).
+- **Sounds** turns on the **Film camera** shutter sound or a sound for when a
+  background has been removed. Both are off by default.
+- **Recording** sets the format and audio.
+- **Capture Shortcuts** and **Recording Shortcuts** let you assign keys to any
+  of the [capture commands](#capture-shortcuts).
 
 <p align="center">
   <img src="docs/images/settings.png" width="840" alt="Pashari Settings. General and Recording are on the left, with MP4 selected, system audio on and the microphone off. The eight capture shortcuts are on the right.">

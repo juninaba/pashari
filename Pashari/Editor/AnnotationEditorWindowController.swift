@@ -14,6 +14,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     private let playCutoutSound: @MainActor () -> Void
     private let saveDirectory: @MainActor () -> URL?
     private let scrollView = NSScrollView()
+    private lazy var zoom = EditorZoom(scrollView: scrollView)
     private lazy var toolbar = NSHostingView(
         rootView: EditorToolbarView(
             model: model,
@@ -33,6 +34,9 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         )
     )
     private var thumbnailResult: Screenshot?
+    /// Any other magnification is one the user chose. nil after zooming with
+    /// the keys or by scrolling, which can end at the fitted one again.
+    private var fittedMagnification: CGFloat?
 
     private static let minimumContentWidth: CGFloat = 900
     private static let minimumCanvasHeight: CGFloat = 280
@@ -69,6 +73,7 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
         )
         super.init()
         canvas.onKeepSubjects = { [weak self] in self?.keepSelectedSubjects() }
+        canvas.onPictureResize = { [weak self] in self?.pictureDidResize(from: $0, scrolledTo: $1) }
 
         window.title = String(localized: "Annotate Screenshot")
         window.titleVisibility = .hidden
@@ -104,19 +109,67 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     func zoomToFit() {
-        window.layoutIfNeeded()
-        let available = scrollView.contentSize
-        let padded = printView.frame.insetBy(dx: -Self.canvasPadding, dy: -Self.canvasPadding)
-        let fittingWidth = min(available.width / padded.width, 1)
-        let fittingWhole = min(fittingWidth, available.height / padded.height)
-        guard fittingWhole < 1 else { return }
+        fit(upTo: 1)
+        fittedMagnification = scrollView.magnification
+    }
 
-        if fittingWhole < fittingWidth / 2 {
-            scrollView.magnification = fittingWidth
+    private func fit(upTo limit: CGFloat) {
+        window.layoutIfNeeded()
+        let padded = printView.frame.insetBy(dx: -Self.canvasPadding, dy: -Self.canvasPadding)
+        let available = scrollView.frame.size
+        let whole = min(limit, available.width / padded.width, available.height / padded.height)
+        // The scroll bar takes room only where it is always shown.
+        let besideScrollBar = NSScrollView.contentSize(
+            forFrameSize: available, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
+            borderType: .noBorder, controlSize: .regular, scrollerStyle: scrollView.scrollerStyle
+        )
+        let width = min(limit, besideScrollBar.width / padded.width)
+
+        if whole < width / 2 {
+            scrollView.magnification = width
             printView.scroll(.zero)
         } else {
-            scrollView.magnify(toFit: padded)
+            scrollView.setMagnification(whole, centeredAt: CGPoint(x: padded.midX, y: padded.midY))
         }
+    }
+
+    /// After a crop, all of what is left is shown. Someone who had zoomed in
+    /// stays as close as that allows. Undoing the crop leaves their zoom
+    /// alone, and the picture where it was.
+    private func pictureDidResize(from previous: CGRect, scrolledTo: CGPoint) {
+        let current = model.visibleRect
+        let isUsersZoom = scrollView.magnification != fittedMagnification
+        let isCrop = previous.contains(current)
+        if isUsersZoom, !isCrop {
+            printView.scroll(CGPoint(
+                x: scrolledTo.x + previous.minX - current.minX, y: scrolledTo.y + previous.minY - current.minY
+            ))
+        } else if isUsersZoom, scrollView.magnification > 1 {
+            fit(upTo: scrollView.magnification)
+        } else {
+            zoomToFit()
+            // Fitting put a tall picture back at its top.
+            if !isCrop { canvas.scrollToVisible(previous.offsetBy(dx: -current.minX, dy: -current.minY)) }
+        }
+    }
+
+    private func zoom(with event: NSEvent) -> Bool {
+        if event.type == .scrollWheel {
+            let before = scrollView.magnification
+            guard zoom.scroll(with: event) else { return false }
+            if scrollView.magnification != before { fittedMagnification = nil }
+            return true
+        }
+        switch EditorZoom.action(for: event) {
+        case .zoomIn: zoom.zoomIn()
+        case .zoomOut: zoom.zoomOut()
+        case .fit:
+            zoomToFit()
+            return true
+        case nil: return false
+        }
+        fittedMagnification = nil
+        return true
     }
 
     private func makeContentView() -> NSView {
@@ -320,8 +373,23 @@ final class AnnotationEditorWindowController: NSObject, NSWindowDelegate {
     }
 
     final class Window: NSWindow {
+        private var editor: AnnotationEditorWindowController? { delegate as? AnnotationEditorWindowController }
+
+        // Not in the main menu: a menu item knows one key for +, but where
+        // that key is depends on the keyboard.
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            editor?.zoom(with: event) == true || super.performKeyEquivalent(with: event)
+        }
+
+        /// A scroll view that overrides `scrollWheel` loses the smooth
+        /// scrolling AppKit does off the main thread.
+        override func sendEvent(_ event: NSEvent) {
+            if event.type == .scrollWheel, editor?.zoom(with: event) == true { return }
+            super.sendEvent(event)
+        }
+
         override func close() {
-            if let editor = delegate as? AnnotationEditorWindowController {
+            if let editor {
                 editor.requestClose()
             } else {
                 super.close()

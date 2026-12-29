@@ -10,3 +10,12 @@ enum Log {
     nonisolated static let selection = Logger(subsystem: subsystem, category: "selection")
     nonisolated static let thumbnail = Logger(subsystem: subsystem, category: "thumbnail")
 }
+
+extension Error {
+    /// What a log may show publicly: which error it is, but not its
+    /// description, which can hold file paths with the user's name in them.
+    nonisolated var logCode: String {
+        let error = self as NSError
+        return "\(error.domain) \(error.code)"
+    }
+}

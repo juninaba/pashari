@@ -2,6 +2,9 @@ import AppKit
 
 final class CaptureCoordinator {
     var onRecordingChange: ((Bool) -> Void)?
+    var onCaptureBegin: (() -> Void)?
+    var onCaptureEnd: (() -> Void)?
+    var onNewThumbnail: (() -> Void)?
     weak var pinController: PinnedScreenshotController?
 
     private let thumbnailController: ThumbnailController
@@ -131,6 +134,7 @@ final class CaptureCoordinator {
                 return
             }
             thumbnailController.show(recording)
+            onNewThumbnail?()
         }
         guard let task else { return nil }
         recordingTask = task
@@ -159,6 +163,7 @@ final class CaptureCoordinator {
             Log.capture.info("Captured \(screenshot.image.width)x\(screenshot.image.height) px")
             playShutterSound()
             thumbnailController.show(screenshot)
+            onNewThumbnail?()
         }
     }
 
@@ -187,7 +192,7 @@ final class CaptureCoordinator {
                     return
                 }
             } catch {
-                Log.capture.error("QR code reading failed: \(error.localizedDescription, privacy: .public)")
+                Log.capture.error("QR code reading failed: \(error.logCode, privacy: .public)")
             }
             do {
                 guard let text = try await recognize(screenshot.image) else {
@@ -199,7 +204,7 @@ final class CaptureCoordinator {
                 showFeedback(writeText(text) ? .copied : .copyFailed)
             } catch {
                 guard thumbnailController.isCurrentClipboardRequest(request) else { return }
-                Log.capture.error("Text recognition failed: \(error.localizedDescription, privacy: .public)")
+                Log.capture.error("Text recognition failed: \(error.logCode, privacy: .public)")
                 showFeedback(.recognitionFailed)
             }
         }
@@ -225,13 +230,17 @@ final class CaptureCoordinator {
         }
         Log.capture.info("Capture started")
         TextCaptureFeedback.dismiss()
+        onCaptureBegin?()
 
         return Task {
-            defer { isCapturing = false }
+            defer {
+                isCapturing = false
+                onCaptureEnd?()
+            }
             do {
                 try await capture()
             } catch {
-                Log.capture.error("Capture failed: \(error.localizedDescription, privacy: .public)")
+                Log.capture.error("Capture failed: \(error.logCode, privacy: .public)")
                 onError(error)
             }
         }

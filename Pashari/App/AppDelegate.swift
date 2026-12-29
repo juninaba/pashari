@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let makeCaptureCoordinator: @MainActor (ThumbnailController) -> CaptureCoordinator
     private(set) lazy var captureCoordinator = makeCaptureCoordinator(thumbnailController)
     private var statusItemController: StatusItemController?
+    let firstLaunchGuide: FirstLaunchGuideController?
     #if DEBUG
     private var debugGuide: PermissionGuideController?
     #endif
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         thumbnailController: ThumbnailController = ThumbnailController(),
         editorController: AnnotationEditorController = AnnotationEditorController(),
         pinController: PinnedScreenshotController? = nil,
+        firstLaunchGuide: FirstLaunchGuideController? = nil,
         makeCaptureCoordinator: @escaping @MainActor (ThumbnailController) -> CaptureCoordinator = {
             CaptureCoordinator(thumbnailController: $0)
         }
@@ -27,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.thumbnailController = thumbnailController
         self.editorController = editorController
         self.pinController = pinController ?? PinnedScreenshotController(storage: thumbnailController.storage)
+        self.firstLaunchGuide = firstLaunchGuide
         self.makeCaptureCoordinator = makeCaptureCoordinator
         super.init()
     }
@@ -68,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             thumbnailController.show(recording)
         }
         captureCoordinator.pinController = pinController
+        firstLaunchGuide?.follow(captureCoordinator)
 
         statusItemController = StatusItemController(
             captureCoordinator: captureCoordinator,
@@ -75,6 +79,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         Hotkeys.register(with: captureCoordinator)
         recoverInterruptedCaptures()
+        if !Self.wasLaunchedAtLogin {
+            firstLaunchGuide?.show()
+        }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "showPermissionGuide") {
             var environment = PermissionGuideController.Environment()
@@ -85,10 +92,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    private static var wasLaunchedAtLogin: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
     func applicationShouldHandleReopen(
         _ sender: NSApplication,
         hasVisibleWindows flag: Bool
     ) -> Bool {
+        if let firstLaunchGuide, firstLaunchGuide.isUnfinished {
+            firstLaunchGuide.show()
+            return false
+        }
         Log.app.info("Opened again while running: showing Settings")
         settingsWindowController.show()
         return false
@@ -125,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         thumbnailController.storage.removeFiles()
+        AppRelaunch.reopenIfWanted()
     }
 
     private func recoverInterruptedCaptures() {

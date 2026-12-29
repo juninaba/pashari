@@ -4,9 +4,12 @@ import SwiftUI
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let model = SettingsModel()
+    private let conflicts: ShortcutConflicts
 
-    override init() {
+    init(conflicts: ShortcutConflicts = ShortcutConflicts()) {
+        self.conflicts = conflicts
         super.init()
+        conflicts.isShown = { [weak self] in self?.window?.isVisible == true }
         NotificationCenter.default.addObserver(
             self, selector: #selector(windowDidChangeScreen(_:)),
             name: NSApplication.didChangeScreenParametersNotification, object: nil
@@ -52,9 +55,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     func show() {
         model.reload()
+        conflicts.refresh()
         let screen = NSScreen.underMouse ?? NSScreen.main
         if window == nil {
-            let hostingController = NSHostingController(rootView: SettingsView(model: model))
+            let hostingController = NSHostingController(rootView: SettingsView(model: model, conflicts: conflicts))
             let window = NSWindow(contentViewController: hostingController)
             window.title = String(localized: "Pashari Settings")
             window.styleMask = [.titled, .closable]
@@ -62,6 +66,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.titlebarAppearsTransparent = true
             window.backgroundColor = EditorStyle.header
             window.isReleasedWhenClosed = false
+            Self.addHeader(to: window)
             Self.fit(window, in: screen?.visibleFrame)
             if let screen {
                 window.center(on: screen)
@@ -91,6 +96,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private func fitToScreen() {
         guard let window, window.isVisible, let screen = window.screen else { return }
         Self.fit(window, in: screen.visibleFrame)
+    }
+
+    /// AppKit keeps a title bar accessory clear of the window buttons, and
+    /// lets it move the window like the rest of the title bar.
+    static func addHeader(to window: NSWindow) {
+        let header = NSHostingView(rootView: SettingsHeader())
+        header.frame.size = header.fittingSize
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .leading
+        accessory.view = header
+        window.addTitlebarAccessoryViewController(accessory)
     }
 
     static func fit(_ window: NSWindow, in visibleFrame: CGRect?) {

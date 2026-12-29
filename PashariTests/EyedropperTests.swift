@@ -420,7 +420,7 @@ struct EyedropperToolTests {
 
     @Test func aBlurThatCannotBeRenderedLeavesNothingToRead() {
         let editor = EyedropperHarness(
-            patchRect: CGRect(x: 40, y: 40, width: 20, height: 20), renderBlur: { _ in nil }
+            patchRect: CGRect(x: 40, y: 40, width: 20, height: 20), renderBlur: { _, _ in nil }
         )
         editor.model.add(.blur(CGRect(x: 10, y: 10, width: 40, height: 40)))
         editor.model.tool = .eyedropper
@@ -554,7 +554,7 @@ private final class EyedropperHarness {
 
     init(
         patchRect: CGRect = .zero,
-        renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:)
+        renderBlur: @escaping @MainActor (CGRect, Screenshot) -> BlurPatch? = BlurPatch.render(_:of:)
     ) {
         let image = TestImages.make(width: 200, height: 120, patchRect: patchRect)
         let model = EditorModel(

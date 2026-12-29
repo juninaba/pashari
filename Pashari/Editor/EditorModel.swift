@@ -12,10 +12,13 @@ final class EditorModel {
     private var history: History<State>
     @ObservationIgnored private var nudged: State?
     var screenshot: Screenshot { history.current.screenshot }
-    private let renderBlur: @MainActor (Screenshot) -> CGImage?
+    private let renderBlur: @MainActor (CGRect, Screenshot) -> BlurPatch?
 
     var tool: EditorTool = .arrow {
         didSet {
+            if tool != .crop {
+                applyPendingCrop()
+            }
             if tool != .select {
                 deselect()
             }
@@ -60,6 +63,10 @@ final class EditorModel {
                 onRevealRedaction?(box)
             }
         }
+    }
+
+    var pendingCrop: CGRect? {
+        didSet { onDocumentChange?() }
     }
 
     var canEdit: Bool { !isBusy && redactionReview == nil && subjectReview == nil }
@@ -118,11 +125,11 @@ final class EditorModel {
     @ObservationIgnored private let defaults: UserDefaults
 
     @ObservationIgnored private var blurSource: CGImage?
-    @ObservationIgnored private var cachedBlurredImage: CGImage?
+    @ObservationIgnored private var cachedBlurs: [(rect: CGRect, patch: BlurPatch?)] = []
 
     init(
         screenshot: Screenshot,
-        renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:),
+        renderBlur: @escaping @MainActor (CGRect, Screenshot) -> BlurPatch? = BlurPatch.render(_:of:),
         defaults: UserDefaults
     ) {
         history = History(State(screenshot: screenshot, document: AnnotationDocument()))
@@ -133,8 +140,8 @@ final class EditorModel {
     }
 
     var document: AnnotationDocument { history.current.document }
-    var canUndo: Bool { typingUndo?.canUndo ?? history.canUndo }
-    var canRedo: Bool { typingUndo?.canRedo ?? history.canRedo }
+    var canUndo: Bool { typingUndo?.canUndo ?? (pendingCrop != nil || history.canUndo) }
+    var canRedo: Bool { typingUndo?.canRedo ?? (pendingCrop == nil && history.canRedo) }
 
     func setTypingUndoState(canUndo: Bool, canRedo: Bool) {
         let next = TypingUndoState(canUndo: canUndo, canRedo: canRedo)
@@ -168,10 +175,18 @@ final class EditorModel {
 
     func crop(to rect: CGRect) {
         let clipped = rect.snappedToPixels(scale: screenshot.scale).intersection(visibleRect)
-        guard !clipped.isNull, clipped.width >= 1, clipped.height >= 1 else { return }
+        guard !clipped.isNull, clipped.width >= 1, clipped.height >= 1, clipped != visibleRect else { return }
         var document = self.document
         document.cropRect = clipped
         apply(document)
+    }
+
+    /// Copy, Save, Pin, closing and choosing another tool confirm the frame
+    /// too. What it leaves out may be there to be hidden, and looks gone.
+    func applyPendingCrop() {
+        guard let rect = pendingCrop else { return }
+        pendingCrop = nil
+        crop(to: rect)
     }
 
     func applyCutout(_ image: CGImage) {
@@ -193,13 +208,17 @@ final class EditorModel {
 
     func undo() {
         guard canEdit else { return }
+        guard pendingCrop == nil else {
+            pendingCrop = nil
+            return
+        }
         history.undo()
         dropStaleSelection()
         onDocumentChange?()
     }
 
     func redo() {
-        guard canEdit else { return }
+        guard canEdit, pendingCrop == nil else { return }
         history.redo()
         dropStaleSelection()
         onDocumentChange?()
@@ -420,13 +439,18 @@ final class EditorModel {
         onDocumentChange?()
     }
 
-    func blurredImage(for annotations: [Annotation], retryOnFailure: Bool = false) -> CGImage? {
-        guard annotations.contains(where: \.isBlur) else { return nil }
-        if blurSource !== screenshot.image || (retryOnFailure && cachedBlurredImage == nil) {
+    func blurPatches(for annotations: [Annotation], retryOnFailure: Bool = false) -> [BlurPatch] {
+        if blurSource !== screenshot.image {
             blurSource = screenshot.image
-            cachedBlurredImage = renderBlur(screenshot)
+            cachedBlurs = []
         }
-        return cachedBlurredImage
+        cachedBlurs = BlurPatch.rects(for: annotations).map { rect in
+            if let cached = cachedBlurs.first(where: { $0.rect == rect }), cached.patch != nil || !retryOnFailure {
+                return cached
+            }
+            return (rect, renderBlur(rect, screenshot))
+        }
+        return cachedBlurs.compactMap(\.patch)
     }
 
     func flattened() throws -> Screenshot {
@@ -434,7 +458,7 @@ final class EditorModel {
         return try AnnotationRenderer.flatten(
             screenshot,
             with: document,
-            blurredImage: blurredImage(for: document.annotations, retryOnFailure: true)
+            blurPatches: blurPatches(for: document.annotations, retryOnFailure: true)
         )
     }
 }
