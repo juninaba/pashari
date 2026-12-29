@@ -46,6 +46,39 @@ struct StatusItemTests {
         #expect(openedFolders.map(\.path) == [Preferences.saveDirectory().path])
     }
 
+    @Test func itemsWithTheSameShortNameRunAndSpeakTheirOwnCommand() throws {
+        let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
+        let controller = StatusItemController(
+            captureCoordinator: coordinator,
+            settingsWindowController: SettingsWindowController()
+        )
+        let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
+        defer { NSStatusBar.system.removeStatusItem(statusItem) }
+        let menu = try #require(statusItem.menu)
+        let sections = menu.items.split(whereSeparator: \.isSeparatorItem).map(Array.init)
+        let commands: [(section: Int, header: String, items: [(title: String, spoken: String, action: String)])] = [
+            (0, String(localized: "Screenshot"), [
+                (String(localized: "Area"), String(localized: "Capture Area"), "captureArea"),
+                (String(localized: "Window"), String(localized: "Capture Window"), "captureWindow"),
+                (String(localized: "Fullscreen"), String(localized: "Capture Fullscreen"), "captureFullscreen"),
+            ]),
+            (1, String(localized: "Recording"), [
+                (String(localized: "Area"), String(localized: "Record Area"), "recordArea"),
+                (String(localized: "Window"), String(localized: "Record Window"), "recordWindow"),
+                (String(localized: "Fullscreen"), String(localized: "Record Fullscreen"), "recordFullscreen"),
+            ]),
+        ]
+
+        for (section, header, items) in commands {
+            #expect(sections[section].first?.title == header)
+            for (title, spoken, action) in items {
+                let item = try #require(sections[section].first { $0.title == title })
+                #expect(item.accessibilityTitle() == spoken)
+                #expect(item.action == NSSelectorFromString(action))
+            }
+        }
+    }
+
     @Test func settingsKeepsTheCommandKeyInItsShortcut() throws {
         let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
         let controller = StatusItemController(
@@ -69,9 +102,6 @@ struct StatusItemTests {
         let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
         let menu = try #require(statusItem.menu)
-        #expect(menu.items.map(\.title).contains(String(localized: "Record Area")))
-        #expect(menu.items.map(\.title).contains(String(localized: "Record Window")))
-        #expect(menu.items.map(\.title).contains(String(localized: "Record Fullscreen")))
 
         coordinator.onRecordingChange?(true)
         #expect(statusItem.menu == nil)

@@ -81,6 +81,16 @@
         }
       }
     },
+    "Area" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "範囲"
+          }
+        }
+      }
+    },
     "Arrow" : {
       "localizations" : {
         "ja" : {
@@ -607,6 +617,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "形式"
+          }
+        }
+      }
+    },
+    "Fullscreen" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全画面"
           }
         }
       }
@@ -1371,6 +1391,16 @@
         }
       }
     },
+    "Screenshot" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショット"
+          }
+        }
+      }
+    },
     "Screenshots and recordings" : {
       "localizations" : {
         "ja" : {
@@ -1387,6 +1417,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "少し戻してから、ゆっくりスクロールしてください"
+          }
+        }
+      }
+    },
+    "Scrolling Area" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクロール"
           }
         }
       }
@@ -1967,6 +2007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "白"
+          }
+        }
+      }
+    },
+    "Window" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウインドウ"
           }
         }
       }

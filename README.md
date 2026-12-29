@@ -60,18 +60,20 @@ until you decide what to keep. If you only need the words on screen,
 ### Capture shortcuts
 
 Choose a command from the camera menu or use a global shortcut.
-Assign or change shortcuts in [Settings](#settings).
+The menu groups the commands under **Screenshot** and **Recording** and
+shortens their names. [Settings](#settings) lists the full names, and you
+can assign or change shortcuts there.
 
-| Menu command | Default shortcut | What to do |
-| --- | --- | --- |
-| Capture Area | ⇧⌘2 | Drag over part of the frozen screen. |
-| Capture Window | ⇧⌘3 | Click a window to capture it on its own. |
-| Capture Fullscreen | ⇧⌘4 | Capture the display under the pointer. |
-| [Capture Scrolling Area](#scroll-capture) | — | Select a region and scroll to make one tall screenshot. |
-| [Capture Text](#text-capture) | — | Drag over text or a QR code to copy it to the clipboard. |
-| [Record Area](#recording) | — | Draw or adjust a frame, then click Record. |
-| [Record Window](#recording) | — | Click a window to start recording it. |
-| [Record Fullscreen](#recording) | — | Record the display under the pointer immediately. |
+| Command | In the camera menu | Default shortcut | What to do |
+| --- | --- | --- | --- |
+| Capture Area | Screenshot → Area | ⇧⌘2 | Drag over part of the frozen screen. |
+| Capture Window | Screenshot → Window | ⇧⌘3 | Click a window to capture it on its own. |
+| Capture Fullscreen | Screenshot → Fullscreen | ⇧⌘4 | Capture the display under the pointer. |
+| [Capture Scrolling Area](#scroll-capture) | Screenshot → Scrolling Area | — | Select a region and scroll to make one tall screenshot. |
+| [Capture Text](#text-capture) | Screenshot → Capture Text | — | Drag over text or a QR code to copy it to the clipboard. |
+| [Record Area](#recording) | Recording → Area | — | Draw or adjust a frame, then click Record. |
+| [Record Window](#recording) | Recording → Window | — | Click a window to start recording it. |
+| [Record Fullscreen](#recording) | Recording → Fullscreen | — | Record the display under the pointer immediately. |
 
 Press Escape or right-click to cancel while selecting an area or window.
 

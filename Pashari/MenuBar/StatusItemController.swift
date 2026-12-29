@@ -51,52 +51,62 @@ final class StatusItemController: NSObject {
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
 
-        menu.addItem(
-            makeItem(String(localized: "Capture Area"), #selector(captureArea), shortcut: .captureArea)
-        )
-        menu.addItem(
-            makeItem(String(localized: "Capture Window"), #selector(captureWindow), shortcut: .captureWindow)
-        )
-        menu.addItem(
-            makeItem(
-                String(localized: "Capture Fullscreen"),
-                #selector(captureFullscreen),
-                shortcut: .captureFullscreen
-            )
-        )
-        menu.addItem(
-            makeItem(
-                String(localized: "Capture Scrolling Area"),
-                #selector(captureScrollingArea),
-                shortcut: .captureScrollingArea
-            )
-        )
-        menu.addItem(
-            makeItem(String(localized: "Capture Text"), #selector(captureText), shortcut: .captureText)
-        )
-
-        menu.addItem(.separator())
-
-        menu.addItem(makeItem(String(localized: "Record Area"), #selector(recordArea), shortcut: .recordArea))
-        menu.addItem(makeItem(String(localized: "Record Window"), #selector(recordWindow), shortcut: .recordWindow))
+        menu.addItem(.sectionHeader(title: String(localized: "Screenshot")))
         menu.addItem(makeItem(
-            String(localized: "Record Fullscreen"), #selector(recordFullscreen), shortcut: .recordFullscreen
+            String(localized: "Area"), #selector(captureArea), shortcut: .captureArea,
+            symbol: "rectangle.dashed", spokenTitle: String(localized: "Capture Area")
+        ))
+        menu.addItem(makeItem(
+            String(localized: "Window"), #selector(captureWindow), shortcut: .captureWindow,
+            symbol: "macwindow", spokenTitle: String(localized: "Capture Window")
+        ))
+        menu.addItem(makeItem(
+            String(localized: "Fullscreen"), #selector(captureFullscreen), shortcut: .captureFullscreen,
+            symbol: "display", spokenTitle: String(localized: "Capture Fullscreen")
+        ))
+        menu.addItem(makeItem(
+            String(localized: "Scrolling Area"), #selector(captureScrollingArea), shortcut: .captureScrollingArea,
+            symbol: "arrow.up.and.down.square", spokenTitle: String(localized: "Capture Scrolling Area")
+        ))
+        menu.addItem(makeItem(
+            String(localized: "Capture Text"), #selector(captureText), shortcut: .captureText,
+            symbol: "text.viewfinder"
         ))
 
         menu.addItem(.separator())
 
-        menu.addItem(makeItem(String(localized: "Open Save Folder"), #selector(openSaveFolder)))
-        let settingsItem = makeItem(String(localized: "Settings…"), #selector(showSettings))
+        menu.addItem(.sectionHeader(title: String(localized: "Recording")))
+        menu.addItem(makeItem(
+            String(localized: "Area"), #selector(recordArea), shortcut: .recordArea,
+            symbol: "rectangle.dashed", spokenTitle: String(localized: "Record Area")
+        ))
+        menu.addItem(makeItem(
+            String(localized: "Window"), #selector(recordWindow), shortcut: .recordWindow,
+            symbol: "macwindow", spokenTitle: String(localized: "Record Window")
+        ))
+        menu.addItem(makeItem(
+            String(localized: "Fullscreen"), #selector(recordFullscreen), shortcut: .recordFullscreen,
+            symbol: "display", spokenTitle: String(localized: "Record Fullscreen")
+        ))
+
+        menu.addItem(.separator())
+
+        menu.addItem(makeItem(
+            String(localized: "Open Save Folder"), #selector(openSaveFolder), symbol: "folder"
+        ))
+        let settingsItem = makeItem(String(localized: "Settings…"), #selector(showSettings), symbol: "gearshape")
         settingsItem.keyEquivalent = ","
         menu.addItem(settingsItem)
 
         menu.addItem(.separator())
 
-        menu.addItem(
-            withTitle: String(localized: "Quit Pashari"),
+        let quitItem = NSMenuItem(
+            title: String(localized: "Quit Pashari"),
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
+        setSymbol("xmark.rectangle", on: quitItem)
+        menu.addItem(quitItem)
 
         return menu
     }
@@ -104,13 +114,23 @@ final class StatusItemController: NSObject {
     private func makeItem(
         _ title: String,
         _ action: Selector,
-        shortcut: KeyboardShortcuts.Name? = nil
+        shortcut: KeyboardShortcuts.Name? = nil,
+        symbol: String,
+        spokenTitle: String? = nil
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
         // Passing nil would also clear the ⌘ of a key equivalent set later.
         if let shortcut { item.setShortcut(for: shortcut) }
+        setSymbol(symbol, on: item)
+        if let spokenTitle { item.setAccessibilityTitle(spokenTitle) }
         return item
+    }
+
+    private func setSymbol(_ name: String, on item: NSMenuItem) {
+        item.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        // macOS 27 hides menu images unless an item asks for its own to be visible.
+        if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
     }
 
     @objc private func captureArea() {
