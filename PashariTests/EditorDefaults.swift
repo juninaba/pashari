@@ -14,7 +14,7 @@ nonisolated final class MemoryDefaults: UserDefaults {
 extension EditorModel {
     convenience init(
         screenshot: Screenshot,
-        renderBlur: @escaping @MainActor (Screenshot) -> CGImage? = AnnotationRenderer.blurredImage(of:)
+        renderBlur: @escaping @MainActor (CGRect, Screenshot) -> BlurPatch? = BlurPatch.render(_:of:)
     ) {
         self.init(screenshot: screenshot, renderBlur: renderBlur, defaults: MemoryDefaults())
     }

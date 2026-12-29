@@ -174,7 +174,8 @@ adjust. Each tool has a key, also shown when the pointer rests on its button:
 
 For sensitive details, choose **Redact** (the lines of text with black
 bars, next to Blur) and drag over the entire name or address. Redact covers the
-area in solid black. **Blur** softens the pixels underneath.
+area in solid black. **Blur** softens the pixels underneath, more strongly
+the taller the area, but only Redact is sure to leave nothing to recover.
 
 - A redaction is see-through while you draw, move or resize it with the
   mouse, so you can check what it covers. It turns solid black when you let
