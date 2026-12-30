@@ -2081,6 +2081,26 @@
         }
       }
     },
+    "Unpin 1 Screenshot" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピンを外す（1）"
+          }
+        }
+      }
+    },
+    "Unpin All %lld Screenshots" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピンをすべて外す（%lld）"
+          }
+        }
+      }
+    },
     "Unsaved screenshots or recordings could not be processed" : {
       "localizations" : {
         "ja" : {

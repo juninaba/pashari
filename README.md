@@ -279,6 +279,10 @@ pin in place. **Annotate** opens it in the editor. Pashari keeps pins out
 of captures and hides them while you pick a window, record the screen or
 scroll an area they overlap.
 
+To clear every pin at once, choose **Unpin All … Screenshots** in the menu
+bar menu. It appears while something is pinned and shows how many pins you
+have. Images you have not copied, saved or dropped return to the thumbnails.
+
 ## Recording
 
 Choose a format and audio sources in **Settings → Recording** or on the

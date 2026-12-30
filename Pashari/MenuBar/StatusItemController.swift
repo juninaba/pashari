@@ -10,6 +10,7 @@ final class StatusItemController: NSObject {
     private var menu: NSMenu?
     private let activityItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let activitySeparator = NSMenuItem.separator()
+    private lazy var unpinAllItem = makeItem("", #selector(unpinAll), symbol: "pin.slash")
     private var isMenuOpen = false
 
     init(
@@ -86,6 +87,14 @@ final class StatusItemController: NSObject {
         )
     }
 
+    private func showPinCount() {
+        let count = captureCoordinator.pinController?.panels.count ?? 0
+        unpinAllItem.title = count == 1
+            ? String(localized: "Unpin 1 Screenshot")
+            : String(localized: "Unpin All \(count) Screenshots")
+        unpinAllItem.isHidden = count == 0
+    }
+
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
 
@@ -132,6 +141,7 @@ final class StatusItemController: NSObject {
 
         menu.addItem(.separator())
 
+        menu.addItem(unpinAllItem)
         menu.addItem(makeItem(
             String(localized: "Open Save Folder"), #selector(openSaveFolder), symbol: "folder"
         ))
@@ -213,6 +223,10 @@ final class StatusItemController: NSObject {
         captureCoordinator.stopRecording()
     }
 
+    @objc private func unpinAll() {
+        captureCoordinator.pinController?.unpinAll()
+    }
+
     @objc private func openSaveFolder() {
         guard let folder = saveDirectory() else { return }
         openFolder(folder)
@@ -226,6 +240,7 @@ final class StatusItemController: NSObject {
 extension StatusItemController: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
         showActivity()
+        showPinCount()
     }
 
     func menuWillOpen(_ menu: NSMenu) {

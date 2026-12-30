@@ -74,6 +74,44 @@ struct PinnedScreenshotTests {
         try await waitFor { !FileManager.default.fileExists(atPath: file.url.path) }
     }
 
+    @Test func unpinningAllReturnsOnlyUnsavedCapturesToTheThumbnails() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        var opened = 0
+        fixture.pins.onAnnotate = { _, _ in opened += 1 }
+        let older = fixture.makeCapture()
+        let newer = fixture.makeCapture()
+        let olderFile = try await older.fileURL()
+        let newerFile = try await newer.fileURL()
+        _ = try fixture.show(older)
+        try fixture.show(fixture.makeCapture()).onDrop?()
+        try fixture.show(fixture.makeCapture()).onCopy?()
+        try fixture.show(fixture.makeCapture()).onAnnotate?()
+        _ = try fixture.show(newer)
+
+        fixture.pins.unpinAll()
+
+        // The copy and the editor finish with their pins first.
+        #expect(fixture.pins.panels.count == 2)
+        try await waitFor { fixture.pins.panels.isEmpty }
+        #expect(opened == 1)
+        #expect(fixture.pasteboard.data(forType: .png) != nil)
+        #expect(fixture.thumbnails.cards.map { $0.previewView.fileURL?() } == [newerFile, olderFile])
+    }
+
+    @Test func unpinningAllKeepsACaptureWhoseCopyWasGivenUp() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let panel = try fixture.show(fixture.makeCapture())
+
+        panel.onCopy?()
+        #expect(Clipboard.copy(text: "Newer", to: fixture.pasteboard))
+        fixture.pins.unpinAll()
+        try await waitFor { fixture.pins.panels.isEmpty }
+
+        #expect(fixture.thumbnails.pendingCount == 1)
+    }
+
     @Test func cancellingTheChoiceOfAFolderKeepsThePinToSaveAgain() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
