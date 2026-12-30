@@ -182,6 +182,76 @@ struct StatusItemTests {
         await recording.value
         #expect(bar.disabledTitles.isEmpty)
     }
+
+    @Test func theMenuNamesTheFormatAndAudioOfTheNextRecording() throws {
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        #expect(bar.menu.items.firstIndex(of: bar.options.item)
+            == bar.menu.items.firstIndex { $0.action == NSSelectorFromString("recordFullscreen") }.map { $0 + 1 })
+
+        // Changed outside the menu, as in Settings or on the Record Area bar.
+        let cases: [(systemAudio: Bool, microphone: Bool, title: String)] = [
+            (false, false, String(localized: "\("MP4") · No Audio")),
+            (false, true, String(localized: "\("MP4") · Microphone On")),
+            (true, false, String(localized: "\("MP4") · System Audio On")),
+            (true, true, String(localized: "\("MP4") · Microphone and System Audio On")),
+        ]
+        for (systemAudio, microphone, title) in cases {
+            Preferences.setRecordSystemAudio(systemAudio, in: bar.defaults)
+            Preferences.setRecordMicrophone(microphone, in: bar.defaults)
+            bar.open()
+            #expect(bar.options.item.title == title)
+            #expect(bar.options.item.accessibilityTitle() == String(localized: "Recording options: \(title)"))
+            #expect(bar.options.symbol == (microphone ? "mic.fill" : "mic.slash"))
+        }
+    }
+
+    @Test func aGIFNeverClaimsToRecordTheMicrophone() throws {
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        Preferences.setRecordMicrophone(true, in: bar.defaults)
+
+        try bar.choose("GIF")
+        #expect(Preferences.recordingFormat(in: bar.defaults) == .gif)
+        #expect(bar.options.item.title == String(localized: "\("GIF") · No Audio"))
+        #expect(bar.options.symbol == "mic.slash")
+        #expect(bar.checkedOptions == ["GIF"])
+        #expect(bar.disabledOptions == [String(localized: "System Audio"), String(localized: "Microphone")])
+
+        // The choice of sources is kept for the next MP4.
+        try bar.choose("MP4")
+        #expect(bar.checkedOptions == ["MP4", String(localized: "Microphone")])
+        #expect(bar.disabledOptions.isEmpty)
+    }
+
+    @Test func theMicrophoneTurnsOnOnlyWithPermission() async throws {
+        var answers = [false, true]
+        let bar = try MenuBar(requestMicrophone: { answers.removeFirst() })
+        defer { bar.remove() }
+        let microphone = String(localized: "Microphone")
+
+        try bar.choose(String(localized: "System Audio"))
+        try bar.choose(microphone)
+        try await waitUntil { answers.count == 1 }
+        bar.open()
+        #expect(bar.checkedOptions == ["MP4", String(localized: "System Audio")])
+
+        try bar.choose(microphone)
+        try await waitUntil { answers.isEmpty }
+        bar.open()
+        #expect(bar.checkedOptions == ["MP4", String(localized: "System Audio"), microphone])
+
+        // Turning it off needs no permission: a third request would crash.
+        try bar.choose(microphone)
+        #expect(bar.checkedOptions == ["MP4", String(localized: "System Audio")])
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(condition())
+    }
 }
 
 @MainActor
@@ -200,10 +270,14 @@ private final class MenuBar {
 
     let coordinator: CaptureCoordinator
     let menu: NSMenu
+    let options: RecordingOptionsMenu
+    /// Not the real preferences of whoever runs the tests.
+    let defaults: UserDefaults
     private let controller: StatusItemController
     private let statusItem: NSStatusItem
 
     init(
+        requestMicrophone: @escaping @MainActor () async -> Bool = { false },
         makeWindowRecordingSession: @escaping @MainActor (CaptureStorage) -> WindowRecordingSession = {
             WindowRecordingSession(storage: $0)
         }
@@ -213,9 +287,12 @@ private final class MenuBar {
             ensurePermission: { true },
             makeWindowRecordingSession: makeWindowRecordingSession
         )
+        defaults = try #require(UserDefaults(suiteName: "StatusItemTests-\(UUID().uuidString)"))
+        options = RecordingOptionsMenu(defaults: defaults, requestMicrophone: requestMicrophone)
         controller = StatusItemController(
             captureCoordinator: coordinator,
-            settingsWindowController: SettingsWindowController()
+            settingsWindowController: SettingsWindowController(),
+            recordingOptions: options
         )
         statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
         menu = try #require(statusItem.menu)
@@ -224,6 +301,25 @@ private final class MenuBar {
 
     var visibleTitles: [String] { visibleItems.map(\.title) }
     var disabledTitles: [String] { visibleItems.filter { !$0.isEnabled }.map(\.title) }
+
+    var checkedOptions: [String] { optionItems.filter { $0.state == .on }.map(\.title) }
+    var disabledOptions: [String] { optionItems.filter { !$0.isEnabled }.map(\.title) }
+
+    private var optionItems: [NSMenuItem] {
+        (options.item.submenu?.items ?? []).filter { !$0.isSeparatorItem && !$0.isSectionHeader }
+    }
+
+    /// What AppKit does before it shows the menu.
+    func open() {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        options.item.submenu?.update()
+    }
+
+    func choose(_ option: String) throws {
+        let submenu = try #require(options.item.submenu)
+        submenu.performActionForItem(at: submenu.indexOfItem(withTitle: option))
+        open()
+    }
 
     private var visibleItems: [NSMenuItem] {
         menu.items.filter { !$0.isHidden && !$0.isSeparatorItem && !$0.isSectionHeader }
