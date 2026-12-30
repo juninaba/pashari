@@ -232,18 +232,25 @@ struct StatusItemTests {
 
         try bar.choose(String(localized: "System Audio"))
         try bar.choose(microphone)
-        while answers.count > 1 { await Task.yield() }
+        try await waitUntil { answers.count == 1 }
         bar.open()
         #expect(bar.checkedOptions == ["MP4", String(localized: "System Audio")])
 
         try bar.choose(microphone)
-        while !answers.isEmpty { await Task.yield() }
+        try await waitUntil { answers.isEmpty }
         bar.open()
         #expect(bar.checkedOptions == ["MP4", String(localized: "System Audio"), microphone])
 
         // Turning it off needs no permission: a third request would crash.
         try bar.choose(microphone)
         #expect(bar.checkedOptions == ["MP4", String(localized: "System Audio")])
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(condition())
     }
 }
 

@@ -53,7 +53,7 @@ final class RecordingOptionsMenu: NSObject, NSMenuItemValidation {
 
     func refresh() {
         item.title = summary
-        item.setAccessibilityTitle(String(localized: "Recording options: \(summary)"))
+        item.setAccessibilityTitle(String(localized: "Recording options: \(item.title)"))
         for formatItem in formatItems {
             formatItem.state = formatItem.representedObject as? RecordingFormat == format ? .on : .off
         }
