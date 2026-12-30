@@ -54,15 +54,9 @@ struct StatusItemTests {
     }
 
     @Test func itemsWithTheSameShortNameRunAndSpeakTheirOwnCommand() throws {
-        let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
-        let controller = StatusItemController(
-            captureCoordinator: coordinator,
-            settingsWindowController: SettingsWindowController()
-        )
-        let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
-        defer { NSStatusBar.system.removeStatusItem(statusItem) }
-        let menu = try #require(statusItem.menu)
-        let sections = menu.items.split(whereSeparator: \.isSeparatorItem)
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        let sections = bar.menu.items.split(whereSeparator: \.isSeparatorItem)
         let commands: [(header: String, items: [(title: String, spoken: String, action: String)])] = [
             (String(localized: "Screenshot"), [
                 (String(localized: "Area"), String(localized: "Capture Area"), "captureArea"),
@@ -87,14 +81,9 @@ struct StatusItemTests {
     }
 
     @Test func settingsKeepsTheCommandKeyInItsShortcut() throws {
-        let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
-        let controller = StatusItemController(
-            captureCoordinator: coordinator,
-            settingsWindowController: SettingsWindowController()
-        )
-        let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
-        defer { NSStatusBar.system.removeStatusItem(statusItem) }
-        let item = try #require(statusItem.menu?.item(withTitle: String(localized: "Settings…")))
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        let item = try #require(bar.menu.item(withTitle: String(localized: "Settings…")))
 
         #expect(item.keyEquivalent == ",")
         #expect(item.keyEquivalentModifierMask == .command)
