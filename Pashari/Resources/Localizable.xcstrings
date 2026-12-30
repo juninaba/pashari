@@ -11,6 +11,16 @@
         }
       }
     },
+    "A dialog is open" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダイアログが開いています"
+          }
+        }
+      }
+    },
     "Adjust" : {
       "localizations" : {
         "ja" : {
@@ -241,12 +251,32 @@
         }
       }
     },
+    "Capturing a scrolling area…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクロールキャプチャ中…"
+          }
+        }
+      }
+    },
     "Choose" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "選択"
+          }
+        }
+      }
+    },
+    "Choose Folder…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダを選択…"
           }
         }
       }
@@ -1001,6 +1031,16 @@
         }
       }
     },
+    "Pashari could not find the folder %@. Choose another folder, or cancel and try again once it is back. Unsaved captures are kept." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ「%@」が見つかりません。別のフォルダを選ぶか、キャンセルして、フォルダが使える状態に戻ってからもう一度お試しください。未保存のキャプチャはそのまま残ります。"
+          }
+        }
+      }
+    },
     "Pashari found working screenshots or recordings from earlier runs. Restore them to the thumbnail stack, or discard them to delete the working files." : {
       "localizations" : {
         "ja" : {
@@ -1101,6 +1141,16 @@
         }
       }
     },
+    "Preparing to record…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画の準備中…"
+          }
+        }
+      }
+    },
     "Press %@ and drag over part of the screen. The picture lands in the bottom-left corner." : {
       "localizations" : {
         "ja" : {
@@ -1167,6 +1217,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pashariを終了しますか？"
+          }
+        }
+      }
+    },
+    "Reading text…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字を読み取り中…"
+          }
+        }
+      }
+    },
+    "Ready to capture" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャプチャできます"
           }
         }
       }
@@ -1247,6 +1317,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "録画のショートカット"
+          }
+        }
+      }
+    },
+    "Recording…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画中…"
           }
         }
       }
@@ -1601,6 +1681,16 @@
         }
       }
     },
+    "Taking a screenshot…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを撮影中…"
+          }
+        }
+      }
+    },
     "Text" : {
       "localizations" : {
         "ja" : {
@@ -1751,6 +1841,16 @@
         }
       }
     },
+    "The save folder is not available" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存先のフォルダを使用できません"
+          }
+        }
+      }
+    },
     "The screenshot could not be converted to PNG." : {
       "localizations" : {
         "ja" : {
@@ -1851,12 +1951,32 @@
         }
       }
     },
+    "This folder is not available. Reconnect its drive or choose another folder." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このフォルダは現在使用できません。ドライブを接続し直すか、別のフォルダを選んでください。"
+          }
+        }
+      }
+    },
     "This shortcut is already assigned to another Pashari action." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "このショートカットは Pashari の別の操作に割り当てられています。"
+          }
+        }
+      }
+    },
+    "To be sure text stays hidden, use Redact." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字を確実に隠すなら、黒塗りを使ってください。"
           }
         }
       }

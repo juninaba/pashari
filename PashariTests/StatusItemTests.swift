@@ -30,10 +30,13 @@ struct StatusItemTests {
 
     @Test func theMenuOpensTheSaveFolder() throws {
         var openedFolders: [URL] = []
+        // nil when the folder is gone and the user picks no other.
+        var saveDirectory: URL?
         let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
         let controller = StatusItemController(
             captureCoordinator: coordinator,
             settingsWindowController: SettingsWindowController(),
+            saveDirectory: { saveDirectory },
             openFolder: { openedFolders.append($0) }
         )
         let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
@@ -42,8 +45,12 @@ struct StatusItemTests {
         let item = try #require(menu.item(withTitle: String(localized: "Open Save Folder")))
 
         menu.performActionForItem(at: menu.index(of: item))
+        #expect(openedFolders.isEmpty)
 
-        #expect(openedFolders.map(\.path) == [Preferences.saveDirectory().path])
+        let folder = URL(filePath: "/Volumes/External/Screenshots")
+        saveDirectory = folder
+        menu.performActionForItem(at: menu.index(of: item))
+        #expect(openedFolders == [folder])
     }
 
     @Test func itemsWithTheSameShortNameRunAndSpeakTheirOwnCommand() throws {
@@ -56,23 +63,23 @@ struct StatusItemTests {
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
         let menu = try #require(statusItem.menu)
         let sections = menu.items.split(whereSeparator: \.isSeparatorItem)
-        let commands: [(section: Int, header: String, items: [(title: String, spoken: String, action: String)])] = [
-            (0, String(localized: "Screenshot"), [
+        let commands: [(header: String, items: [(title: String, spoken: String, action: String)])] = [
+            (String(localized: "Screenshot"), [
                 (String(localized: "Area"), String(localized: "Capture Area"), "captureArea"),
                 (String(localized: "Window"), String(localized: "Capture Window"), "captureWindow"),
                 (String(localized: "Fullscreen"), String(localized: "Capture Fullscreen"), "captureFullscreen"),
             ]),
-            (1, String(localized: "Recording"), [
+            (String(localized: "Recording"), [
                 (String(localized: "Area"), String(localized: "Record Area"), "recordArea"),
                 (String(localized: "Window"), String(localized: "Record Window"), "recordWindow"),
                 (String(localized: "Fullscreen"), String(localized: "Record Fullscreen"), "recordFullscreen"),
             ]),
         ]
 
-        for (section, header, items) in commands {
-            #expect(sections[section].first?.title == header)
+        for (header, items) in commands {
+            let section = try #require(sections.first { $0.first?.title == header })
             for (title, spoken, action) in items {
-                let item = try #require(sections[section].first { $0.title == title })
+                let item = try #require(section.first { $0.title == title })
                 #expect(item.accessibilityTitle() == spoken)
                 #expect(item.action == NSSelectorFromString(action))
             }
@@ -107,9 +114,133 @@ struct StatusItemTests {
         #expect(statusItem.menu == nil)
         #expect(statusItem.button?.action == NSSelectorFromString("stopRecording"))
         #expect(statusItem.button?.image?.accessibilityDescription == String(localized: "Stop Recording"))
+        #expect(statusItem.button?.toolTip == String(localized: "Stop Recording"))
+        #expect(statusItem.button?.image?.isTemplate == false, "The menu bar would draw a template without its red")
 
         coordinator.onRecordingChange?(false)
         #expect(statusItem.menu === menu)
         #expect(statusItem.button?.action == nil)
+        #expect(statusItem.button?.image?.isTemplate == true)
+    }
+
+    @Test func whileTextIsReadTheMenuGreysOutCapturesAndSaysWhy() async throws {
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        #expect(bar.visibleTitles.first == String(localized: "Area"))
+        #expect(bar.disabledTitles.isEmpty)
+
+        let (reading, finishReading) = AsyncStream.makeStream(of: Void.self)
+        let (started, start) = AsyncStream.makeStream(of: Void.self)
+        let capture = try #require(bar.coordinator.runTextCapture(
+            readCodes: { _ in
+                start.finish()
+                for await _ in reading {}
+                return []
+            },
+            recognize: { _ in nil },
+            showFeedback: { _ in }
+        ) { Screenshot(image: TestImages.make(width: 20, height: 10), scale: 1, capturedAt: Date()) })
+        #expect(bar.visibleTitles.first == String(localized: "Taking a screenshot…"))
+        for await _ in started {}
+
+        #expect(bar.visibleTitles.first == String(localized: "Reading text…"))
+        #expect(bar.disabledTitles == [String(localized: "Reading text…")] + MenuBar.captureTitles)
+
+        finishReading.finish()
+        await capture.value
+        #expect(bar.visibleTitles.first == String(localized: "Area"))
+        #expect(bar.disabledTitles.isEmpty)
+    }
+
+    @Test func theActivityRowStaysInPlaceUntilAnOpenMenuCloses() async throws {
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        let (capturing, finishCapturing) = AsyncStream.makeStream(of: Void.self)
+
+        bar.menu.delegate?.menuWillOpen?(bar.menu)
+        let capture = try #require(bar.coordinator.run(as: .capturingScrollingArea) {
+            for await _ in capturing {}
+            return nil
+        })
+        #expect(bar.visibleTitles.first == String(localized: "Capturing a scrolling area…"))
+        finishCapturing.finish()
+        await capture.value
+
+        #expect(bar.visibleTitles.first == String(localized: "Ready to capture"))
+        #expect(bar.disabledTitles == [String(localized: "Ready to capture")])
+        bar.menu.delegate?.menuDidClose?(bar.menu)
+        bar.menu.delegate?.menuNeedsUpdate?(bar.menu)
+        #expect(bar.visibleTitles.first == String(localized: "Area"))
+    }
+
+    @Test func aRecordingItemWorksOnlyWhenItsOwnRecordingCanMoveOn() async throws {
+        let (choosing, finishChoosing) = AsyncStream.makeStream(of: Void.self)
+        let (started, start) = AsyncStream.makeStream(of: Void.self)
+        let bar = try MenuBar(makeWindowRecordingSession: { storage in
+            WindowRecordingSession(storage: storage, chooseWindow: {
+                start.finish()
+                for await _ in choosing {}
+                return nil
+            })
+        })
+        defer { bar.remove() }
+
+        let recording = try #require(bar.coordinator.recordWindow())
+        for await _ in started {}
+        #expect(bar.disabledTitles == [String(localized: "Preparing to record…")] + MenuBar.captureTitles)
+
+        finishChoosing.finish()
+        await recording.value
+        #expect(bar.disabledTitles.isEmpty)
+    }
+}
+
+@MainActor
+private final class MenuBar {
+    /// In menu order: five screenshot items, then three recording items.
+    static let captureTitles = [
+        String(localized: "Area"),
+        String(localized: "Window"),
+        String(localized: "Fullscreen"),
+        String(localized: "Scrolling Area"),
+        String(localized: "Capture Text"),
+        String(localized: "Area"),
+        String(localized: "Window"),
+        String(localized: "Fullscreen"),
+    ]
+
+    let coordinator: CaptureCoordinator
+    let menu: NSMenu
+    private let controller: StatusItemController
+    private let statusItem: NSStatusItem
+
+    init(
+        makeWindowRecordingSession: @escaping @MainActor (CaptureStorage) -> WindowRecordingSession = {
+            WindowRecordingSession(storage: $0)
+        }
+    ) throws {
+        coordinator = CaptureCoordinator(
+            thumbnailController: ThumbnailController(),
+            ensurePermission: { true },
+            makeWindowRecordingSession: makeWindowRecordingSession
+        )
+        controller = StatusItemController(
+            captureCoordinator: coordinator,
+            settingsWindowController: SettingsWindowController()
+        )
+        statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
+        menu = try #require(statusItem.menu)
+        menu.update()
+    }
+
+    var visibleTitles: [String] { visibleItems.map(\.title) }
+    var disabledTitles: [String] { visibleItems.filter { !$0.isEnabled }.map(\.title) }
+
+    private var visibleItems: [NSMenuItem] {
+        menu.items.filter { !$0.isHidden && !$0.isSeparatorItem && !$0.isSectionHeader }
+    }
+
+    func remove() {
+        NSStatusBar.system.removeStatusItem(statusItem)
     }
 }

@@ -12,7 +12,10 @@ final class AreaRecordingSession: RecordingSession {
         set { runner.onRecordingChange = newValue }
     }
 
+    var onChoosingChange: (() -> Void)?
+
     var isRecording: Bool { runner.isRecording }
+    var canAdvance: Bool { confirmableArea != nil || runner.canStop }
 
     private let storage: CaptureStorage
     private let rememberArea: @MainActor (RecordingArea) -> Void
@@ -124,6 +127,7 @@ final class AreaRecordingSession: RecordingSession {
         await withCheckedContinuation { continuation in
             choice = continuation
             showOverlays()
+            onChoosingChange?()
         }
     }
 
@@ -148,6 +152,7 @@ final class AreaRecordingSession: RecordingSession {
                 self?.editor.end()
                 self?.showFrame()
             }
+            view.controlsCursor = { [weak self] in self?.controls.cursorUnderPointer }
             view.onRecord = { [weak self] in self?.confirm() }
             view.onCancel = { [weak self] in self?.finishChoosing(with: nil) }
             panel.onCancel = view.onCancel
@@ -298,15 +303,20 @@ final class AreaRecordingSession: RecordingSession {
         controls.place(nextTo: Self.onScreenRect(frame.rect, on: screen), on: screen)
     }
 
-    private func confirm() {
+    private var confirmableArea: RecordingArea? {
         guard
             choice != nil,
             !isRequestingMicrophonePermission,
             !editor.isDragging,
             let frame = editor.frame,
             RecordingFrameEditor.isLargeEnough(frame.rect)
-        else { return }
-        finishChoosing(with: RecordingArea(screen: overlays[frame.screen].screen, rect: frame.rect))
+        else { return nil }
+        return RecordingArea(screen: overlays[frame.screen].screen, rect: frame.rect)
+    }
+
+    private func confirm() {
+        guard let confirmableArea else { return }
+        finishChoosing(with: confirmableArea)
     }
 
     private func finishChoosing(with area: RecordingArea?) {
@@ -330,6 +340,7 @@ final class AreaRecordingSession: RecordingSession {
             controls.orderOut(nil)
         }
         NSCursor.arrow.set()
+        onChoosingChange?()
         choice.resume(returning: area)
     }
 

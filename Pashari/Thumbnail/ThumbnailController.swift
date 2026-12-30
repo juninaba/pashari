@@ -29,7 +29,7 @@ final class ThumbnailController {
     private var panels: [CGDirectDisplayID: ThumbnailPanel] = [:]
     let storage: CaptureStorage
     let pasteboard: NSPasteboard
-    private let saveDirectory: @MainActor () -> URL
+    private let saveDirectory: @MainActor () -> URL?
     private let showError: @MainActor (Error, String) -> Void
     private let recognizeText: (CGImage) async throws -> String?
     private let showTextFeedback: @MainActor (TextCaptureFeedback) -> Void
@@ -45,7 +45,7 @@ final class ThumbnailController {
 
     init(
         storage: CaptureStorage = .current,
-        saveDirectory: @escaping @MainActor () -> URL = { Preferences.saveDirectory() },
+        saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() },
         showError: @escaping @MainActor (Error, String) -> Void = { ErrorAlert.show($0, title: $1) },
         pasteboard: NSPasteboard = .general,
         recognizeText: @escaping (CGImage) async throws -> String? = TextRecognizer.recognize,
@@ -278,6 +278,10 @@ final class ThumbnailController {
     }
 
     private func save(_ capture: PendingCapture) {
+        guard
+            !capturesBeingDelivered.contains(ObjectIdentifier(capture)),
+            let directory = saveDirectory()
+        else { return }
         let message = String(localized: "Saved")
         switch capture.kind {
         case .screenshot:
@@ -285,14 +289,14 @@ final class ThumbnailController {
                 let file = try await capture.file()
                 _ = try await ScreenshotWriter.write(
                     file.data,
-                    in: self.saveDirectory(),
+                    in: directory,
                     named: file.url.lastPathComponent
                 )
                 return true
             }
         case .recording:
             deliver(capture, message: message, errorTitle: String(localized: "The recording could not be saved")) { capture in
-                _ = try await RecordingFiles.move(try await capture.fileURL(), into: self.saveDirectory())
+                _ = try await RecordingFiles.move(try await capture.fileURL(), into: directory)
                 return true
             }
         }

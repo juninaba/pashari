@@ -13,6 +13,8 @@ final class RecordingAreaView: SelectionOverlayView {
     var onMouseDragged: ((CGPoint) -> Void)?
     var onMouseUp: (() -> Void)?
     var onRecord: (() -> Void)?
+    // The key overlay gets mouse moves even while the pointer is over the control panel.
+    var controlsCursor: (() -> NSCursor?)?
 
     private var pointer: CGPoint?
     private var isMoving = false
@@ -22,6 +24,7 @@ final class RecordingAreaView: SelectionOverlayView {
     override var isFlipped: Bool { true }
 
     override var cursor: NSCursor {
+        if let controlsCursor = controlsCursor?() { return controlsCursor }
         guard let pointer, let region = region?(pointer) else { return .overlayCrosshair }
         switch region {
         case .outside:

@@ -60,6 +60,33 @@ struct RecordingControlPanelTests {
         #expect(bar.formatControl.isHidden)
     }
 
+    @Test func thePointerIsAHandOnlyOverButtonsThatCanBeClicked() {
+        let bar = RecordingControlPanel()
+        bar.show(.adjusting(CGSize(width: 800, height: 600)))
+        bar.contentView?.layoutSubtreeIfNeeded()
+
+        func cursor(over view: NSView) -> NSCursor? {
+            let center = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            return bar.cursor(at: bar.convertPoint(toScreen: center))
+        }
+
+        let formats = [bar.formatControl.mp4Button, bar.formatControl.gifButton]
+        let audioToggles = [bar.systemAudioButton, bar.microphoneButton]
+        for button in (formats as [NSView]) + (audioToggles as [NSView]) {
+            #expect(cursor(over: button) === NSCursor.overlayPointingHand)
+        }
+        #expect(bar.cursor(at: CGPoint(x: bar.frame.minX + 2, y: bar.frame.midY)) === NSCursor.overlayArrow)
+        #expect(bar.cursor(at: CGPoint(x: bar.frame.maxX + 2, y: bar.frame.midY)) == nil)
+
+        bar.format = .gif
+        for button in formats {
+            #expect(cursor(over: button) === NSCursor.overlayPointingHand)
+        }
+        for button in audioToggles {
+            #expect(cursor(over: button) === NSCursor.overlayArrow)
+        }
+    }
+
     @Test func audioTogglesUpdateAppearanceInvokeHandlersAndHideWhileRecording() {
         let bar = RecordingControlPanel()
         var systemToggles = 0
@@ -318,6 +345,8 @@ struct AreaRecordingSessionTests {
         coordinator.recordArea()
         _ = try await waitForTheBar { if case .recording = $0 { true } else { false } }
         #expect(changes == [true])
+        #expect(coordinator.canRecordArea)
+        #expect(!coordinator.canCapture)
         #expect(coordinator.run { nil } == nil)
         try await Task.sleep(for: .milliseconds(300))
         coordinator.recordArea()
@@ -531,6 +560,48 @@ struct RecordingAreaOverlayTests {
             #expect(!NSApp.windows.contains { $0 is OverlayPanel && $0.isVisible })
             _ = view
         }
+    }
+
+    @Test func onlyTheAreaItemWorksWhileTheAreaIsChosenAndNoneWhileTheMicrophoneIsAskedFor() async throws {
+        let storage = try TestStorage()
+        defer { storage.remove() }
+        let displayID = try #require(NSScreen.main?.displayID)
+        var shownInTheMenu = false
+        var shownWhileAsking: Bool?
+        var coordinator: CaptureCoordinator!
+        defer { coordinator = nil }
+        coordinator = CaptureCoordinator(
+            thumbnailController: ThumbnailController(storage: storage.storage),
+            ensurePermission: { true },
+            makeRecordingSession: { storage in
+                AreaRecordingSession(
+                    storage: storage,
+                    remembered: (displayID, CGRect(x: 200, y: 200, width: 400, height: 300)),
+                    rememberArea: { _ in },
+                    readFormat: { .mp4 },
+                    readAudio: { RecordingAudio(systemAudio: false, microphone: true) },
+                    resolveMicrophonePermission: {
+                        shownWhileAsking = shownInTheMenu
+                        return .cancel
+                    }
+                )
+            }
+        )
+
+        coordinator.onActivityChange = { shownInTheMenu = coordinator.canRecordArea }
+
+        let run = try #require(coordinator.recordArea())
+        #expect(!shownInTheMenu)
+        _ = try await waitForTheFrameOverlay()
+        #expect(shownInTheMenu)
+        #expect(!coordinator.canRecordWindow)
+        #expect(!coordinator.canRecordFullscreen)
+        #expect(!coordinator.canCapture)
+
+        coordinator.recordArea()
+        await run.value
+        #expect(shownWhileAsking == false)
+        #expect(coordinator.canCapture)
     }
 
     @Test func cancellingMicrophoneResolutionBeforeAreaRecordingHidesTheBarBeforePrompting() async throws {

@@ -65,6 +65,37 @@ struct EditorShortcutTests {
         #expect(receiver(of: #selector(AnnotationCanvasView.undo(_:)), in: editor.window) === editor.canvas)
     }
 
+    @Test func cancellingTheChoiceOfAFolderKeepsTheEditorToSaveAgain() async throws {
+        let destination = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: destination) }
+        var chosen: URL?
+        let editor = AnnotationEditorWindowController(
+            model: EditorModel(screenshot: makeScreenshot()),
+            showError: { error, _ in Issue.record(error) },
+            saveDirectory: { chosen }
+        )
+        var closed = 0
+        editor.onClose = { result in
+            #expect(result == nil)
+            closed += 1
+        }
+        editor.model.add(.counter(1, center: CGPoint(x: 20, y: 20)))
+
+        editor.saveDocument(nil)
+        #expect(closed == 0)
+        #expect(editor.model.canEdit)
+        #expect(editor.model.document.annotations.count == 1)
+
+        chosen = destination
+        editor.saveDocument(nil)
+        for _ in 0..<200 where closed == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(closed == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: destination.path).count == 1)
+    }
+
     @Test func undoOutsideTypingStepsThroughThePicture() {
         let harness = CanvasHarness()
         harness.model.add(.counter(1, center: CGPoint(x: 20, y: 20)))
@@ -236,7 +267,7 @@ struct EditorModelTests {
         #expect(toolChanges == 1)
     }
 
-    @Test func theBlurredCopyIsOnlyForBlurMarks() {
+    @Test func blurPatchesAreOnlyForBlurMarks() {
         let model = makeModel()
         let arrow = Annotation(
             shape: .arrow(from: .zero, to: CGPoint(x: 30, y: 20)),
@@ -249,8 +280,26 @@ struct EditorModelTests {
             size: .medium
         )
 
-        #expect(model.blurredImage(for: [arrow]) == nil)
-        #expect(model.blurredImage(for: [arrow, blur]) != nil)
+        #expect(model.blurPatches(for: [arrow]).isEmpty)
+        #expect(model.blurPatches(for: [arrow, blur]).count == 1)
+    }
+
+    @Test func resizingOneBlurRendersOnlyThatOneAnew() {
+        var rendered: [CGRect] = []
+        let model = EditorModel(
+            screenshot: Screenshot(image: TestImages.make(width: 200, height: 120), scale: 2, capturedAt: Date())
+        ) { rect, screenshot in
+            rendered.append(rect)
+            return BlurPatch.render(rect, of: screenshot)
+        }
+        let still = Annotation(shape: .blur(CGRect(x: 0, y: 0, width: 20, height: 20)), color: .red, size: .medium)
+        var resized = Annotation(shape: .blur(CGRect(x: 60, y: 0, width: 20, height: 20)), color: .red, size: .medium)
+        #expect(model.blurPatches(for: [still, resized]).count == 2)
+
+        resized.shape = .blur(CGRect(x: 60, y: 0, width: 20, height: 40))
+        #expect(model.blurPatches(for: [still, resized]).count == 2)
+
+        #expect(rendered.map(\.height) == [20, 20, 40])
     }
 
     @Test func nothingChangesWhileExporting() {
@@ -742,7 +791,7 @@ struct EditorWindowTests {
 
     @Test(arguments: [true, false])
     func aFailedPinKeepsTheEditsInTheEditor(renderFails: Bool) async {
-        let model = EditorModel(screenshot: makeScreenshot()) { _ in nil }
+        let model = EditorModel(screenshot: makeScreenshot()) { _, _ in nil }
         if renderFails {
             model.add(.blur(CGRect(x: 5, y: 5, width: 20, height: 20)))
         } else {
@@ -810,8 +859,8 @@ struct EditorWindowTests {
             capturedAt: Date()
         )
         var blurUnavailable = true
-        let model = EditorModel(screenshot: screenshot) { screenshot in
-            blurUnavailable ? nil : AnnotationRenderer.blurredImage(of: screenshot)
+        let model = EditorModel(screenshot: screenshot) { rect, screenshot in
+            blurUnavailable ? nil : BlurPatch.render(rect, of: screenshot)
         }
         let editor = AnnotationEditorWindowController(model: model)
         var results: [Screenshot?] = []
@@ -819,7 +868,7 @@ struct EditorWindowTests {
         model.crop(to: CGRect(x: 10, y: 10, width: 40, height: 30))
         model.add(.blur(CGRect(x: 12, y: 12, width: 15, height: 15)))
         let document = model.document
-        #expect(model.blurredImage(for: document.annotations) == nil)
+        #expect(model.blurPatches(for: document.annotations).isEmpty)
         editor.window.orderFrontRegardless()
         defer { editor.window.orderOut(nil) }
 
@@ -842,7 +891,7 @@ struct EditorWindowTests {
             #expect(editor.window.isVisible)
             #expect(results.isEmpty)
             blurUnavailable = false
-            #expect(model.blurredImage(for: document.annotations) == nil)
+            #expect(model.blurPatches(for: document.annotations).isEmpty)
             editor.window.performClose(nil)
 
             let result = try #require(results.first ?? nil)
@@ -889,7 +938,7 @@ struct QuitTests {
 
         let openEditor = AnnotationEditorWindowController(screenshot: makeScreenshot())
         controller.keep(openEditor)
-        let model = EditorModel(screenshot: makeScreenshot()) { _ in nil }
+        let model = EditorModel(screenshot: makeScreenshot()) { _, _ in nil }
         model.add(.blur(CGRect(x: 5, y: 5, width: 20, height: 20)))
         let discardedEditor = AnnotationEditorWindowController(model: model)
         controller.keep(discardedEditor)

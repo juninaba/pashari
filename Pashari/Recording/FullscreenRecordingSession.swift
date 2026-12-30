@@ -7,6 +7,7 @@ final class FullscreenRecordingSession: RecordingSession {
     }
 
     var isRecording: Bool { runner.isRecording }
+    var canAdvance: Bool { runner.canStop }
 
     private let storage: CaptureStorage
     private let format: @MainActor () -> RecordingFormat

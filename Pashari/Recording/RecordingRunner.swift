@@ -3,6 +3,7 @@ import AppKit
 protocol RecordingSession: AnyObject {
     var onRecordingChange: ((Bool) -> Void)? { get set }
     var isRecording: Bool { get }
+    var canAdvance: Bool { get }
     func run() async throws -> Recording?
     func advance()
     func stop()
@@ -19,6 +20,7 @@ final class RecordingRunner {
 
     private(set) var isRecording = false
     var hasEnded: Bool { ending != nil }
+    var canStop: Bool { isRecording && !hasEnded }
 
     let controls: RecordingControlPanel
     private let preparingTimeout: TimeInterval
@@ -180,7 +182,7 @@ final class RecordingRunner {
     }
 
     private func end(_ ending: Ending) {
-        guard isRecording, self.ending == nil else { return }
+        guard canStop else { return }
         recorder?.end()
         self.ending = ending
         controls.disableButtons()

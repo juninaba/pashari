@@ -159,6 +159,10 @@ struct WindowSelectionTests {
         } else {
             #expect(view.cursor === NSCursor.overlayCrosshair)
         }
+
+        view.controlsCursor = { .overlayPointingHand }
+        view.mouseMoved(with: try mouse(.mouseMoved))
+        #expect(NSCursor.current === NSCursor.overlayPointingHand)
         NSCursor.arrow.set()
     }
 

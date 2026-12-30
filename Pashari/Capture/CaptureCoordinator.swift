@@ -2,6 +2,7 @@ import AppKit
 
 final class CaptureCoordinator {
     var onRecordingChange: ((Bool) -> Void)?
+    var onActivityChange: (() -> Void)?
     var onCaptureBegin: (() -> Void)?
     var onCaptureEnd: (() -> Void)?
     var onNewThumbnail: (() -> Void)?
@@ -13,11 +14,26 @@ final class CaptureCoordinator {
     private let makeRecordingSession: @MainActor (CaptureStorage) -> AreaRecordingSession
     private let makeWindowRecordingSession: @MainActor (CaptureStorage) -> WindowRecordingSession
     private let makeFullscreenRecordingSession: @MainActor (CaptureStorage) -> FullscreenRecordingSession
-    private var isCapturing = false
+    private var runningActivity: CaptureActivity? {
+        didSet { onActivityChange?() }
+    }
     private var recordingSession: (any RecordingSession)?
     private var recordingTask: Task<Void, Never>?
 
     var isRecording: Bool { recordingSession?.isRecording == true }
+
+    var blockingActivity: CaptureActivity? {
+        NSApp.modalWindow == nil ? runningActivity : .showingDialog
+    }
+
+    var canCapture: Bool { blockingActivity == nil }
+    var canRecordArea: Bool { canRecord(AreaRecordingSession.self) }
+    var canRecordWindow: Bool { canRecord(WindowRecordingSession.self) }
+    var canRecordFullscreen: Bool { canRecord(FullscreenRecordingSession.self) }
+
+    private func canRecord<Session: RecordingSession>(_: Session.Type) -> Bool {
+        (recordingSession as? Session)?.canAdvance ?? canCapture
+    }
 
     init(
         thumbnailController: ThumbnailController,
@@ -63,7 +79,7 @@ final class CaptureCoordinator {
     }
 
     func captureScrollingArea() {
-        run { [weak self] in
+        run(as: .capturingScrollingArea) { [weak self] in
             guard let selection = try await Self.selectArea() else {
                 return nil
             }
@@ -92,7 +108,11 @@ final class CaptureCoordinator {
             session.advance()
             return nil
         }
-        return startRecording(makeRecordingSession)
+        return startRecording { [self] storage in
+            let session = makeRecordingSession(storage)
+            session.onChoosingChange = { [weak self] in self?.onActivityChange?() }
+            return session
+        }
     }
 
     @discardableResult
@@ -116,11 +136,12 @@ final class CaptureCoordinator {
     private func startRecording(
         _ makeSession: @escaping @MainActor (CaptureStorage) -> any RecordingSession
     ) -> Task<Void, Never>? {
-        let task = start(onError: {
+        let task = start(.preparingToRecord, onError: {
             ErrorAlert.show($0, title: String(localized: "The recording could not be made"))
         }) { [self] in
             let session = makeSession(thumbnailController.storage)
             session.onRecordingChange = { [weak self] isRecording in
+                if isRecording { self?.runningActivity = .recording }
                 self?.pinController?.isRecording = isRecording
                 self?.onRecordingChange?(isRecording)
             }
@@ -152,8 +173,11 @@ final class CaptureCoordinator {
     }
 
     @discardableResult
-    func run(_ capture: @escaping () async throws -> Screenshot?) -> Task<Void, Never>? {
-        start(onError: {
+    func run(
+        as activity: CaptureActivity = .takingScreenshot,
+        _ capture: @escaping () async throws -> Screenshot?
+    ) -> Task<Void, Never>? {
+        start(activity, onError: {
             ErrorAlert.show($0, title: String(localized: "The screenshot could not be taken"))
         }) { [self] in
             guard let screenshot = try await capture() else {
@@ -175,8 +199,9 @@ final class CaptureCoordinator {
         showFeedback: @escaping (TextCaptureFeedback) -> Void = { $0.show() },
         _ capture: @escaping () async throws -> Screenshot?
     ) -> Task<Void, Never>? {
-        start(onError: { _ in showFeedback(.captureFailed) }) { [self] in
+        start(.takingScreenshot, onError: { _ in showFeedback(.captureFailed) }) { [self] in
             guard let screenshot = try await capture() else { return }
+            runningActivity = .readingText
             let request = thumbnailController.beginClipboardRequest()
             let writeText = copyText ?? { [pasteboard = thumbnailController.pasteboard] in
                 Clipboard.copy(text: $0, to: pasteboard)
@@ -211,20 +236,17 @@ final class CaptureCoordinator {
     }
 
     private func start(
+        _ activity: CaptureActivity,
         onError: @escaping (Error) -> Void,
         _ capture: @escaping () async throws -> Void
     ) -> Task<Void, Never>? {
-        guard NSApp.modalWindow == nil else {
-            Log.capture.info("Ignored: a modal dialog is open")
+        if let blockingActivity {
+            Log.capture.info("Ignored a capture request: \(String(describing: blockingActivity), privacy: .public)")
             return nil
         }
-        guard !isCapturing else {
-            Log.capture.info("Ignored: a capture is already running")
-            return nil
-        }
-        isCapturing = true
+        runningActivity = activity
         guard ensurePermission() else {
-            isCapturing = false
+            runningActivity = nil
             Log.capture.info("Stopped: no Screen Recording permission")
             return nil
         }
@@ -234,7 +256,7 @@ final class CaptureCoordinator {
 
         return Task {
             defer {
-                isCapturing = false
+                runningActivity = nil
                 onCaptureEnd?()
             }
             do {

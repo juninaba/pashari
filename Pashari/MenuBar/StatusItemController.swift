@@ -5,24 +5,36 @@ final class StatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private let captureCoordinator: CaptureCoordinator
     private let settingsWindowController: SettingsWindowController
+    private let saveDirectory: @MainActor () -> URL?
     private let openFolder: @MainActor (URL) -> Void
     private var menu: NSMenu?
+    private let activityItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let activitySeparator = NSMenuItem.separator()
+    private var isMenuOpen = false
 
     init(
         captureCoordinator: CaptureCoordinator,
         settingsWindowController: SettingsWindowController,
+        saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() },
         openFolder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
         self.captureCoordinator = captureCoordinator
         self.settingsWindowController = settingsWindowController
+        self.saveDirectory = saveDirectory
         self.openFolder = openFolder
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
         menu = makeMenu()
+        menu?.delegate = self
+        showActivity()
         showRecording(false)
         captureCoordinator.onRecordingChange = { [weak self] isRecording in
             self?.showRecording(isRecording)
+        }
+        captureCoordinator.onActivityChange = { [weak self] in
+            self?.showActivity()
+            self?.menu?.update()
         }
     }
 
@@ -30,10 +42,12 @@ final class StatusItemController: NSObject {
         guard let button = statusItem.button else { return }
         if isRecording {
             statusItem.menu = nil
+            // The menu bar draws template images in one colour and ignores contentTintColor;
+            // palette colours make the image a non-template one, so the red stays.
             button.image = NSImage(
-                systemSymbolName: "stop.circle",
+                systemSymbolName: "stop.circle.fill",
                 accessibilityDescription: String(localized: "Stop Recording")
-            )
+            )?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.white, .systemRed]))
             button.toolTip = String(localized: "Stop Recording")
             button.target = self
             button.action = #selector(stopRecording)
@@ -48,8 +62,35 @@ final class StatusItemController: NSObject {
         }
     }
 
+    private func showActivity() {
+        let activity = captureCoordinator.blockingActivity
+        if activity == nil, isMenuOpen, !activityItem.isHidden {
+            // Hiding the row would slide another item under the pointer.
+            setActivityTitle(String(localized: "Ready to capture"))
+            return
+        }
+        setActivityTitle(activity?.title ?? "")
+        activityItem.isHidden = activity == nil
+        activitySeparator.isHidden = activity == nil
+    }
+
+    private func setActivityTitle(_ title: String) {
+        activityItem.title = title
+        // AppKit dims system colours in a disabled item, so the readable colour is spelled out.
+        let color = NSColor(name: nil) { appearance in
+            NSColor(white: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1 : 0, alpha: 0.85)
+        }
+        activityItem.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: color]
+        )
+    }
+
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
+
+        menu.addItem(activityItem)
+        menu.addItem(activitySeparator)
 
         menu.addItem(.sectionHeader(title: String(localized: "Screenshot")))
         menu.addItem(makeItem(
@@ -173,10 +214,41 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openSaveFolder() {
-        openFolder(Preferences.saveDirectory())
+        guard let folder = saveDirectory() else { return }
+        openFolder(folder)
     }
 
     @objc private func showSettings() {
         settingsWindowController.show()
+    }
+}
+
+extension StatusItemController: NSMenuDelegate, NSMenuItemValidation {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        showActivity()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        isMenuOpen = true
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        isMenuOpen = false
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(captureArea), #selector(captureWindow), #selector(captureFullscreen),
+            #selector(captureScrollingArea), #selector(captureText):
+            captureCoordinator.canCapture
+        case #selector(recordArea):
+            captureCoordinator.canRecordArea
+        case #selector(recordWindow):
+            captureCoordinator.canRecordWindow
+        case #selector(recordFullscreen):
+            captureCoordinator.canRecordFullscreen
+        default:
+            true
+        }
     }
 }

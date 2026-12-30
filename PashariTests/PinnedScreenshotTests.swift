@@ -74,6 +74,24 @@ struct PinnedScreenshotTests {
         try await waitFor { !FileManager.default.fileExists(atPath: file.url.path) }
     }
 
+    @Test func cancellingTheChoiceOfAFolderKeepsThePinToSaveAgain() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let capture = fixture.makeCapture()
+        let file = try await capture.file()
+        let panel = try fixture.show(capture)
+
+        fixture.folder.url = nil
+        panel.onSave?()
+        #expect(fixture.pins.hasPendingCaptures)
+        #expect(FileManager.default.fileExists(atPath: file.url.path))
+
+        fixture.folder.url = fixture.output
+        panel.onSave?()
+        try await waitFor { !fixture.pins.hasPendingCaptures }
+        #expect(try Data(contentsOf: fixture.output.appending(path: file.url.lastPathComponent)) == file.data)
+    }
+
     @Test func aCompletedDropLeavesThePinAndTheReceiversFileInPlace() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
@@ -362,11 +380,19 @@ struct PinnedScreenshotTests {
         try #require(condition())
     }
 
+    /// The save folder, or nil for a user who cancels choosing one.
+    private final class Folder {
+        var url: URL?
+
+        init(url: URL) { self.url = url }
+    }
+
     private final class Fixture {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let pasteboard = NSPasteboard.withUniqueName()
         let thumbnails: ThumbnailController
         let pins: PinnedScreenshotController
+        let folder: Folder
         var output: URL { root.appending(path: "output") }
         let screenshot = Screenshot(image: TestImages.make(width: 320, height: 200), scale: 2, capturedAt: Date())
 
@@ -375,8 +401,10 @@ struct PinnedScreenshotTests {
             let output = root.appending(path: "output")
             try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
             thumbnails = ThumbnailController(storage: storage)
+            let folder = Folder(url: output)
+            self.folder = folder
             pins = PinnedScreenshotController(
-                storage: storage, saveDirectory: { output },
+                storage: storage, saveDirectory: { folder.url },
                 showError: { error, _ in Issue.record(error) }, pasteboard: pasteboard
             )
             pins.onUnpin = { [thumbnails] in thumbnails.show($0, onDisplay: $1) }

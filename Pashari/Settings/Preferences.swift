@@ -17,6 +17,8 @@ enum Preferences {
 
     static let recordingFormatDidChangeNotification = Notification.Name("Pashari.recordingFormatDidChange")
 
+    static let saveDirectoryDidChangeNotification = Notification.Name("Pashari.saveDirectoryDidChange")
+
     static func recordingFormat(in defaults: UserDefaults = .standard) -> RecordingFormat {
         defaults.string(forKey: recordingFormatKey).flatMap(RecordingFormat.init(rawValue:)) ?? .mp4
     }
@@ -120,19 +122,20 @@ enum Preferences {
         defaults.set(size.rawValue, forKey: annotationSizeKey)
     }
 
+    /// The folder may be gone, for example with the drive it is on: to save,
+    /// get it from `SaveFolder.resolve`.
     static func saveDirectory(in defaults: UserDefaults = .standard) -> URL {
         guard let path = defaults.string(forKey: saveDirectoryKey) else {
             return desktopDirectory
         }
-        var isDirectory: ObjCBool = false
-        let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
-        return exists && isDirectory.boolValue
-            ? URL(fileURLWithPath: path, isDirectory: true)
-            : desktopDirectory
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 
     static func setSaveDirectory(_ url: URL, in defaults: UserDefaults = .standard) {
         defaults.set(url.path, forKey: saveDirectoryKey)
+        if defaults === UserDefaults.standard {
+            NotificationCenter.default.post(name: saveDirectoryDidChangeNotification, object: nil)
+        }
     }
 
     static var desktopDirectory: URL {

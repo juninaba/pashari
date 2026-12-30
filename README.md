@@ -101,7 +101,8 @@ captured. Recordings appear on the display under the pointer when you stop.
 
 - **Copy** puts a full-resolution PNG or the recording file on the clipboard.
   Paste a copied recording before quitting Pashari.
-- **Save** writes to the Desktop or the [folder you choose](#settings).
+- **Save** writes to the Desktop or the [folder you choose](#settings). If
+  that folder is missing, Pashari asks for another one and keeps the capture.
 - **Double-click** the photo to annotate a screenshot or play a recording.
   In the middle of the column the pointer is on the buttons, so click
   **Annotate** or **Play** there.
@@ -177,7 +178,8 @@ adjust. Each tool has a key, also shown when the pointer rests on its button:
 
 For sensitive details, choose **Redact** (the lines of text with black
 bars, next to Blur) and drag over the entire name or address. Redact covers the
-area in solid black. **Blur** softens the pixels underneath.
+area in solid black. **Blur** softens the pixels underneath, more strongly
+the taller the area, but only Redact is sure to leave nothing to recover.
 
 - A redaction is see-through while you draw, move or resize it with the
   mouse, so you can check what it covers. It turns solid black when you let
@@ -306,8 +308,8 @@ keeps its original dimensions and ends when you close the window.
 
 Use your apps as usual. The recording includes the pointer and leaves out
 Pashari's controls, thumbnails and sounds. The bar shows elapsed time and
-file size. Click **Stop** on the bar, click the stop icon in the menu bar
-or press the same shortcut again. Recordings stop automatically after
+file size. Click **Stop** on the bar, click the red stop icon in the menu
+bar or press the same shortcut again. Recordings stop automatically after
 **five minutes**.
 
 ### Trim and share
@@ -331,7 +333,9 @@ Pashari from Spotlight or Finder to bring up Settings.
 - **Save Location** sets the destination for screenshots and recordings. Choose
   **Open Save Folder** from the camera menu to see them in Finder. Names
   like `pashari-20260728-bnan.png` encode the date and time so files sort
-  in capture order.
+  in capture order. If the folder you chose is missing, for example because
+  its drive is not connected, Pashari never saves to another place on its
+  own. It asks you to choose again.
 - **Sounds** turns on the **Film camera** shutter sound or a sound for when a
   background has been removed. Both are off by default.
 - **Recording** sets the format and audio.
