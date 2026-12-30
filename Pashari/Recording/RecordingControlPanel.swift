@@ -70,12 +70,56 @@ final class RecordingControlPanel: NSPanel {
         isReleasedWhenClosed = false
         isMovableByWindowBackground = true
         appearance = NSAppearance(named: .darkAqua)
-        contentView = makeContent()
+        let content = makeContent()
+        content.addTrackingArea(
+            NSTrackingArea(
+                rect: .zero,
+                options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved],
+                owner: self
+            )
+        )
+        contentView = content
         updateControls()
         show(.adjusting(.zero))
     }
 
     override var canBecomeKey: Bool { false }
+
+    var cursorUnderPointer: NSCursor? {
+        isVisible ? cursor(at: NSEvent.mouseLocation) : nil
+    }
+
+    func cursor(at screenPoint: CGPoint) -> NSCursor? {
+        guard NSMouseInRect(screenPoint, frame, false) else { return nil }
+        var view = contentView?.hitTest(convertPoint(fromScreen: screenPoint))
+        while let current = view {
+            if let button = current as? NSButton {
+                return button.isEnabled ? .overlayPointingHand : .overlayArrow
+            }
+            view = current.superview
+        }
+        return .overlayArrow
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        cursorUnderPointer?.set()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        cursorUnderPointer?.set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        // While the frame is adjusted, the overlay behind the panel sets the next cursor.
+        if case .adjusting = status { return }
+        NSCursor.arrow.set()
+    }
+
+    override func orderOut(_ sender: Any?) {
+        let wasUnderPointer = cursorUnderPointer != nil
+        super.orderOut(sender)
+        if wasUnderPointer { NSCursor.arrow.set() }
+    }
 
     func show(_ status: Status) {
         self.status = status
@@ -118,6 +162,7 @@ final class RecordingControlPanel: NSPanel {
         microphoneButton.isUnavailable = !audioSupported
         systemAudioButton.isEnabled = !areButtonsDisabled && audioSupported
         microphoneButton.isEnabled = !areButtonsDisabled && audioSupported
+        cursorUnderPointer?.set()
     }
 
     func place(nextTo rect: CGRect, on screen: NSScreen) {

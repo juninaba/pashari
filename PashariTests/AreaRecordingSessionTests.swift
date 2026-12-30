@@ -60,6 +60,33 @@ struct RecordingControlPanelTests {
         #expect(bar.formatControl.isHidden)
     }
 
+    @Test func thePointerIsAHandOnlyOverButtonsThatCanBeClicked() {
+        let bar = RecordingControlPanel()
+        bar.show(.adjusting(CGSize(width: 800, height: 600)))
+        bar.contentView?.layoutSubtreeIfNeeded()
+
+        func cursor(over view: NSView) -> NSCursor? {
+            let center = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            return bar.cursor(at: bar.convertPoint(toScreen: center))
+        }
+
+        let formats = [bar.formatControl.mp4Button, bar.formatControl.gifButton]
+        let audioToggles = [bar.systemAudioButton, bar.microphoneButton]
+        for button in (formats as [NSView]) + (audioToggles as [NSView]) {
+            #expect(cursor(over: button) === NSCursor.overlayPointingHand)
+        }
+        #expect(bar.cursor(at: CGPoint(x: bar.frame.minX + 2, y: bar.frame.midY)) === NSCursor.overlayArrow)
+        #expect(bar.cursor(at: CGPoint(x: bar.frame.maxX + 2, y: bar.frame.midY)) == nil)
+
+        bar.format = .gif
+        for button in formats {
+            #expect(cursor(over: button) === NSCursor.overlayPointingHand)
+        }
+        for button in audioToggles {
+            #expect(cursor(over: button) === NSCursor.overlayArrow)
+        }
+    }
+
     @Test func audioTogglesUpdateAppearanceInvokeHandlersAndHideWhileRecording() {
         let bar = RecordingControlPanel()
         var systemToggles = 0

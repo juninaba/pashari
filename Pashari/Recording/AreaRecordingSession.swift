@@ -152,6 +152,7 @@ final class AreaRecordingSession: RecordingSession {
                 self?.editor.end()
                 self?.showFrame()
             }
+            view.controlsCursor = { [weak self] in self?.controls.cursorUnderPointer }
             view.onRecord = { [weak self] in self?.confirm() }
             view.onCancel = { [weak self] in self?.finishChoosing(with: nil) }
             panel.onCancel = view.onCancel
