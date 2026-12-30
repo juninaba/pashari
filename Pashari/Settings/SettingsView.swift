@@ -200,7 +200,7 @@ struct SettingsView: View {
             Divider()
             shortcutRecorder("Capture Scrolling Area", name: .captureScrollingArea)
             Divider()
-            shortcutRecorder("Capture Text", name: .captureText)
+            shortcutRecorder("Copy Text from Screen", name: .captureText)
             ShortcutConflictHelp(conflicts: conflicts, names: [
                 .captureArea, .captureWindow, .captureFullscreen, .captureScrollingArea, .captureText,
             ])

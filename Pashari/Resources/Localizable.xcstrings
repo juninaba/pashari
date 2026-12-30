@@ -281,16 +281,6 @@
         }
       }
     },
-    "Capture Text" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "テキストをキャプチャ"
-          }
-        }
-      }
-    },
     "Capture Window" : {
       "localizations" : {
         "ja" : {
@@ -497,6 +487,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "テキストをコピー"
+          }
+        }
+      }
+    },
+    "Copy Text from Screen" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字をコピー"
           }
         }
       }
