@@ -21,7 +21,7 @@ struct StatusItemTests {
         let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
         let menu = try #require(statusItem.menu)
-        let item = try #require(menu.item(withTitle: String(localized: "Capture Text")))
+        let item = try #require(menu.item(withTitle: String(localized: "Copy Text from Screen")))
 
         menu.performActionForItem(at: menu.index(of: item))
 
@@ -192,7 +192,7 @@ private final class MenuBar {
         String(localized: "Window"),
         String(localized: "Fullscreen"),
         String(localized: "Scrolling Area"),
-        String(localized: "Capture Text"),
+        String(localized: "Copy Text from Screen"),
         String(localized: "Area"),
         String(localized: "Window"),
         String(localized: "Fullscreen"),

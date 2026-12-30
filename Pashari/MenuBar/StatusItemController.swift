@@ -110,7 +110,7 @@ final class StatusItemController: NSObject {
             symbol: "arrow.up.and.down.square", spokenTitle: String(localized: "Capture Scrolling Area")
         ))
         menu.addItem(makeItem(
-            String(localized: "Capture Text"), #selector(captureText), shortcut: .captureText,
+            String(localized: "Copy Text from Screen"), #selector(captureText), shortcut: .captureText,
             symbol: "text.viewfinder"
         ))
 
