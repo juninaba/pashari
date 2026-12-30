@@ -53,6 +53,42 @@ struct StatusItemTests {
         #expect(openedFolders == [folder])
     }
 
+    @Test func itemsWithTheSameShortNameRunAndSpeakTheirOwnCommand() throws {
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        let sections = bar.menu.items.split(whereSeparator: \.isSeparatorItem)
+        let commands: [(header: String, items: [(title: String, spoken: String, action: String)])] = [
+            (String(localized: "Screenshot"), [
+                (String(localized: "Area"), String(localized: "Capture Area"), "captureArea"),
+                (String(localized: "Window"), String(localized: "Capture Window"), "captureWindow"),
+                (String(localized: "Fullscreen"), String(localized: "Capture Fullscreen"), "captureFullscreen"),
+            ]),
+            (String(localized: "Recording"), [
+                (String(localized: "Area"), String(localized: "Record Area"), "recordArea"),
+                (String(localized: "Window"), String(localized: "Record Window"), "recordWindow"),
+                (String(localized: "Fullscreen"), String(localized: "Record Fullscreen"), "recordFullscreen"),
+            ]),
+        ]
+
+        for (header, items) in commands {
+            let section = try #require(sections.first { $0.first?.title == header })
+            for (title, spoken, action) in items {
+                let item = try #require(section.first { $0.title == title })
+                #expect(item.accessibilityTitle() == spoken)
+                #expect(item.action == NSSelectorFromString(action))
+            }
+        }
+    }
+
+    @Test func settingsKeepsTheCommandKeyInItsShortcut() throws {
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        let item = try #require(bar.menu.item(withTitle: String(localized: "Settings…")))
+
+        #expect(item.keyEquivalent == ",")
+        #expect(item.keyEquivalentModifierMask == .command)
+    }
+
     @Test func whileRecordingTheIconIsAStopButtonInsteadOfTheMenu() throws {
         let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
         let controller = StatusItemController(
@@ -62,9 +98,6 @@ struct StatusItemTests {
         let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
         defer { NSStatusBar.system.removeStatusItem(statusItem) }
         let menu = try #require(statusItem.menu)
-        #expect(menu.items.map(\.title).contains(String(localized: "Record Area")))
-        #expect(menu.items.map(\.title).contains(String(localized: "Record Window")))
-        #expect(menu.items.map(\.title).contains(String(localized: "Record Fullscreen")))
 
         coordinator.onRecordingChange?(true)
         #expect(statusItem.menu == nil)
@@ -82,7 +115,7 @@ struct StatusItemTests {
     @Test func whileTextIsReadTheMenuGreysOutCapturesAndSaysWhy() async throws {
         let bar = try MenuBar()
         defer { bar.remove() }
-        #expect(bar.visibleTitles.first == String(localized: "Capture Area"))
+        #expect(bar.visibleTitles.first == String(localized: "Area"))
         #expect(bar.disabledTitles.isEmpty)
 
         let (reading, finishReading) = AsyncStream.makeStream(of: Void.self)
@@ -104,7 +137,7 @@ struct StatusItemTests {
 
         finishReading.finish()
         await capture.value
-        #expect(bar.visibleTitles.first == String(localized: "Capture Area"))
+        #expect(bar.visibleTitles.first == String(localized: "Area"))
         #expect(bar.disabledTitles.isEmpty)
     }
 
@@ -126,7 +159,7 @@ struct StatusItemTests {
         #expect(bar.disabledTitles == [String(localized: "Ready to capture")])
         bar.menu.delegate?.menuDidClose?(bar.menu)
         bar.menu.delegate?.menuNeedsUpdate?(bar.menu)
-        #expect(bar.visibleTitles.first == String(localized: "Capture Area"))
+        #expect(bar.visibleTitles.first == String(localized: "Area"))
     }
 
     @Test func aRecordingItemWorksOnlyWhenItsOwnRecordingCanMoveOn() async throws {
@@ -153,15 +186,16 @@ struct StatusItemTests {
 
 @MainActor
 private final class MenuBar {
+    /// In menu order: five screenshot items, then three recording items.
     static let captureTitles = [
-        String(localized: "Capture Area"),
-        String(localized: "Capture Window"),
-        String(localized: "Capture Fullscreen"),
-        String(localized: "Capture Scrolling Area"),
+        String(localized: "Area"),
+        String(localized: "Window"),
+        String(localized: "Fullscreen"),
+        String(localized: "Scrolling Area"),
         String(localized: "Capture Text"),
-        String(localized: "Record Area"),
-        String(localized: "Record Window"),
-        String(localized: "Record Fullscreen"),
+        String(localized: "Area"),
+        String(localized: "Window"),
+        String(localized: "Fullscreen"),
     ]
 
     let coordinator: CaptureCoordinator
@@ -192,7 +226,7 @@ private final class MenuBar {
     var disabledTitles: [String] { visibleItems.filter { !$0.isEnabled }.map(\.title) }
 
     private var visibleItems: [NSMenuItem] {
-        menu.items.filter { !$0.isHidden && !$0.isSeparatorItem }
+        menu.items.filter { !$0.isHidden && !$0.isSeparatorItem && !$0.isSectionHeader }
     }
 
     func remove() {
