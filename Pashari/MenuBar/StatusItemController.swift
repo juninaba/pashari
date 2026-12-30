@@ -11,16 +11,19 @@ final class StatusItemController: NSObject {
     private let activityItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let activitySeparator = NSMenuItem.separator()
     private lazy var unpinAllItem = makeItem("", #selector(unpinAll), symbol: "pin.slash")
+    private let recordingOptions: RecordingOptionsMenu
     private var isMenuOpen = false
 
     init(
         captureCoordinator: CaptureCoordinator,
         settingsWindowController: SettingsWindowController,
+        recordingOptions: RecordingOptionsMenu = RecordingOptionsMenu(),
         saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() },
         openFolder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
         self.captureCoordinator = captureCoordinator
         self.settingsWindowController = settingsWindowController
+        self.recordingOptions = recordingOptions
         self.saveDirectory = saveDirectory
         self.openFolder = openFolder
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -29,6 +32,7 @@ final class StatusItemController: NSObject {
         menu = makeMenu()
         menu?.delegate = self
         showActivity()
+        showRecordingOptions()
         showRecording(false)
         captureCoordinator.onRecordingChange = { [weak self] isRecording in
             self?.showRecording(isRecording)
@@ -75,6 +79,11 @@ final class StatusItemController: NSObject {
         activitySeparator.isHidden = activity == nil
     }
 
+    private func showRecordingOptions() {
+        recordingOptions.refresh()
+        setSymbol(recordingOptions.symbol, on: recordingOptions.item)
+    }
+
     private func setActivityTitle(_ title: String) {
         activityItem.title = title
         // AppKit dims system colours in a disabled item, so the readable colour is spelled out.
@@ -119,7 +128,7 @@ final class StatusItemController: NSObject {
             symbol: "arrow.up.and.down.square", spokenTitle: String(localized: "Capture Scrolling Area")
         ))
         menu.addItem(makeItem(
-            String(localized: "Capture Text"), #selector(captureText), shortcut: .captureText,
+            String(localized: "Copy Text from Screen"), #selector(captureText), shortcut: .captureText,
             symbol: "text.viewfinder"
         ))
 
@@ -138,6 +147,7 @@ final class StatusItemController: NSObject {
             String(localized: "Fullscreen"), #selector(recordFullscreen), shortcut: .recordFullscreen,
             symbol: "display", spokenTitle: String(localized: "Record Fullscreen")
         ))
+        menu.addItem(recordingOptions.item)
 
         menu.addItem(.separator())
 
@@ -241,6 +251,7 @@ extension StatusItemController: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
         showActivity()
         showPinCount()
+        showRecordingOptions()
     }
 
     func menuWillOpen(_ menu: NSMenu) {
