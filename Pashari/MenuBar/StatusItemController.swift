@@ -42,8 +42,6 @@ final class StatusItemController: NSObject {
         guard let button = statusItem.button else { return }
         if isRecording {
             statusItem.menu = nil
-            // The menu bar draws template images in one colour and ignores contentTintColor;
-            // palette colours make the image a non-template one, so the red stays.
             button.image = NSImage(
                 systemSymbolName: "stop.circle.fill",
                 accessibilityDescription: String(localized: "Stop Recording")
@@ -65,7 +63,6 @@ final class StatusItemController: NSObject {
     private func showActivity() {
         let activity = captureCoordinator.blockingActivity
         if activity == nil, isMenuOpen, !activityItem.isHidden {
-            // Hiding the row would slide another item under the pointer.
             setActivityTitle(String(localized: "Ready to capture"))
             return
         }
@@ -76,7 +73,6 @@ final class StatusItemController: NSObject {
 
     private func setActivityTitle(_ title: String) {
         activityItem.title = title
-        // AppKit dims system colours in a disabled item, so the readable colour is spelled out.
         let color = NSColor(name: nil) { appearance in
             NSColor(white: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1 : 0, alpha: 0.85)
         }
@@ -161,7 +157,6 @@ final class StatusItemController: NSObject {
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
-        // Passing nil would also clear the ⌘ of a key equivalent set later.
         if let shortcut { item.setShortcut(for: shortcut) }
         setSymbol(symbol, on: item)
         if let spokenTitle { item.setAccessibilityTitle(spokenTitle) }
@@ -170,8 +165,6 @@ final class StatusItemController: NSObject {
 
     private func setSymbol(_ name: String, on item: NSMenuItem) {
         item.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
-        // macOS 27 hides menu images unless an item asks for its own to be visible.
-        // The Xcode 26 SDK does not know this property.
         #if compiler(>=6.4)
         if #available(macOS 27.0, *) { item.preferredImageVisibility = .visible }
         #endif

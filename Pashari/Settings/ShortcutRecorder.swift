@@ -1,9 +1,6 @@
 import KeyboardShortcuts
 import SwiftUI
 
-/// `KeyboardShortcuts.Recorder` with our own words in an empty field. The
-/// package says "Record Shortcut", which next to "Record Area" reads as
-/// recording a video.
 struct ShortcutRecorder: View {
     let title: LocalizedStringKey
     let name: KeyboardShortcuts.Name
@@ -44,10 +41,6 @@ private struct ShortcutField: NSViewRepresentable {
 }
 
 extension KeyboardShortcuts.RecorderCocoa {
-    /// Call on a new recorder, which still shows the package's words for an
-    /// empty field. The recorder puts them back each time recording ends, so
-    /// they are replaced for as long as the returned observation lives. The
-    /// "Press Shortcut" shown while recording stays.
     func replaceEmptyPlaceholder(with text: String) -> NSKeyValueObservation {
         let packageText = placeholderString
         return observe(\.placeholderString, options: .initial) { recorder, _ in

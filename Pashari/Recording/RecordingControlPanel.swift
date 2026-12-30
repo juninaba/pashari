@@ -110,7 +110,6 @@ final class RecordingControlPanel: NSPanel {
     }
 
     override func mouseExited(with event: NSEvent) {
-        // While the frame is adjusted, the overlay behind the panel sets the next cursor.
         if case .adjusting = status { return }
         NSCursor.arrow.set()
     }

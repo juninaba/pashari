@@ -122,8 +122,6 @@ enum Preferences {
         defaults.set(size.rawValue, forKey: annotationSizeKey)
     }
 
-    /// The folder may be gone, for example with the drive it is on: to save,
-    /// get it from `SaveFolder.resolve`.
     static func saveDirectory(in defaults: UserDefaults = .standard) -> URL {
         guard let path = defaults.string(forKey: saveDirectoryKey) else {
             return desktopDirectory

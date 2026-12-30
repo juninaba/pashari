@@ -6,8 +6,6 @@ import Testing
 
 @MainActor
 struct BlurPatchTests {
-    /// Black bars on white, as far apart as the stems of a letter that
-    /// fills `text`.
     private func stems(in text: CGRect, scale: CGFloat, cornerRadius: CGFloat = 0, opacity: CGFloat = 1) -> Screenshot {
         let context = CGContext(
             data: nil, width: Int(400 * scale), height: Int(240 * scale), bitsPerComponent: 8, bytesPerRow: 0,
@@ -27,7 +25,6 @@ struct BlurPatchTests {
         return Screenshot(image: context.makeImage()!, scale: scale, capturedAt: Date())
     }
 
-    /// How far the stems still stand out from the gaps on both sides.
     private func contrast(of screenshot: Screenshot, blurring rects: [CGRect], over text: CGRect) throws -> Int {
         let model = EditorModel(screenshot: screenshot)
         rects.forEach { model.add(.blur($0)) }

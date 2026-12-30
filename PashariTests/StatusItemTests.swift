@@ -30,7 +30,6 @@ struct StatusItemTests {
 
     @Test func theMenuOpensTheSaveFolder() throws {
         var openedFolders: [URL] = []
-        // nil when the folder is gone and the user picks no other.
         var saveDirectory: URL?
         let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
         let controller = StatusItemController(
@@ -186,7 +185,6 @@ struct StatusItemTests {
 
 @MainActor
 private final class MenuBar {
-    /// In menu order: five screenshot items, then three recording items.
     static let captureTitles = [
         String(localized: "Area"),
         String(localized: "Window"),

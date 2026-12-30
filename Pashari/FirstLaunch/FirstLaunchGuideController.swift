@@ -152,7 +152,6 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         hasNewThumbnail = false
         guard let window else { return }
         window.orderOut(nil)
-        // Without this, the window can still be on screen when the picture is taken.
         CATransaction.flush()
     }
 
@@ -173,7 +172,6 @@ final class FirstLaunchGuideController: NSObject, NSWindowDelegate {
         appDidActivate(app.bundleIdentifier, isOrdinary: app.activationPolicy == .regular)
     }
 
-    /// The password prompt in System Settings is not an ordinary app.
     func appDidActivate(_ bundleIdentifier: String?, isOrdinary: Bool) {
         if bundleIdentifier == SystemSettingsWindow.bundleIdentifier {
             if trip == .sent {

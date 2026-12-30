@@ -48,7 +48,6 @@ struct SettingsWindowTests {
         func cardBrightness() -> CGFloat? {
             guard let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return nil }
             content.cacheDisplay(in: content.bounds, to: bitmap)
-            // Between the edge of the tall Capture Shortcuts card and its rows.
             let scale = CGFloat(bitmap.pixelsWide) / content.bounds.width
             return bitmap.colorAt(x: Int(437 * scale), y: Int(200 * scale))?
                 .usingColorSpace(.sRGB)?.brightnessComponent
@@ -71,7 +70,6 @@ struct SettingsWindowTests {
         let window = NSWindow(contentRect: recorder.frame, styleMask: .titled, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView?.addSubview(recorder)
-        // Adding the recorder keeps it from taking focus for one turn.
         try await waitUntil { recorder.canBecomeKeyView }
 
         #expect(window.makeFirstResponder(recorder))

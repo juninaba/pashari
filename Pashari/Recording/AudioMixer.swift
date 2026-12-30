@@ -125,7 +125,6 @@ nonisolated final class AudioMixer {
         let deltaSeconds = Self.exactSecondsDifference(presentationTime, startTime)
         guard deltaSeconds.isFinite, deltaSeconds >= -600, deltaSeconds <= maxSeconds + 1 else { return }
 
-        // Clip before resampling so filter lookahead cannot mix in audio past the stop time.
         var remainingSeconds = Self.remainingDurationSeconds(
             limit: CMTime(value: maxFrames, timescale: Int32(Self.sampleRate)),
             presentationTime: presentationTime,

@@ -13,7 +13,6 @@ final class RecordingAreaView: SelectionOverlayView {
     var onMouseDragged: ((CGPoint) -> Void)?
     var onMouseUp: (() -> Void)?
     var onRecord: (() -> Void)?
-    // The key overlay gets mouse moves even while the pointer is over the control panel.
     var controlsCursor: (() -> NSCursor?)?
 
     private var pointer: CGPoint?

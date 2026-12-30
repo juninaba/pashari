@@ -21,7 +21,6 @@ struct PreferencesTests {
         #expect(Preferences.saveDirectory(in: defaults).path == folder.path)
     }
 
-    /// The folder is gone, or a file has taken its place.
     @Test(arguments: [false, true])
     func aChosenFolderThatIsNotAvailableIsNeverReplacedUnasked(byAFile: Bool) throws {
         let defaults = makeDefaults()
@@ -32,8 +31,6 @@ struct PreferencesTests {
         try FileManager.default.removeItem(at: folder)
         if byAFile { try Data("x".utf8).write(to: folder) }
 
-        // Cancelled: nowhere to save, and the choice stays for when the
-        // folder is back.
         var askedAbout: [String] = []
         #expect(SaveFolder.resolve(in: defaults) { askedAbout.append($0.path); return nil } == nil)
         #expect(askedAbout == [folder.path])

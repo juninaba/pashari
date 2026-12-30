@@ -163,7 +163,6 @@ enum TextRecognizer {
         case .fast:
             request.recognitionLevel = .fast
         case .detectedLanguage, .japanese:
-            // Japanese must come first, or Vision cannot read it at all.
             request.recognitionLanguages = ["ja-JP", "en-US"]
             request.automaticallyDetectsLanguage = model == .detectedLanguage
             request.usesLanguageCorrection = model == .detectedLanguage

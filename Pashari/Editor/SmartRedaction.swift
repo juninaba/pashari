@@ -137,7 +137,6 @@ private nonisolated struct SearchText {
         }
     }
 
-    /// `term` is folded for searching. `text` is what was read, for people to check.
     var source: (term: [Character], text: String)? {
         guard let sourceRange else { return nil }
         let first = positions[sourceRange.lowerBound]

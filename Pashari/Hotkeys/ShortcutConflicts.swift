@@ -21,7 +21,6 @@ final class ShortcutConflicts {
     ) {
         self.isTaken = isTaken
         self.openKeyboardSettings = openKeyboardSettings
-        // macOS does not announce changes to its shortcuts, so check on app switches.
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(refreshIfShown(_:)),
