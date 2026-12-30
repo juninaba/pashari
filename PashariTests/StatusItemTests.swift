@@ -183,37 +183,35 @@ struct StatusItemTests {
         #expect(bar.disabledTitles.isEmpty)
     }
 
-    @Test func theMenuUnpinsEverythingAndSaysHowMuch() throws {
+    @Test func theMenuUnpinsEverythingAndSaysHowMuch() async throws {
         let bar = try MenuBar()
         defer { bar.remove() }
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let storage = CaptureStorage(rootDirectory: root)
-        let pins = PinnedScreenshotController(storage: storage)
+        let pins = PinnedScreenshotController(storage: CaptureStorage(rootDirectory: root))
         var unpinned = 0
         pins.onUnpin = { _, _ in unpinned += 1 }
         bar.coordinator.pinController = pins
-        func pinTitle() -> String? {
-            bar.menu.delegate?.menuNeedsUpdate?(bar.menu)
-            return bar.visibleTitles.first { $0.contains(/\d/) }
-        }
-        func pin() {
-            let image = TestImages.make(width: 40, height: 20)
-            let screenshot = Screenshot(image: image, scale: 1, capturedAt: Date())
-            #expect(pins.show(PendingCapture(screenshot: screenshot, storage: storage)))
-        }
+        let index = try #require(bar.menu.items.firstIndex { $0.action == Selector(("unpinAll")) })
+        let item = bar.menu.items[index]
+        let screenshot = Screenshot(image: TestImages.make(width: 40, height: 20), scale: 1, capturedAt: Date())
+        func openMenu() { bar.menu.delegate?.menuNeedsUpdate?(bar.menu) }
 
-        #expect(pinTitle() == nil)
-        pin()
-        #expect(pinTitle() == String(localized: "Unpin 1 Screenshot"))
-        pin()
-        pin()
-        #expect(pinTitle() == String(localized: "Unpin All \(3) Screenshots"))
+        openMenu()
+        #expect(item.isHidden)
+        try await pins.show(screenshot)
+        openMenu()
+        #expect(!item.isHidden)
+        #expect(item.title == String(localized: "Unpin 1 Screenshot"))
+        try await pins.show(screenshot)
+        try await pins.show(screenshot)
+        openMenu()
+        #expect(item.title == String(localized: "Unpin All \(3) Screenshots"))
 
-        let index = try #require(bar.menu.items.firstIndex { $0.title == pinTitle() })
         bar.menu.performActionForItem(at: index)
         #expect(unpinned == 3)
-        #expect(pinTitle() == nil)
+        openMenu()
+        #expect(item.isHidden)
     }
 }
 
