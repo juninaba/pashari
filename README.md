@@ -281,8 +281,11 @@ scroll an area they overlap.
 
 ## Recording
 
-Choose a format and audio sources in **Settings → Recording** or on the
-**Record Area** bar. Pashari remembers them for all three recording modes.
+The row under **Recording → Fullscreen** in the camera menu shows what the
+next recording will use, such as **MP4 · Microphone On**. Open it to change
+the format and audio sources. They are also in **Settings → Recording** and
+on the **Record Area** bar. Pashari remembers them for all three recording
+modes.
 
 | Format | Picture | Sound |
 | --- | --- | --- |

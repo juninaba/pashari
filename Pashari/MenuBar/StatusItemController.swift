@@ -10,16 +10,19 @@ final class StatusItemController: NSObject {
     private var menu: NSMenu?
     private let activityItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let activitySeparator = NSMenuItem.separator()
+    private let recordingOptions: RecordingOptionsMenu
     private var isMenuOpen = false
 
     init(
         captureCoordinator: CaptureCoordinator,
         settingsWindowController: SettingsWindowController,
+        recordingOptions: RecordingOptionsMenu = RecordingOptionsMenu(),
         saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() },
         openFolder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
         self.captureCoordinator = captureCoordinator
         self.settingsWindowController = settingsWindowController
+        self.recordingOptions = recordingOptions
         self.saveDirectory = saveDirectory
         self.openFolder = openFolder
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -28,6 +31,7 @@ final class StatusItemController: NSObject {
         menu = makeMenu()
         menu?.delegate = self
         showActivity()
+        showRecordingOptions()
         showRecording(false)
         captureCoordinator.onRecordingChange = { [weak self] isRecording in
             self?.showRecording(isRecording)
@@ -72,6 +76,11 @@ final class StatusItemController: NSObject {
         setActivityTitle(activity?.title ?? "")
         activityItem.isHidden = activity == nil
         activitySeparator.isHidden = activity == nil
+    }
+
+    private func showRecordingOptions() {
+        recordingOptions.refresh()
+        setSymbol(recordingOptions.symbol, on: recordingOptions.item)
     }
 
     private func setActivityTitle(_ title: String) {
@@ -129,6 +138,7 @@ final class StatusItemController: NSObject {
             String(localized: "Fullscreen"), #selector(recordFullscreen), shortcut: .recordFullscreen,
             symbol: "display", spokenTitle: String(localized: "Record Fullscreen")
         ))
+        menu.addItem(recordingOptions.item)
 
         menu.addItem(.separator())
 
@@ -226,6 +236,7 @@ final class StatusItemController: NSObject {
 extension StatusItemController: NSMenuDelegate, NSMenuItemValidation {
     func menuNeedsUpdate(_ menu: NSMenu) {
         showActivity()
+        showRecordingOptions()
     }
 
     func menuWillOpen(_ menu: NSMenu) {

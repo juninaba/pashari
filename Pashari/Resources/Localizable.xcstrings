@@ -1,6 +1,46 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ · Microphone and System Audio On" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@・マイクとシステム音声オン"
+          }
+        }
+      }
+    },
+    "%@ · Microphone On" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@・マイクオン"
+          }
+        }
+      }
+    },
+    "%@ · No Audio" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@・音声なし"
+          }
+        }
+      }
+    },
+    "%@ · System Audio On" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@・システム音声オン"
+          }
+        }
+      }
+    },
     "%lld QR codes copied" : {
       "localizations" : {
         "ja" : {
@@ -107,6 +147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "矢印"
+          }
+        }
+      }
+    },
+    "Audio" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声"
           }
         }
       }
@@ -1311,6 +1361,16 @@
         }
       }
     },
+    "Recording options: %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "録画の設定：%@"
+          }
+        }
+      }
+    },
     "Recording Shortcuts" : {
       "localizations" : {
         "ja" : {
@@ -1632,6 +1692,16 @@
       }
     },
     "System audio" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム音声"
+          }
+        }
+      }
+    },
+    "System Audio" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
