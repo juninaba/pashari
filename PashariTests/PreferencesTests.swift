@@ -21,26 +21,26 @@ struct PreferencesTests {
         #expect(Preferences.saveDirectory(in: defaults).path == folder.path)
     }
 
-    @Test func aFolderThatNoLongerExistsFallsBackToTheDesktop() throws {
+    /// The folder is gone, or a file has taken its place.
+    @Test(arguments: [false, true])
+    func aChosenFolderThatIsNotAvailableIsNeverReplacedUnasked(byAFile: Bool) throws {
         let defaults = makeDefaults()
         let folder = try makeFolder()
+        let another = try makeFolder()
+        defer { for url in [folder, another] { try? FileManager.default.removeItem(at: url) } }
         Preferences.setSaveDirectory(folder, in: defaults)
-
         try FileManager.default.removeItem(at: folder)
+        if byAFile { try Data("x".utf8).write(to: folder) }
 
-        #expect(Preferences.saveDirectory(in: defaults).path == Preferences.desktopDirectory.path)
-    }
+        // Cancelled: nowhere to save, and the choice stays for when the
+        // folder is back.
+        var askedAbout: [String] = []
+        #expect(SaveFolder.resolve(in: defaults) { askedAbout.append($0.path); return nil } == nil)
+        #expect(askedAbout == [folder.path])
+        #expect(Preferences.saveDirectory(in: defaults).path == folder.path)
 
-    @Test func aFileIsNotAcceptedAsTheSaveFolder() throws {
-        let defaults = makeDefaults()
-        let folder = try makeFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appending(path: "not-a-folder.txt")
-        try Data("x".utf8).write(to: file)
-
-        Preferences.setSaveDirectory(file, in: defaults)
-
-        #expect(Preferences.saveDirectory(in: defaults).path == Preferences.desktopDirectory.path)
+        #expect(SaveFolder.resolve(in: defaults) { _ in another }?.path == another.path)
+        #expect(Preferences.saveDirectory(in: defaults).path == another.path)
     }
 
     @Test func savingWritesIntoTheChosenFolder() async throws {
@@ -54,10 +54,11 @@ struct PreferencesTests {
             capturedAt: Date()
         )
 
-        let url = try await ScreenshotWriter.save(
-            screenshot,
-            in: Preferences.saveDirectory(in: defaults)
-        )
+        let resolved = SaveFolder.resolve(in: defaults) { _ in
+            Issue.record("Asked for another folder")
+            return nil
+        }
+        let url = try await ScreenshotWriter.save(screenshot, in: try #require(resolved))
 
         #expect(url.deletingLastPathComponent().path == folder.path)
         #expect(FileManager.default.fileExists(atPath: url.path))
@@ -147,9 +148,10 @@ struct PreferencesTests {
         #expect(Preferences.recordingAudio(in: defaults) == RecordingAudio(systemAudio: false, microphone: true))
     }
 
-    @Test func settingsShowWhatChangedWhileTheyWereClosed() {
+    @Test func settingsShowWhatChangedWhileTheyWereClosed() throws {
         let system = FakeSettings()
-        system.saveDirectory = URL(filePath: "/Volumes/External/Screenshots")
+        let folder = try makeFolder()
+        system.saveDirectory = folder
         system.launchAtLogin = true
         system.recordingFormat = .mp4
         system.recordingAudio = RecordingAudio(systemAudio: true, microphone: false)
@@ -160,14 +162,16 @@ struct PreferencesTests {
             readRecordingAudio: { system.recordingAudio }
         )
         model.launchAtLoginError = "An earlier attempt failed"
+        #expect(model.isSaveDirectoryAvailable)
 
-        system.saveDirectory = Preferences.desktopDirectory
+        try FileManager.default.removeItem(at: folder)
         system.launchAtLogin = false
         system.recordingFormat = .gif
         system.recordingAudio = RecordingAudio(systemAudio: true, microphone: true)
         model.reload()
 
-        #expect(model.saveDirectory == Preferences.desktopDirectory)
+        #expect(model.saveDirectory == folder)
+        #expect(!model.isSaveDirectoryAvailable)
         #expect(!model.launchAtLogin)
         #expect(model.recordingFormat == .gif)
         #expect(model.recordingAudio == RecordingAudio(systemAudio: true, microphone: true))

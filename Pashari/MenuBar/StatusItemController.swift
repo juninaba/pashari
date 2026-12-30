@@ -5,6 +5,7 @@ final class StatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private let captureCoordinator: CaptureCoordinator
     private let settingsWindowController: SettingsWindowController
+    private let saveDirectory: @MainActor () -> URL?
     private let openFolder: @MainActor (URL) -> Void
     private var menu: NSMenu?
     private let activityItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -14,10 +15,12 @@ final class StatusItemController: NSObject {
     init(
         captureCoordinator: CaptureCoordinator,
         settingsWindowController: SettingsWindowController,
+        saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() },
         openFolder: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     ) {
         self.captureCoordinator = captureCoordinator
         self.settingsWindowController = settingsWindowController
+        self.saveDirectory = saveDirectory
         self.openFolder = openFolder
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -187,7 +190,8 @@ final class StatusItemController: NSObject {
     }
 
     @objc private func openSaveFolder() {
-        openFolder(Preferences.saveDirectory())
+        guard let folder = saveDirectory() else { return }
+        openFolder(folder)
     }
 
     @objc private func showSettings() {

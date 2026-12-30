@@ -261,6 +261,16 @@
         }
       }
     },
+    "Choose Folder…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダを選択…"
+          }
+        }
+      }
+    },
     "Choose the folder Pashari saves screenshots and recordings to." : {
       "localizations" : {
         "ja" : {
@@ -997,6 +1007,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pashariの設定"
+          }
+        }
+      }
+    },
+    "Pashari could not find the folder %@. Choose another folder, or cancel and try again once it is back. Unsaved captures are kept." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ「%@」が見つかりません。別のフォルダを選ぶか、キャンセルして、フォルダが使える状態に戻ってからもう一度お試しください。未保存のキャプチャはそのまま残ります。"
           }
         }
       }
@@ -1781,6 +1801,16 @@
         }
       }
     },
+    "The save folder is not available" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存先のフォルダを使用できません"
+          }
+        }
+      }
+    },
     "The screenshot could not be converted to PNG." : {
       "localizations" : {
         "ja" : {
@@ -1877,6 +1907,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "録画するウインドウが見つかりませんでした。"
+          }
+        }
+      }
+    },
+    "This folder is not available. Reconnect its drive or choose another folder." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このフォルダは現在使用できません。ドライブを接続し直すか、別のフォルダを選んでください。"
           }
         }
       }

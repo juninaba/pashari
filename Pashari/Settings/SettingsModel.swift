@@ -4,7 +4,8 @@ import Observation
 @Observable
 final class SettingsModel {
     var launchAtLogin: Bool
-    var saveDirectory: URL
+    private(set) var saveDirectory: URL
+    private(set) var isSaveDirectoryAvailable: Bool
     var shutterSound = Preferences.shutterSound()
     var playsCutoutSound = Preferences.playsCutoutSound()
     var appearance = Preferences.appearance()
@@ -29,17 +30,24 @@ final class SettingsModel {
         self.readRecordingFormat = readRecordingFormat
         self.readRecordingAudio = readRecordingAudio
         launchAtLogin = readLaunchAtLogin()
-        saveDirectory = readSaveDirectory()
+        let saveDirectory = readSaveDirectory()
+        self.saveDirectory = saveDirectory
+        isSaveDirectoryAvailable = SaveFolder.isAvailable(saveDirectory)
         recordingFormat = readRecordingFormat()
         recordingAudio = readRecordingAudio()
     }
 
     func reload() {
         launchAtLogin = readLaunchAtLogin()
-        saveDirectory = readSaveDirectory()
+        reloadSaveDirectory()
         recordingFormat = readRecordingFormat()
         recordingAudio = readRecordingAudio()
         launchAtLoginError = nil
+    }
+
+    func reloadSaveDirectory() {
+        saveDirectory = readSaveDirectory()
+        isSaveDirectoryAvailable = SaveFolder.isAvailable(saveDirectory)
     }
 
     func reloadRecordingFormat() {

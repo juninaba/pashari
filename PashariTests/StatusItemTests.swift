@@ -30,10 +30,13 @@ struct StatusItemTests {
 
     @Test func theMenuOpensTheSaveFolder() throws {
         var openedFolders: [URL] = []
+        // nil when the folder is gone and the user picks no other.
+        var saveDirectory: URL?
         let coordinator = CaptureCoordinator(thumbnailController: ThumbnailController(), ensurePermission: { false })
         let controller = StatusItemController(
             captureCoordinator: coordinator,
             settingsWindowController: SettingsWindowController(),
+            saveDirectory: { saveDirectory },
             openFolder: { openedFolders.append($0) }
         )
         let statusItem = try #require(Mirror(reflecting: controller).descendant("statusItem") as? NSStatusItem)
@@ -42,8 +45,12 @@ struct StatusItemTests {
         let item = try #require(menu.item(withTitle: String(localized: "Open Save Folder")))
 
         menu.performActionForItem(at: menu.index(of: item))
+        #expect(openedFolders.isEmpty)
 
-        #expect(openedFolders.map(\.path) == [Preferences.saveDirectory().path])
+        let folder = URL(filePath: "/Volumes/External/Screenshots")
+        saveDirectory = folder
+        menu.performActionForItem(at: menu.index(of: item))
+        #expect(openedFolders == [folder])
     }
 
     @Test func whileRecordingTheIconIsAStopButtonInsteadOfTheMenu() throws {

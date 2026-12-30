@@ -22,6 +22,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             self, selector: #selector(recordingAudioDidChange(_:)),
             name: Preferences.recordingAudioDidChangeNotification, object: nil
         )
+        // A save can ask for another folder while Settings is open.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(saveDirectoryDidChange(_:)),
+            name: Preferences.saveDirectoryDidChangeNotification, object: nil
+        )
     }
 
     @objc private func recordingFormatDidChange(_ notification: Notification) {
@@ -30,6 +35,22 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     @objc private func recordingAudioDidChange(_ notification: Notification) {
         model.reloadRecordingAudio()
+    }
+
+    @objc private func saveDirectoryDidChange(_ notification: Notification) {
+        reloadSaveDirectory()
+    }
+
+    /// The drive with the save folder on it can come or go while Settings is
+    /// open behind other windows.
+    func windowDidBecomeKey(_ notification: Notification) {
+        reloadSaveDirectory()
+    }
+
+    private func reloadSaveDirectory() {
+        let wasAvailable = model.isSaveDirectoryAvailable
+        model.reloadSaveDirectory()
+        if model.isSaveDirectoryAvailable != wasAvailable { fitToScreen() }
     }
 
     func show() {
@@ -69,6 +90,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowDidChangeScreen(_ notification: Notification) {
+        fitToScreen()
+    }
+
+    private func fitToScreen() {
         guard let window, window.isVisible, let screen = window.screen else { return }
         Self.fit(window, in: screen.visibleFrame)
     }
@@ -86,6 +111,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     static func fit(_ window: NSWindow, in visibleFrame: CGRect?) {
         guard let contentView = window.contentView else { return }
+        // Takes in a line that has just come or gone, such as the warning
+        // about the save folder: the size below would be the old one.
+        contentView.layoutSubtreeIfNeeded()
         let originalFrame = window.frame
         var size = contentView.fittingSize
         if let visibleFrame {

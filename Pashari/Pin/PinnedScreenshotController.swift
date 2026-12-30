@@ -22,7 +22,7 @@ final class PinnedScreenshotController: NSObject {
     }
 
     private let storage: CaptureStorage
-    private let saveDirectory: @MainActor () -> URL
+    private let saveDirectory: @MainActor () -> URL?
     private let showError: @MainActor (Error, String) -> Void
     private let pasteboard: NSPasteboard
     private var pins: [Pin] = []
@@ -37,7 +37,7 @@ final class PinnedScreenshotController: NSObject {
 
     init(
         storage: CaptureStorage,
-        saveDirectory: @escaping @MainActor () -> URL = { Preferences.saveDirectory() },
+        saveDirectory: @escaping @MainActor () -> URL? = { SaveFolder.resolve() },
         showError: @escaping @MainActor (Error, String) -> Void = { ErrorAlert.show($0, title: $1) },
         pasteboard: NSPasteboard = .general
     ) {
@@ -168,9 +168,10 @@ final class PinnedScreenshotController: NSObject {
     }
 
     private func save(_ pin: Pin) {
+        guard !pin.busy, let directory = saveDirectory() else { return }
         perform(String(localized: "The screenshot could not be saved"), on: pin) {
             let file = try await pin.capture.file()
-            _ = try await ScreenshotWriter.write(file.data, in: self.saveDirectory(), named: file.url.lastPathComponent)
+            _ = try await ScreenshotWriter.write(file.data, in: directory, named: file.url.lastPathComponent)
             self.markDelivered(pin)
         }
     }

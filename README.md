@@ -99,7 +99,8 @@ captured. Recordings appear on the display under the pointer when you stop.
 
 - **Copy** puts a full-resolution PNG or the recording file on the clipboard.
   Paste a copied recording before quitting Pashari.
-- **Save** writes to the Desktop or the [folder you choose](#settings).
+- **Save** writes to the Desktop or the [folder you choose](#settings). If
+  that folder is missing, Pashari asks for another one and keeps the capture.
 - **Double-click** the photo to annotate a screenshot or play a recording.
   In the middle of the column the pointer is on the buttons, so click
   **Annotate** or **Play** there.
@@ -329,7 +330,9 @@ Pashari from Spotlight or Finder to bring up Settings.
 - **Save Location** sets the destination for screenshots and recordings. Choose
   **Open Save Folder** from the camera menu to see them in Finder. Names
   like `pashari-20260728-bnan.png` encode the date and time so files sort
-  in capture order.
+  in capture order. If the folder you chose is missing, for example because
+  its drive is not connected, Pashari never saves to another place on its
+  own. It asks you to choose again.
 - **Sounds** turns on the **Film camera** shutter sound or a sound for when a
   background has been removed. Both are off by default.
 - **Recording** sets the format and audio.
