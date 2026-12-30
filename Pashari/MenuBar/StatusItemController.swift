@@ -39,10 +39,12 @@ final class StatusItemController: NSObject {
         guard let button = statusItem.button else { return }
         if isRecording {
             statusItem.menu = nil
+            // The menu bar draws template images in one colour and ignores contentTintColor;
+            // palette colours make the image a non-template one, so the red stays.
             button.image = NSImage(
-                systemSymbolName: "stop.circle",
+                systemSymbolName: "stop.circle.fill",
                 accessibilityDescription: String(localized: "Stop Recording")
-            )
+            )?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.white, .systemRed]))
             button.toolTip = String(localized: "Stop Recording")
             button.target = self
             button.action = #selector(stopRecording)

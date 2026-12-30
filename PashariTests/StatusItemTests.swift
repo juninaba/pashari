@@ -63,10 +63,13 @@ struct StatusItemTests {
         #expect(statusItem.menu == nil)
         #expect(statusItem.button?.action == NSSelectorFromString("stopRecording"))
         #expect(statusItem.button?.image?.accessibilityDescription == String(localized: "Stop Recording"))
+        #expect(statusItem.button?.toolTip == String(localized: "Stop Recording"))
+        #expect(statusItem.button?.image?.isTemplate == false, "The menu bar would draw a template without its red")
 
         coordinator.onRecordingChange?(false)
         #expect(statusItem.menu === menu)
         #expect(statusItem.button?.action == nil)
+        #expect(statusItem.button?.image?.isTemplate == true)
     }
 
     @Test func whileTextIsReadTheMenuGreysOutCapturesAndSaysWhy() async throws {

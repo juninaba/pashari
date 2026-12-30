@@ -304,8 +304,8 @@ keeps its original dimensions and ends when you close the window.
 
 Use your apps as usual. The recording includes the pointer and leaves out
 Pashari's controls, thumbnails and sounds. The bar shows elapsed time and
-file size. Click **Stop** on the bar, click the stop icon in the menu bar
-or press the same shortcut again. Recordings stop automatically after
+file size. Click **Stop** on the bar, click the red stop icon in the menu
+bar or press the same shortcut again. Recordings stop automatically after
 **five minutes**.
 
 ### Trim and share
