@@ -7,6 +7,9 @@ final class StatusItemController: NSObject {
     private let settingsWindowController: SettingsWindowController
     private let openFolder: @MainActor (URL) -> Void
     private var menu: NSMenu?
+    private let activityItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let activitySeparator = NSMenuItem.separator()
+    private var isMenuOpen = false
 
     init(
         captureCoordinator: CaptureCoordinator,
@@ -20,9 +23,15 @@ final class StatusItemController: NSObject {
         super.init()
 
         menu = makeMenu()
+        menu?.delegate = self
+        showActivity()
         showRecording(false)
         captureCoordinator.onRecordingChange = { [weak self] isRecording in
             self?.showRecording(isRecording)
+        }
+        captureCoordinator.onActivityChange = { [weak self] in
+            self?.showActivity()
+            self?.menu?.update()
         }
     }
 
@@ -48,8 +57,35 @@ final class StatusItemController: NSObject {
         }
     }
 
+    private func showActivity() {
+        let activity = captureCoordinator.blockingActivity
+        if activity == nil, isMenuOpen, !activityItem.isHidden {
+            // Hiding the row would slide another item under the pointer.
+            setActivityTitle(String(localized: "Ready to capture"))
+            return
+        }
+        setActivityTitle(activity?.title ?? "")
+        activityItem.isHidden = activity == nil
+        activitySeparator.isHidden = activity == nil
+    }
+
+    private func setActivityTitle(_ title: String) {
+        activityItem.title = title
+        // AppKit dims system colours in a disabled item, so the readable colour is spelled out.
+        let color = NSColor(name: nil) { appearance in
+            NSColor(white: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1 : 0, alpha: 0.85)
+        }
+        activityItem.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: color]
+        )
+    }
+
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
+
+        menu.addItem(activityItem)
+        menu.addItem(activitySeparator)
 
         menu.addItem(
             makeItem(String(localized: "Capture Area"), #selector(captureArea), shortcut: .captureArea)
@@ -154,5 +190,35 @@ final class StatusItemController: NSObject {
 
     @objc private func showSettings() {
         settingsWindowController.show()
+    }
+}
+
+extension StatusItemController: NSMenuDelegate, NSMenuItemValidation {
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        showActivity()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        isMenuOpen = true
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        isMenuOpen = false
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(captureArea), #selector(captureWindow), #selector(captureFullscreen),
+            #selector(captureScrollingArea), #selector(captureText):
+            captureCoordinator.canCapture
+        case #selector(recordArea):
+            captureCoordinator.canRecordArea
+        case #selector(recordWindow):
+            captureCoordinator.canRecordWindow
+        case #selector(recordFullscreen):
+            captureCoordinator.canRecordFullscreen
+        default:
+            true
+        }
     }
 }
