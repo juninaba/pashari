@@ -143,7 +143,6 @@ struct EditorToolbarView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(review.title)
                     .font(.headline)
-                    // Keeps both the start of the text and the count.
                     .truncationMode(.middle)
                     .help(review.title)
                 Text(detail)

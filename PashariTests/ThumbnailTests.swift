@@ -660,7 +660,6 @@ struct ThumbnailControllerTests {
 
         chosen = destination
         card.onSave?()
-        // Already saving: a second click must not ask for a folder again.
         card.onSave?()
         for _ in 0..<200 where controller.hasPendingCaptures {
             try await Task.sleep(for: .milliseconds(10))
@@ -1644,7 +1643,6 @@ struct ThumbnailControllerTests {
             RunLoop.main.add(timer, forMode: .common)
             defer { timer.invalidate() }
             if type == .leftMouseDown {
-                // Ensure a regressed button click exits its tracking loop instead of hanging.
                 NSApp.postEvent(try #require(NSEvent.mouseEvent(
                     with: .leftMouseUp,
                     location: panel.convertPoint(toScreen: point),

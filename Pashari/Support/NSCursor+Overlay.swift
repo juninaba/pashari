@@ -1,7 +1,6 @@
 import AppKit
 
 extension NSCursor {
-    // On macOS 26, inactive panels need custom cursors to replace the arrow.
     static let overlayArrow: NSCursor = overlayCopy(of: .arrow)
     static let overlayPointingHand: NSCursor = overlayCopy(of: .pointingHand)
     static let overlayCrosshair: NSCursor = overlayCopy(of: .crosshair)

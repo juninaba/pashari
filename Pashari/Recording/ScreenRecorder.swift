@@ -20,7 +20,6 @@ nonisolated final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelega
     private let onStart: @Sendable () -> Void
     private let onFailure: @Sendable (Error) -> Void
 
-    // On `queue`.
     private let writer: RecordingWriter
     private var activeStreamID: ObjectIdentifier?
     private var hasStarted = false

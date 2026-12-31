@@ -12,7 +12,7 @@ drag it straight into a message.
 https://github.com/user-attachments/assets/e247c8db-09fd-493d-b854-e1939cccd578
 
 
-[Capture a long page](#scroll-capture) in one PNG, [copy text](#text-capture)
+[Capture a long page](#scroll-capture) in one PNG, [copy text](#copying-text)
 from an image, or [mark up a screenshot](#annotating-screenshots) and
 [pin it](#pinning-screenshots) above your work. You can also
 [record a walkthrough](#recording) as an MP4 or a looping GIF.
@@ -55,7 +55,7 @@ and reopen Pashari.
 
 Screenshots and recordings wait in the [thumbnail pile](#thumbnails)
 until you decide what to keep. If you only need the words on screen,
-[Capture Text](#text-capture) sends them straight to the clipboard.
+[Copy Text from Screen](#copying-text) sends them straight to the clipboard.
 
 ### Capture shortcuts
 
@@ -70,7 +70,7 @@ can assign or change shortcuts there.
 | Capture Window | Screenshot → Window | ⇧⌘3 | Click a window to capture it on its own. |
 | Capture Fullscreen | Screenshot → Fullscreen | ⇧⌘4 | Capture the display under the pointer. |
 | [Capture Scrolling Area](#scroll-capture) | Screenshot → Scrolling Area | — | Select a region and scroll to make one tall screenshot. |
-| [Capture Text](#text-capture) | Screenshot → Capture Text | — | Drag over text or a QR code to copy it to the clipboard. |
+| [Copy Text from Screen](#copying-text) | Screenshot → Copy Text from Screen | — | Drag over text or a QR code to copy it to the clipboard. |
 | [Record Area](#recording) | Recording → Area | — | Draw or adjust a frame, then click Record. |
 | [Record Window](#recording) | Recording → Window | — | Click a window to start recording it. |
 | [Record Fullscreen](#recording) | Recording → Fullscreen | — | Record the display under the pointer immediately. |
@@ -152,18 +152,18 @@ image to the pile or click **Save** to keep it on disk.
 Capture ends automatically when the image would exceed 30,000 pixels in
 height, or sooner for very wide selections.
 
-### Text capture
+### Copying text
 
 Pashari reads English and Japanese on your Mac and copies plain text.
 
-- **On screen**, choose **Capture Text** and drag over the words you want.
+- **On screen**, choose **Copy Text from Screen** and drag over the words you want.
 - **In a screenshot**, right-click or Control-click its thumbnail and choose
   **Copy Text**. This also works for scroll captures and leaves the thumbnail open.
 
 A message at the top of the screen confirms the result. Paste with ⌘V.
 
-**Capture Text** also reads QR codes, such as one in a shared screen or a
-video. Pashari copies the contents of the codes it reads, one per line,
+**Copy Text from Screen** also reads QR codes on a shared screen or in
+a video. Pashari copies the contents of the codes it reads, one per line,
 and skips duplicates and surrounding text. If the only result is a
 supported HTTP or HTTPS address, the message shows it with an **Open**
 button. Other addresses are copied without the button. Pashari never
@@ -291,8 +291,11 @@ scroll an area they overlap.
 
 ## Recording
 
-Choose a format and audio sources in **Settings → Recording** or on the
-**Record Area** bar. Pashari remembers them for all three recording modes.
+The row under **Recording → Fullscreen** in the camera menu shows what the
+next recording will use, such as **MP4 · Microphone On**. Open it to change
+the format and audio sources. They are also in **Settings → Recording** and
+on the **Record Area** bar. Pashari remembers them for all three recording
+modes.
 
 | Format | Picture | Sound |
 | --- | --- | --- |

@@ -202,8 +202,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         context.setLineWidth(1 / zoomScale)
         context.stroke(frame)
 
-        // Dots on the picture's own edge move in, or half of them would be
-        // cut off, but not past where the frame can be grabbed.
         let radius = (Annotation.handleDiameter + Annotation.handleLineWidth) / 2 / zoomScale
         let room = visible.insetBy(dx: min(radius, frame.width / 4), dy: min(radius, frame.height / 4))
         let handles = Annotation(shape: .rectangle(frame), color: .white, size: .small).handles(magnification: zoomScale)
@@ -221,8 +219,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         return true
     })
 
-    /// Drawn here, not by AnnotationRenderer: exports use that too, and a
-    /// redaction in an export must never be see-through.
     private func drawSeeThroughRedaction(_ rect: CGRect, in context: CGContext) {
         let unit = 1 / zoomScale
         context.saveGState()
@@ -924,7 +920,6 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private func commitText() {
         guard let textView, let origin = textOrigin else { return }
         let editingID = model.editingTextID
-        // Removing the text view calls commitText() again.
         self.textView = nil
         textOrigin = nil
         stopObservingTypingUndo()

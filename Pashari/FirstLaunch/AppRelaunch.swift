@@ -6,13 +6,11 @@ enum AppRelaunch {
     static func quitAndReopen() {
         isWanted = true
         NSApp.terminate(nil)
-        // Only reached if the user cancels quitting.
         isWanted = false
     }
 
     static func reopenIfWanted() {
         guard isWanted else { return }
-        // A second Pashari would share the shortcuts, so wait until this one is gone.
         let helper = Process()
         helper.executableURL = URL(fileURLWithPath: "/bin/sh")
         helper.arguments = [

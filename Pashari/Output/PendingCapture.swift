@@ -198,7 +198,6 @@ final class PendingCapture {
     }
 
     private static func hasPNGEnd(at url: URL) throws -> Bool {
-        // ImageIO can decode a partially written PNG and still report success.
         let endChunk = Data([0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82])
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }

@@ -35,14 +35,11 @@ enum QRCodeReader {
             let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
             let host = parts.encodedHost, !host.isEmpty, !host.contains("%"), host.count <= maximumHostLength,
             !isReadAsAnotherAddress(host),
-            // `user` is also nil when its escapes are not valid UTF-8.
             parts.percentEncodedUser == nil, parts.percentEncodedPassword == nil
         else { return nil }
         return url
     }
 
-    /// Browsers take a host for an IP address if its last part is a number,
-    /// also in base 8 or 16 or with fewer parts: 010.0.0.1 opens 8.0.0.1.
     private nonisolated static func isReadAsAnotherAddress(_ host: String) -> Bool {
         let endsInNumber = "(^|\\.)([0-9]+|0[xX][0-9a-fA-F]*)\\.?$"
         let plainAddress = "^((0|[1-9][0-9]*)(\\.|$)){4}$"

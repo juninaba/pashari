@@ -107,7 +107,6 @@ nonisolated final class ScrollRecorder: NSObject, SCStreamOutput, SCStreamDelega
     private let onProgress: @Sendable (Progress) -> Void
     private let onFailure: @Sendable (Error) -> Void
 
-    // On `queue`.
     private var stitcher: ScrollStitcher
     private var colorSpace: CGColorSpace?
     private var progressTracker: ProgressTracker

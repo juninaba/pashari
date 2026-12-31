@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Sits in the title bar, beside the window buttons.
 struct SettingsHeader: View {
     private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
 
@@ -14,7 +13,6 @@ struct SettingsHeader: View {
                 .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                // VoiceOver already reads this as the window's title.
                 Text("Pashari Settings")
                     .font(.system(size: 13, weight: .semibold))
                     .accessibilityHidden(true)

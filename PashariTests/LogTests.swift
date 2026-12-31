@@ -12,7 +12,6 @@ struct LogTests {
             NSLocalizedDescriptionKey: "No file at \(file.path)",
         ])
 
-        // The user still sees the path in the alert.
         #expect(captureError.localizedDescription.contains(file.path))
         #expect(captureError.logCode.wholeMatch(of: /Pashari\.CaptureError \d+/) != nil)
         #expect(systemError.logCode == "NSCocoaErrorDomain 260")
