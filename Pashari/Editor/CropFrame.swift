@@ -25,7 +25,6 @@ struct CropDrag {
         let reach = reach / magnification
         guard frame.insetBy(dx: -reach, dy: -reach).contains(point) else { return nil }
 
-        // A small frame keeps room in its middle to be moved by.
         let reachX = min(reach, frame.width / 4)
         let reachY = min(reach, frame.height / 4)
         let left = point.x <= frame.minX + reachX

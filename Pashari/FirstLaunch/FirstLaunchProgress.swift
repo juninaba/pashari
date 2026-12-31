@@ -9,8 +9,6 @@ enum FirstLaunchStep: String, CaseIterable {
 struct FirstLaunchProgress {
     private static let key = "firstLaunchGuide"
     private static let finished = "finished"
-    /// Every version saves this on its first launch, so it marks existing users.
-    /// Read it before Hotkeys registers, which saves it too.
     private static let savedSinceTheFirstVersion = "KeyboardShortcuts_captureArea"
 
     private let defaults: UserDefaults

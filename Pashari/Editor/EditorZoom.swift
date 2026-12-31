@@ -14,8 +14,6 @@ final class EditorZoom {
         guard event.type == .keyDown, event.modifierFlags.contains(.command),
               event.modifierFlags.isDisjoint(with: [.control, .option])
         else { return nil }
-        // + needs Shift on both US and Japanese keyboards, where it is on
-        // different keys. The same key counts without Shift too.
         if KeyLetter.types("+", event) { return .zoomIn }
         if KeyLetter.types("-", event) { return .zoomOut }
         if KeyLetter.types("0", event) { return .fit }
@@ -37,8 +35,6 @@ final class EditorZoom {
         scrollView.setMagnification(new, centeredAt: CGPoint(x: shown.midX, y: shown.midY))
     }
 
-    /// Returns whether the event was used up. A gesture zooms or scrolls as
-    /// a whole, also when ⌘ is pressed or let go while it is still rolling.
     func scroll(with event: NSEvent) -> Bool {
         let isWheel = event.phase.isEmpty && event.momentumPhase.isEmpty
         if isWheel || !event.phase.isDisjoint(with: [.mayBegin, .began]) {

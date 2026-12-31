@@ -1,6 +1,5 @@
 import CoreImage
 
-/// The blurred pixels for one blur mark, or for several that touch.
 struct BlurPatch {
     let rect: CGRect
     let image: CGImage
@@ -8,8 +7,6 @@ struct BlurPatch {
 
     private static let joiningDistance: CGFloat = 4
 
-    /// Marks that touch count as one, so a heading covered in thin strips
-    /// is blurred for the height of the heading, not of each strip.
     static func rects(for annotations: [Annotation]) -> [CGRect] {
         var groups: [CGRect] = []
         for annotation in annotations {
@@ -30,14 +27,10 @@ struct BlurPatch {
         !group.insetBy(dx: -joiningDistance, dy: -joiningDistance).intersection(rect).isNull
     }
 
-    /// In points. Covered text is at most as tall as the mark, and stays
-    /// readable unless the blur grows with it.
     static func sigma(for rect: CGRect) -> CGFloat {
         10 + rect.height * 0.7
     }
 
-    /// Exactly the pixels an export blurs. One more would let the colour of
-    /// a neighbour spread over the whole patch.
     static func pixels(under rect: CGRect, in screenshot: Screenshot) -> CGRect {
         let scale = screenshot.scale
         return CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale)
@@ -55,10 +48,8 @@ struct BlurPatch {
         guard !pixels.isEmpty else { return nil }
         let source = CGRect(x: pixels.minX, y: height - pixels.maxY, width: pixels.width, height: pixels.height)
 
-        // The margin leaves no gap at the edges when zoomed out.
         let extent = source.insetBy(dx: -16, dy: -16).intersection(input.extent)
 
-        // Core Image is slow and inexact with a large sigma: blur a small copy.
         let sigma = sigma(for: rect) * scale
         let reduction = min(16 / sigma, 1)
         let shrink = CGAffineTransform(scaleX: reduction, y: reduction)
@@ -68,13 +59,9 @@ struct BlurPatch {
             .transformed(by: shrink, highQualityDownsample: true)
             .applyingGaussianBlur(sigma: Double(sigma * reduction))
             .unpremultiplyingAlpha()
-            // Before enlarging: an image Core Image knows to be opaque draws
-            // several times slower when it is a long scroll capture.
             .settingAlphaOne(in: extent.applying(shrink).insetBy(dx: -4, dy: -4))
             .transformed(by: shrink.inverted())
             .cropped(to: extent)
-        // Only in a cutout: in a translucent window the transparency has the
-        // shape of the text, and bringing it back would show the text.
         if screenshot.isCutout {
             output = output.applyingFilter("CISourceInCompositing", parameters: [kCIInputBackgroundImageKey: input])
         }

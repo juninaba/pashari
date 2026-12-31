@@ -181,8 +181,6 @@ final class EditorModel {
         apply(document)
     }
 
-    /// Copy, Save, Pin, closing and choosing another tool confirm the frame
-    /// too. What it leaves out may be there to be hidden, and looks gone.
     func applyPendingCrop() {
         guard let rect = pendingCrop else { return }
         pendingCrop = nil

@@ -507,7 +507,6 @@ struct RecordingPlayerTests {
 
         player.trim(to: CMTimeRange(start: CMTime(value: 300, timescale: 600), end: CMTime(value: 600, timescale: 600)))
 
-        // No folder to save to, and the user cancels choosing one.
         player.saveDocument(nil)
         #expect(!player.model.isBusy)
         #expect(player.model.canUndo)

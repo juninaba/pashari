@@ -1,4 +1,3 @@
-// CGPath never changes, but this SDK does not mark it Sendable.
 @preconcurrency import CoreGraphics
 import Vision
 

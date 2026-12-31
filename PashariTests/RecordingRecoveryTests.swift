@@ -378,9 +378,7 @@ struct RecordingRecoveryTests {
         let mp4 = try await writeRecordingAndReleaseRun(root: root, end: 1.5)
         let original = try Data(contentsOf: mp4)
         let folder = mp4.deletingLastPathComponent()
-        // Stopped before the finished cut took the recording's place.
         try FileManager.default.copyItem(at: mp4, to: folder.appending(path: "trimming-\(UUID().uuidString).mp4"))
-        // Stopped while AVFoundation was still writing the cut.
         let unfinished = "trimming-\(UUID().uuidString).mp4"
         try Data().write(to: folder.appending(path: unfinished))
         try Data("partial".utf8).write(to: folder.appending(path: unfinished + ".sb-0b220e3e-St5Ded"))

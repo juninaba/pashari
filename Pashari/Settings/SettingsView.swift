@@ -49,8 +49,6 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        // Matches the shortcut fields, which are capsules from macOS 26. Earlier
-        // versions ignore it and round the corners of every control alike.
         .buttonBorderShape(.capsule)
         .labeledContentStyle(SettingsRowStyle())
     }
@@ -241,7 +239,6 @@ struct SettingsView: View {
 
     private func chooseSaveDirectory() {
         guard let folder = SaveFolder.choose(startingAt: model.saveDirectory) else { return }
-        // `SettingsWindowController` hears of the change and reloads the model.
         Preferences.setSaveDirectory(folder)
     }
 
@@ -308,8 +305,6 @@ private struct SettingsSwitch: View {
     }
 
     var body: some View {
-        // A switch lays itself out as a LabeledContent, so the style also gives
-        // the row its padding.
         Toggle(title, isOn: $isOn)
             .toggleStyle(.switch)
             .controlSize(.small)
@@ -318,8 +313,6 @@ private struct SettingsSwitch: View {
     }
 }
 
-/// The system draws the track of a switch that is off so faintly that it nearly
-/// vanishes on the card, so a darker one lies behind it.
 private struct SettingsSwitchRowStyle: LabeledContentStyle {
     private static let track = Color(nsColor: EditorStyle.dynamic(
         light: NSColor(srgbRed: 158 / 255, green: 154 / 255, blue: 146 / 255, alpha: 1),

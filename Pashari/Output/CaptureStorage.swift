@@ -84,8 +84,6 @@ final class CaptureStorage {
         let manager = FileManager.default
         let capture = file.deletingLastPathComponent()
         try clearAmbiguousDropMarker(in: capture)
-        // Refuse to move a file across runs if a failed deduplication left a
-        // hard-linked twin in the interrupted run, so hard links never span locks.
         guard linkCount(of: file) == 1 else {
             throw CocoaError(.fileWriteNoPermission)
         }
@@ -191,7 +189,6 @@ final class CaptureStorage {
     func discard(_ file: URL) throws {
         let capture = file.deletingLastPathComponent()
         try clearAmbiguousDropMarker(in: capture)
-        // Deleting the GIF first could leave its source MP4 recoverable after a crash.
         try removeSiblingMP4(of: file)
         try FileManager.default.removeItem(at: file)
         removeGIFFormatMarker(in: capture)
@@ -484,8 +481,7 @@ final class CaptureStorage {
         }
     }
 
-    /// Cleans up what a GIF conversion or a trim that was cut short left
-    /// beside the recording. Only call this while holding the run's lock.
+    /// Only call this while holding the run's lock.
     private func removeInterruptedTempFiles(in capture: URL) {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: capture, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
@@ -504,7 +500,6 @@ final class CaptureStorage {
                 Log.thumbnail.error("Could not clean up an interrupted conversion or trim")
             }
         }
-        // Earlier builds discarded the recording but left its trim behind.
         removeEmptyCaptureDirectory(capture)
     }
 

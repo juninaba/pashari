@@ -28,7 +28,6 @@ final class OverlayPanel: NSPanel {
         worksWhenModal = true
         isReleasedWhenClosed = false
         acceptsMouseMovedEvents = true
-        // Without this explicit setting, clicks on transparent areas pass through.
         ignoresMouseEvents = false
     }
 

@@ -22,7 +22,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             self, selector: #selector(recordingAudioDidChange(_:)),
             name: Preferences.recordingAudioDidChangeNotification, object: nil
         )
-        // A save can ask for another folder while Settings is open.
         NotificationCenter.default.addObserver(
             self, selector: #selector(saveDirectoryDidChange(_:)),
             name: Preferences.saveDirectoryDidChangeNotification, object: nil
@@ -41,8 +40,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         reloadSaveDirectory()
     }
 
-    /// The drive with the save folder on it can come or go while Settings is
-    /// open behind other windows.
     func windowDidBecomeKey(_ notification: Notification) {
         reloadSaveDirectory()
     }
@@ -98,8 +95,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         Self.fit(window, in: screen.visibleFrame)
     }
 
-    /// AppKit keeps a title bar accessory clear of the window buttons, and
-    /// lets it move the window like the rest of the title bar.
     static func addHeader(to window: NSWindow) {
         let header = NSHostingView(rootView: SettingsHeader())
         header.frame.size = header.fittingSize
@@ -111,8 +106,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     static func fit(_ window: NSWindow, in visibleFrame: CGRect?) {
         guard let contentView = window.contentView else { return }
-        // Takes in a line that has just come or gone, such as the warning
-        // about the save folder: the size below would be the old one.
         contentView.layoutSubtreeIfNeeded()
         let originalFrame = window.frame
         var size = contentView.fittingSize

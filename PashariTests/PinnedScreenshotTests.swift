@@ -380,7 +380,6 @@ struct PinnedScreenshotTests {
         try #require(condition())
     }
 
-    /// The save folder, or nil for a user who cancels choosing one.
     private final class Folder {
         var url: URL?
 

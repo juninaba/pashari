@@ -21,9 +21,6 @@ enum RecordingFiles {
         url.deletingLastPathComponent().appending(path: "trimming-\(UUID().uuidString).mp4")
     }
 
-    /// Whether a trim made the file with this name: the cut itself, or the
-    /// media AVFoundation keeps next to it until the cut is whole, as in
-    /// "trimming-<UUID>.mp4.sb-0b220e3e-St5Ded".
     nonisolated static func isTrimTempFile(named name: String) -> Bool {
         name.wholeMatch(
             of: /trimming-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}\.mp4(\.sb-[0-9A-Za-z-]+)?/

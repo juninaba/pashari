@@ -8,8 +8,6 @@ enum AnnotationRenderer {
         in context: CGContext
     ) {
         let bounds = CGRect(origin: .zero, size: screenshot.pointSize)
-        // Blurs replace the original pixels: drawn over them, a blur that is
-        // not opaque, as in a window with round corners, would let them through.
         var laterBlurs: [CGRect] = annotations.reversed().compactMap { annotation in
             guard case .blur(let rect) = annotation.shape, blurPatches.contains(where: { $0.covers(rect) })
             else { return nil }
@@ -172,8 +170,6 @@ enum AnnotationRenderer {
         return path
     }
 
-    /// Exclude earlier redactions so a blur never uncovers them, and any
-    /// later blurs that supply the same pixels.
     static func blurArea(_ rect: CGRect, outside exclusions: [CGRect]) -> CGPath {
         let excluded = CGMutablePath()
         excluded.addRects(exclusions)

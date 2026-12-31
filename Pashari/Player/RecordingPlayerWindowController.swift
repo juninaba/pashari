@@ -170,7 +170,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
             guard Clipboard.copy(fileURL: copied, to: pasteboard) else {
                 throw CaptureError.cannotWriteClipboard
             }
-            // Crash recovery prefers a GIF over its source MP4.
             if copied != gifURL { try? FileManager.default.removeItem(at: gifURL) }
             storage.recordDelivery(of: copied)
             CaptureStorage.setPendingGIF(false, in: folder)
@@ -195,7 +194,6 @@ final class RecordingPlayerWindowController: NSObject, NSWindowDelegate, NSMenuI
                 }
             }
         }
-        // Mark the export as delivered first so crash recovery only offers the source.
         storage.recordDelivery(of: delivered)
         if isGIF { CaptureStorage.setPendingGIF(true, in: folder) }
         model.exportKind = isGIF ? .convertingToGIF : .trimming
