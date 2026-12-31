@@ -23,6 +23,9 @@ from an image, or [mark up a screenshot](#annotating-screenshots) and
 Pashari requires macOS 14 or later. It's in early development, so you may
 see features here that haven't shipped yet.
 
+The app runs on macOS 13 Ventura or later. Building it from source also needs
+[XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
 1. Download the `.dmg` or `.zip` from the [latest release][release].
    Open the disk image or unzip the archive, then drag Pashari to Applications.
 2. Open Pashari. Releases are signed ad hoc and aren't notarized by Apple.
