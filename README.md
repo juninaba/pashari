@@ -12,7 +12,6 @@ drag it straight into a message.
 https://github.com/user-attachments/assets/48fbf163-80ed-4c2e-86e2-37b053bd7a95
 
 
-
 [Capture a long page](#scroll-capture) in one PNG, [copy text](#copying-text)
 from an image, or [mark up a screenshot](#annotating-screenshots) and
 [pin it](#pinning-screenshots) above your work. You can also
@@ -347,14 +346,18 @@ Choose **Settings** from the camera menu. If the icon is hidden, reopen
 Pashari from Spotlight or Finder. If the first-launch guide appears,
 finish or close it, then reopen Pashari to see Settings.
 
-| Column | Section | What you can change |
-| --- | --- | --- |
-| Left | **General** | Launch at login and choose System, Light or Dark appearance. |
-| Left | **Save Location** | Choose a folder for screenshots and recordings. |
-| Left | **Sounds** | Turn on the **Film camera** shutter sound or the background removal sound. Both are off by default. Click ▶ next to **Film camera** to hear it again. |
-| Left | **Recording** | Choose MP4 or GIF and set the [audio sources](#recording) for MP4. |
-| Right | **Capture Shortcuts** | Assign keys to the five [screenshot and text commands](#capture-shortcuts). |
-| Right | **Recording Shortcuts** | Assign keys to record an area, a window or a full display. |
+<p align="center">
+  <img src="docs/images/settings.png" width="840" alt="Pashari Settings. General, Save Location, Sounds and Recording are on the left, with the Film camera sound, MP4 and system audio turned on. The five capture shortcuts and three recording shortcuts are on the right.">
+</p>
+
+| Section | What you can change |
+| --- | --- |
+| **General** | Launch at login and choose System, Light or Dark appearance. |
+| **Save Location** | Choose a folder for screenshots and recordings. |
+| **Sounds** | Turn on the **Film camera** shutter sound or the background removal sound. Both are off by default. Click ▶ next to **Film camera** to hear it again. |
+| **Recording** | Choose MP4 or GIF and set the [audio sources](#recording) for MP4. |
+| **Capture Shortcuts** | Assign keys to the five [screenshot and text commands](#capture-shortcuts). |
+| **Recording Shortcuts** | Assign keys to record an area, a window or a full display. |
 
 Choose **Open Save Folder** from the camera menu to see your captures in
 Finder. Names like `pashari-20260728-bnan.png` encode the date and time so
