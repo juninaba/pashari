@@ -138,7 +138,7 @@ a recording also restarts any interrupted GIF conversion.
    footers appear once.
 2. Wait for the bar to prompt you, then scroll down. The bar shows the size
    in points and previews the last part added. If Pashari loses your place,
-   scroll back a little and continue more slowly.
+   the border turns yellow. Scroll back a little and continue more slowly.
 3. Click **Done** or press Return to finish. Escape cancels. If you clicked
    another app, click the bar to give it keyboard focus again.
 
