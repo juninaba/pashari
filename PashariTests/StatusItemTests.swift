@@ -219,7 +219,6 @@ struct StatusItemTests {
         #expect(bar.menu.items.firstIndex(of: bar.options.item)
             == bar.menu.items.firstIndex { $0.action == NSSelectorFromString("recordFullscreen") }.map { $0 + 1 })
 
-        // Changed outside the menu, as in Settings or on the Record Area bar.
         let cases: [(systemAudio: Bool, microphone: Bool, title: String)] = [
             (false, false, String(localized: "\("MP4") · No Audio")),
             (false, true, String(localized: "\("MP4") · Microphone On")),
@@ -248,7 +247,6 @@ struct StatusItemTests {
         #expect(bar.checkedOptions == ["GIF"])
         #expect(bar.disabledOptions == [String(localized: "System Audio"), String(localized: "Microphone")])
 
-        // The choice of sources is kept for the next MP4.
         try bar.choose("MP4")
         #expect(bar.checkedOptions == ["MP4", String(localized: "Microphone")])
         #expect(bar.disabledOptions.isEmpty)
@@ -271,7 +269,6 @@ struct StatusItemTests {
         bar.open()
         #expect(bar.checkedOptions == ["MP4", String(localized: "System Audio"), microphone])
 
-        // Turning it off needs no permission: a third request would crash.
         try bar.choose(microphone)
         #expect(bar.checkedOptions == ["MP4", String(localized: "System Audio")])
     }
@@ -300,7 +297,6 @@ private final class MenuBar {
     let coordinator: CaptureCoordinator
     let menu: NSMenu
     let options: RecordingOptionsMenu
-    /// Not the real preferences of whoever runs the tests.
     let defaults: UserDefaults
     private let controller: StatusItemController
     private let statusItem: NSStatusItem
@@ -338,7 +334,6 @@ private final class MenuBar {
         (options.item.submenu?.items ?? []).filter { !$0.isSeparatorItem && !$0.isSectionHeader }
     }
 
-    /// What AppKit does before it shows the menu.
     func open() {
         menu.delegate?.menuNeedsUpdate?(menu)
         options.item.submenu?.update()

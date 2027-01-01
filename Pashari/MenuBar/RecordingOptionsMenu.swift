@@ -1,8 +1,5 @@
 import AppKit
 
-/// Names the format and audio of the next recording. Window and fullscreen
-/// recordings start without showing them anywhere else. The submenu changes
-/// the same preferences as Settings and the Record Area bar.
 final class RecordingOptionsMenu: NSObject, NSMenuItemValidation {
     let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let defaults: UserDefaults
@@ -44,7 +41,6 @@ final class RecordingOptionsMenu: NSObject, NSMenuItemValidation {
 
     private var format: RecordingFormat { Preferences.recordingFormat(in: defaults) }
 
-    /// What will really be recorded: a GIF is silent, whatever sources are stored.
     private var audio: RecordingAudio {
         format.supportsAudio ? Preferences.recordingAudio(in: defaults) : .none
     }

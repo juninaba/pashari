@@ -230,7 +230,6 @@ final class PinnedScreenshotController: NSObject {
 
     func unpinAll() {
         for pin in pins {
-            // A pin still being copied or saved goes once it is known whether that worked.
             if pin.busy { pin.unpinsWhenIdle = true } else { unpin(pin) }
         }
     }

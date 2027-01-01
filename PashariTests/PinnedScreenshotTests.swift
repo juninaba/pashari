@@ -91,7 +91,6 @@ struct PinnedScreenshotTests {
 
         fixture.pins.unpinAll()
 
-        // The copy and the editor finish with their pins first.
         #expect(fixture.pins.panels.count == 2)
         try await waitFor { fixture.pins.panels.isEmpty }
         #expect(opened == 1)
