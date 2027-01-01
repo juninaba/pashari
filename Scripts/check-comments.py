@@ -8,9 +8,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ALLOWED = ROOT / "Scripts/allowed-comments.txt"
 HASH_SUFFIXES = {".sh", ".py", ".yml", ".yaml"}
 
-STRING_START = re.compile(r'(#*)("""|")')
-EXTENDED_REGEX = re.compile(r"(#+)/.*?/\1", re.DOTALL)
+STRING_START = re.compile(r'(#*)("""(?=\n)|")')
+EXTENDED_REGEX = re.compile(r"(#+)/(?:\\.|[^\\])*?/\1", re.DOTALL)
 BARE_REGEX = re.compile(r"/(?![\s/*])(?:\\.|[^\\/\n])+/")
+BEFORE_REGEX = re.compile(r"(?:^|[(=,:\[{!&|?;~]|\b(?:return|in|try|case))[ \t]*$")
 BLOCK_MARK = re.compile(r"/\*|\*/")
 
 
@@ -26,8 +27,8 @@ def block_comment_end(text, start):
 def regex_literal(text, i):
     if text[i] == "#":
         return EXTENDED_REGEX.match(text, i)
-    before = text[:i].rstrip(" \t")[-1:]
-    return BARE_REGEX.match(text, i) if before in set("(=,:[{!&|?;~\n") else None
+    line_start = text.rfind("\n", 0, i) + 1
+    return BARE_REGEX.match(text, i) if BEFORE_REGEX.search(text[line_start:i]) else None
 
 
 def swift_comments(text):
