@@ -271,6 +271,7 @@ struct ScrollRecorderTests {
                 panel.isVisible && (panel.contentView as? RecordedAreaOverlayView)?.area == page.area
             }
         )
+        defer { overlay.onCancel?() }
         let notice = try #require(overlay.contentView?.subviews.compactMap { $0 as? LostNoticeView }.first)
         #expect(overlay.ignoresMouseEvents)
         #expect(!notice.isShown)
