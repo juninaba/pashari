@@ -172,7 +172,7 @@ final class ScrollCaptureSession {
         overlay.onCancel = { [weak self] in self?.end(.interrupted) }
         overlay.orderFrontRegardless()
         self.overlay = overlay
-        lostNotice = LostNotice(view: lostNoticeView, barFrame: { [weak self] in self?.controls?.frame })
+        lostNotice = LostNotice(view: lostNoticeView)
 
         let controls = ScrollCaptureControlPanel()
         controls.onDone = { [weak self] in self?.end(.done) }
@@ -187,6 +187,7 @@ final class ScrollCaptureSession {
         controls.orderFrontRegardless()
         controls.makeKey()
         self.controls = controls
+        lostNoticeView.bar = controls
 
         spaceObserver = SpaceChangeObserver { [weak self] in
             self?.controls?.makeKey()

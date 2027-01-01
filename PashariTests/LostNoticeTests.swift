@@ -180,6 +180,26 @@ struct LostNoticeTests {
         #expect(!frame.intersects(bar))
     }
 
+    @Test func theLabelMakesWayWhenTheBarIsMovedOverIt() {
+        func makeWindow(_ frame: CGRect) -> NSWindow {
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let overlay = makeWindow(bounds)
+        let view = LostNoticeView(frame: bounds, area: bounds, topInset: 0)
+        overlay.contentView = view
+        let bar = makeWindow(CGRect(x: 300, y: 12, width: 400, height: 158))
+        view.bar = bar
+        view.show()
+        #expect(view.labelFrame.minY == 12)
+
+        bar.setFrameOrigin(CGPoint(x: 300, y: 800 - 5 - 158))
+
+        #expect(view.labelFrame.minY == 175)
+        withExtendedLifetime(overlay) {}
+    }
+
     private func labelFrame(for area: CGRect, avoiding bar: CGRect? = nil) -> CGRect {
         LostNoticeView.labelFrame(ofSize: labelSize, for: area, in: bounds, avoiding: bar)
     }

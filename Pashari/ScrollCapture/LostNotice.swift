@@ -31,18 +31,15 @@ struct LostNoticeTiming {
 
 final class LostNotice {
     private let view: LostNoticeView
-    private let barFrame: () -> CGRect?
     private let announce: @MainActor (String) -> Void
     private var timing = LostNoticeTiming()
     private var timer: Task<Void, Never>?
 
     init(
         view: LostNoticeView,
-        barFrame: @escaping () -> CGRect? = { nil },
         announce: @escaping @MainActor (String) -> Void = LostNotice.announceToVoiceOver
     ) {
         self.view = view
-        self.barFrame = barFrame
         self.announce = announce
     }
 
@@ -60,7 +57,7 @@ final class LostNotice {
         stop()
         if timing.isShown != view.isShown {
             if timing.isShown {
-                view.show(avoiding: barFrame())
+                view.show()
                 announce(String(localized: "Scroll back a little, then more slowly"))
             } else {
                 view.hide()
@@ -94,6 +91,18 @@ final class LostNoticeView: NSView {
     private(set) var isShown = false
     var labelFrame: CGRect { label.frame }
 
+    /// The user can move the bar at any time. The label keeps clear of it.
+    weak var bar: NSWindow? {
+        didSet {
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(placeLabel),
+                name: NSWindow.didMoveNotification,
+                object: bar
+            )
+        }
+    }
+
     private let area: CGRect
     private let topInset: CGFloat
     private let border = NSView()
@@ -123,17 +132,21 @@ final class LostNoticeView: NSView {
 
     override var isFlipped: Bool { true }
 
-    func show(avoiding barFrameOnScreen: CGRect?) {
+    func show() {
         isShown = true
-        let bar = barFrameOnScreen.flatMap { frame in
-            window.map { convert($0.convertFromScreen(frame), from: nil) }
+        placeLabel()
+        isHidden = false
+        fade(to: 1)
+    }
+
+    @objc private func placeLabel() {
+        let barFrame = bar.flatMap { bar in
+            window.map { convert($0.convertFromScreen(bar.frame), from: nil) }
         }
         var room = bounds
         room.origin.y += topInset
         room.size.height -= topInset
-        label.frame = Self.labelFrame(ofSize: label.fittingSize, for: area, in: room, avoiding: bar)
-        isHidden = false
-        fade(to: 1)
+        label.frame = Self.labelFrame(ofSize: label.fittingSize, for: area, in: room, avoiding: barFrame)
     }
 
     func hide() {
@@ -160,8 +173,8 @@ final class LostNoticeView: NSView {
     }
 
     /// Inside the area at the top, unless the label would cover much of a small
-    /// area. Then it goes over or under the area. It is never behind the bar,
-    /// which the user can move. Coordinates run downwards.
+    /// area. Then it goes over or under the area. It is never behind the bar.
+    /// Coordinates run downwards.
     static func labelFrame(
         ofSize size: CGSize,
         for area: CGRect,
