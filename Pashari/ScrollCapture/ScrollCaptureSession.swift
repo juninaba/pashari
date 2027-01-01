@@ -12,6 +12,7 @@ final class ScrollCaptureSession {
 
     private var overlay: OverlayPanel?
     private var controls: ScrollCaptureControlPanel?
+    private var lostNotice: LostNotice?
     private var spaceObserver: SpaceChangeObserver?
     private var recorder: ScrollRecorder?
     private var areaSize = CGSize.zero
@@ -130,6 +131,7 @@ final class ScrollCaptureSession {
             preview: progress.preview,
             scale: recorder.scale
         )
+        lostNotice?.update(isLost: progress.isLost)
         if progress.isFull {
             Log.capture.info("Scroll capture reached the height limit")
             end(.done)
@@ -140,6 +142,7 @@ final class ScrollCaptureSession {
         guard self.ending == nil else { return }
         self.ending = ending
         pendingProgress.withLock { $0 = nil }
+        lostNotice?.stop()
         controls?.disableButtons()
         continuation?.resume(returning: ending)
         continuation = nil
@@ -155,13 +158,21 @@ final class ScrollCaptureSession {
     private func show(_ area: CGRect, on screen: NSScreen, areaOnScreen: CGRect) {
         let overlay = OverlayPanel(screen: screen)
         overlay.ignoresMouseEvents = true
-        overlay.contentView = RecordedAreaOverlayView(
+        let areaView = RecordedAreaOverlayView(
             frame: CGRect(origin: .zero, size: screen.frame.size),
             area: area
         )
+        let lostNoticeView = LostNoticeView(
+            frame: areaView.bounds,
+            area: area,
+            topInset: screen.safeAreaInsets.top
+        )
+        areaView.addSubview(lostNoticeView)
+        overlay.contentView = areaView
         overlay.onCancel = { [weak self] in self?.end(.interrupted) }
         overlay.orderFrontRegardless()
         self.overlay = overlay
+        lostNotice = LostNotice(view: lostNoticeView)
 
         let controls = ScrollCaptureControlPanel()
         controls.onDone = { [weak self] in self?.end(.done) }
@@ -176,6 +187,7 @@ final class ScrollCaptureSession {
         controls.orderFrontRegardless()
         controls.makeKey()
         self.controls = controls
+        lostNoticeView.bar = controls
 
         spaceObserver = SpaceChangeObserver { [weak self] in
             self?.controls?.makeKey()
@@ -185,6 +197,8 @@ final class ScrollCaptureSession {
     private func hide() {
         spaceObserver?.stop()
         spaceObserver = nil
+        lostNotice?.stop()
+        lostNotice = nil
         overlay?.orderOut(nil)
         overlay = nil
         controls?.orderOut(nil)

@@ -1551,6 +1551,16 @@
         }
       }
     },
+    "Scroll back a little" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "少し戻してください"
+          }
+        }
+      }
+    },
     "Scroll back a little, then more slowly" : {
       "localizations" : {
         "ja" : {

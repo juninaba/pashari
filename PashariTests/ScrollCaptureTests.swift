@@ -255,6 +255,73 @@ struct ScrollRecorderTests {
         #expect(frame.size == screenshot.pointSize)
     }
 
+    @Test func theAreaSaysThatTheContentWasLostWithoutLeavingATraceInThePicture() async throws {
+        let page = try await ScrollingPage.show()
+        defer { page.close() }
+        let screen = try #require(page.window.screen)
+        let frozen = FrozenScreen(
+            screen: screen,
+            screenshot: Screenshot(image: TestImages.make(width: 4, height: 4), scale: 1, capturedAt: Date())
+        )
+        let capture = Task { try await ScrollCaptureSession().run(AreaSelection(frozen: frozen, rect: page.area)) }
+
+        try await waitForTheBar(saying: String(localized: "Scroll to capture more"))
+        let overlay = try #require(
+            NSApp.windows.compactMap { $0 as? OverlayPanel }.first { panel in
+                panel.isVisible && (panel.contentView as? RecordedAreaOverlayView)?.area == page.area
+            }
+        )
+        defer { overlay.onCancel?() }
+        let notice = try #require(overlay.contentView?.subviews.compactMap { $0 as? LostNoticeView }.first)
+        #expect(overlay.ignoresMouseEvents)
+        #expect(!notice.isShown)
+
+        page.scroll(to: 40)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!notice.isShown)
+        page.scroll(to: 40 + ScrollingPage.visibleHeight + 100)
+        try await wait(until: notice.isShown)
+        #expect(page.area.contains(notice.labelFrame))
+        try await Task.sleep(for: .milliseconds(300))
+        let configuration = SCStreamConfiguration()
+        configuration.sourceRect = page.area
+        configuration.width = Int(page.area.width)
+        configuration.height = Int(page.area.height)
+        let recorded = try await SCScreenshotManager.captureImage(
+            contentFilter: ScreenCapturer.recordingFilter(for: screen),
+            configuration: configuration
+        )
+        #expect(!hasYellow(recorded), "The page has no yellow of its own")
+        page.scroll(to: 80)
+        try await wait(until: !notice.isShown)
+
+        let bar = try #require(
+            NSApp.windows.compactMap { $0 as? ScrollCaptureControlPanel }.first { $0.isVisible }
+        )
+        bar.onDone?()
+        let image = try #require(try await capture.value).image
+        #expect(image.height == Int((page.area.height + 80) * screen.backingScaleFactor))
+        #expect(!hasYellow(image))
+    }
+
+    private func hasYellow(_ image: CGImage) -> Bool {
+        let pixel = TestImages.pixelReader(for: image)
+        return (0..<image.height).contains { y in
+            (0..<image.width).contains { x in
+                let color = pixel(x, y)
+                return color.red > 200 && color.green > 150 && color.blue < 60
+            }
+        }
+    }
+
+    private func wait(until condition: @autoclosure () -> Bool) async throws {
+        for _ in 0..<100 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        Issue.record("The notice did not change")
+    }
+
     private func waitForTheBar(saying text: String) async throws {
         for _ in 0..<100 {
             let bars = NSApp.windows.compactMap { $0 as? ScrollCaptureControlPanel }.filter(\.isVisible)
