@@ -44,7 +44,7 @@ Recording**, then quit and reopen Pashari.
 <details>
 <summary>Updating Pashari or restoring screen recording access</summary>
 
-Check your version under the title in **Settings**. Each release has a
+Check your version in the **Settings** title bar. Each release has a
 different signature, so macOS may ask for permission again after an update.
 If capture stops working, remove Pashari with the − button under **Screen
 & System Audio Recording**. Try a capture again, grant access, then quit
@@ -77,6 +77,7 @@ can assign or change shortcuts there.
 | [Record Fullscreen](#recording) | Recording → Fullscreen | — | Record the display under the pointer immediately. |
 
 Press Escape or right-click to cancel while selecting an area or window.
+If a capture command is greyed out, check the top of the menu to see why.
 
 macOS uses ⇧⌘3 and ⇧⌘4 for its own screenshots. [Settings](#settings) marks
 the keys that are still turned on there. Click **Open Keyboard Settings** to
@@ -101,7 +102,9 @@ Each display has its own pile. Screenshots appear on the display you
 captured. Recordings appear on the display under the pointer when you stop.
 
 - **Copy** puts a full-resolution PNG or the recording file on the clipboard.
-  Paste a copied recording before quitting Pashari.
+  If you copy something else while Pashari is preparing the file, the
+  newer copy stays on the clipboard. Paste a copied recording before
+  quitting Pashari.
 - **Save** writes to the Desktop or the [folder you choose](#settings). If
   that folder is missing, Pashari asks for another one and keeps the capture.
 - **Double-click** the photo to annotate a screenshot or play a recording.
@@ -129,6 +132,11 @@ session's files. After an interruption, the next launch offers to restore
 remaining captures to the pile, discard them or decide later. Restoring
 a recording also restarts any interrupted GIF conversion.
 
+When you open the editor from a thumbnail, Pashari removes the screenshot's
+working file. If Pashari quits unexpectedly while you edit, you may lose
+the screenshot along with your changes. Press ⌘W to return the edited
+image to the pile or click **Save** to keep it on disk.
+
 </details>
 
 ### Scroll capture
@@ -155,10 +163,12 @@ Pashari reads English and Japanese on your Mac and copies plain text.
 
 A message at the top of the screen confirms the result. Paste with ⌘V.
 
-**Copy Text from Screen** also reads QR codes, such as one in a shared screen or a
-video. If the area contains any, Pashari copies what they hold instead of
-the text around them. When a single code holds a web address, the message
-shows it with an **Open** button. Pashari never opens a link by itself.
+**Copy Text from Screen** also reads QR codes on a shared screen or in
+a video. Pashari copies the contents of the codes it reads, one per line,
+and skips duplicates and surrounding text. If the only result is a
+supported HTTP or HTTPS address, the message shows it with an **Open**
+button. Other addresses are copied without the button. Pashari never
+opens a link by itself.
 
 ### Annotating screenshots
 
@@ -334,30 +344,31 @@ duration to appear. If conversion fails, click Copy or Save to try again.
 ## Settings
 
 Choose **Settings** from the camera menu. If the icon is hidden, reopen
-Pashari from Spotlight or Finder to bring up Settings.
+Pashari from Spotlight or Finder. If the first-launch guide appears,
+finish or close it, then reopen Pashari to see Settings.
 
-- **General** lets you launch at login and choose System, Light or Dark
-  appearance.
-- **Save Location** sets the destination for screenshots and recordings. Choose
-  **Open Save Folder** from the camera menu to see them in Finder. Names
-  like `pashari-20260728-bnan.png` encode the date and time so files sort
-  in capture order. If the folder you chose is missing, for example because
-  its drive is not connected, Pashari never saves to another place on its
-  own. It asks you to choose again.
-- **Sounds** turns on the **Film camera** shutter sound or a sound for when a
-  background has been removed. Both are off by default.
-- **Recording** sets the format and audio.
-- **Capture Shortcuts** and **Recording Shortcuts** let you assign keys to any
-  of the [capture commands](#capture-shortcuts).
+| Column | Section | What you can change |
+| --- | --- | --- |
+| Left | **General** | Launch at login and choose System, Light or Dark appearance. |
+| Left | **Save Location** | Choose a folder for screenshots and recordings. |
+| Left | **Sounds** | Turn on the **Film camera** shutter sound or the background removal sound. Both are off by default. Click ▶ next to **Film camera** to hear it again. |
+| Left | **Recording** | Choose MP4 or GIF and set the [audio sources](#recording) for MP4. |
+| Right | **Capture Shortcuts** | Assign keys to the five [screenshot and text commands](#capture-shortcuts). |
+| Right | **Recording Shortcuts** | Assign keys to record an area, a window or a full display. |
 
-<p align="center">
-  <img src="docs/images/settings.png" width="840" alt="Pashari Settings. General and Recording are on the left, with MP4 selected, system audio on and the microphone off. The eight capture shortcuts are on the right.">
-</p>
+Choose **Open Save Folder** from the camera menu to see your captures in
+Finder. Names like `pashari-20260728-bnan.png` encode the date and time so
+files sort in capture order. If the folder is missing, for example because
+its drive is disconnected, Pashari asks you to choose a folder before
+saving. It never switches folders on its own.
 
 ## Building
 
 Pashari is written in Swift. To build from source, use Xcode 26 or later
 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+GitHub Actions uses Xcode 27.2 for [tests](.github/workflows/ci.yml) and
+[release builds](.github/workflows/release.yml).
+
 Generate the Xcode project from `project.yml` in the repository root.
 
 ```sh
