@@ -24,7 +24,8 @@ version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/C
 # --norsrc prevents ._ files from breaking the app's signature after extraction.
 ditto -c -k --norsrc --keepParent "$app" "$out/Pashari-$version.zip"
 
-python3 -m venv build/dmgbuild
+# dmgbuild needs Python 3.11 or later.
+python3 -m venv --clear build/dmgbuild
 build/dmgbuild/bin/pip install --quiet --require-hashes --requirement Scripts/dmg/requirements.txt
 build/dmgbuild/bin/dmgbuild --settings Scripts/dmg/settings.py -D app="$app" Pashari "$out/Pashari-$version.dmg"
 
