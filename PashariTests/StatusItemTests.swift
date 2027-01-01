@@ -182,6 +182,37 @@ struct StatusItemTests {
         #expect(bar.disabledTitles.isEmpty)
     }
 
+    @Test func theMenuUnpinsEverythingAndSaysHowMuch() async throws {
+        let bar = try MenuBar()
+        defer { bar.remove() }
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pins = PinnedScreenshotController(storage: CaptureStorage(rootDirectory: root))
+        var unpinned = 0
+        pins.onUnpin = { _, _ in unpinned += 1 }
+        bar.coordinator.pinController = pins
+        let index = try #require(bar.menu.items.firstIndex { $0.action == Selector(("unpinAll")) })
+        let item = bar.menu.items[index]
+        let screenshot = Screenshot(image: TestImages.make(width: 40, height: 20), scale: 1, capturedAt: Date())
+        func openMenu() { bar.menu.delegate?.menuNeedsUpdate?(bar.menu) }
+
+        openMenu()
+        #expect(item.isHidden)
+        try await pins.show(screenshot)
+        openMenu()
+        #expect(!item.isHidden)
+        #expect(item.title == String(localized: "Unpin 1 Screenshot"))
+        try await pins.show(screenshot)
+        try await pins.show(screenshot)
+        openMenu()
+        #expect(item.title == String(localized: "Unpin All \(3) Screenshots"))
+
+        bar.menu.performActionForItem(at: index)
+        #expect(unpinned == 3)
+        openMenu()
+        #expect(item.isHidden)
+    }
+
     @Test func theMenuNamesTheFormatAndAudioOfTheNextRecording() throws {
         let bar = try MenuBar()
         defer { bar.remove() }

@@ -11,6 +11,7 @@ final class PinnedScreenshotController: NSObject {
         var delivered = false
         var dropped = false
         var busy = false
+        var unpinsWhenIdle = false
         var previewPixelSize = 0
         var previewTask: Task<Void, Never>?
 
@@ -217,12 +218,20 @@ final class PinnedScreenshotController: NSObject {
             defer {
                 pin.busy = false
                 pin.panel.setActionsEnabled(true)
+                if pin.unpinsWhenIdle, pins.contains(where: { $0 === pin }) { unpin(pin) }
             }
             do {
                 try await action()
             } catch {
                 showError(error, errorTitle)
             }
+        }
+    }
+
+    func unpinAll() {
+        for pin in pins {
+            // A pin still being copied or saved goes once it is known whether that worked.
+            if pin.busy { pin.unpinsWhenIdle = true } else { unpin(pin) }
         }
     }
 
