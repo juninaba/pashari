@@ -1,0 +1,5 @@
+.github/workflows/ci.yml: # Vision cannot load its Neural Engine models here. TextLayoutTests still runs.
+Pashari/Output/CaptureStorage.swift: /// Only call this while holding the run's lock.
+Pashari/Recording/RecordingWriter.swift: // Callers must serialize access to each writer.
+Scripts/package-release.sh: # --norsrc prevents ._ files from breaking the app's signature after extraction.
+project.yml: # The hosted app starts up during tests. Keep its recovery away from the user's files.
