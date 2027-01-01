@@ -301,6 +301,7 @@ struct ScrollRecorderTests {
         bar.onDone?()
         let image = try #require(try await capture.value).image
         #expect(image.height == Int((page.area.height + 80) * screen.backingScaleFactor))
+        #expect(!hasYellow(image))
     }
 
     private func hasYellow(_ image: CGImage) -> Bool {

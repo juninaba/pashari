@@ -96,7 +96,7 @@ final class LostNoticeView: NSView {
         didSet {
             NotificationCenter.default.addObserver(
                 self,
-                selector: #selector(placeLabel),
+                selector: #selector(barDidMove(_:)),
                 name: NSWindow.didMoveNotification,
                 object: bar
             )
@@ -139,7 +139,11 @@ final class LostNoticeView: NSView {
         fade(to: 1)
     }
 
-    @objc private func placeLabel() {
+    @objc private func barDidMove(_ notification: Notification) {
+        placeLabel()
+    }
+
+    private func placeLabel() {
         let barFrame = bar.flatMap { bar in
             window.map { convert($0.convertFromScreen(bar.frame), from: nil) }
         }
@@ -243,6 +247,7 @@ private final class LostNoticeLabel: NSView {
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             stack.heightAnchor.constraint(equalToConstant: Self.height),
         ])
+        frame.size = fittingSize
     }
 
     @available(*, unavailable)
