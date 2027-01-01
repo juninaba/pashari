@@ -617,7 +617,7 @@ struct ScrollStitcherTests {
     }
 }
 
-private struct Document {
+struct Document {
     var rows: [[UInt8]]
 
     var width: Int { rows[0].count / 4 }

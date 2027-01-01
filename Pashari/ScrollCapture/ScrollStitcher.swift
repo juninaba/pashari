@@ -65,6 +65,14 @@ nonisolated struct ScrollStitcher {
 
     private(set) var stitchedContentHeight = 0
 
+    var finishedHeight: Int {
+        stitchedContentHeight + (footer ?? 0)
+    }
+
+    var visibleRows: Range<Int> {
+        frameTop..<(frameTop + height)
+    }
+
     func lastFrameOverlapsTail(maximumRows: Int) -> Bool {
         let frameStart = max(frameTop + (header ?? 0), canvasHeader ?? 0)
         let frameEnd = frameTop + height - (footer ?? 0)
@@ -510,6 +518,21 @@ nonisolated struct ScrollStitcher {
         }
         showLatestLook(in: &pixels, for: startRow..<contentHeight)
         return makeCGImage(from: pixels, colorSpace: colorSpace, shouldInterpolate: true)
+    }
+
+    func finishedRows(_ rows: Range<Int>) -> Data {
+        let contentRows = rows.clamped(to: 0..<stitchedContentHeight)
+        let footerRows = rows.clamped(to: stitchedContentHeight..<finishedHeight)
+        var pixels = Data(capacity: (contentRows.count + footerRows.count) * rowLength)
+        pixels.append(canvas[contentRows.lowerBound * rowLength..<contentRows.upperBound * rowLength])
+        showLatestLook(in: &pixels, for: contentRows)
+        let footerOffset = height - finishedHeight
+        pixels.append(
+            lastFrame[
+                (footerRows.lowerBound + footerOffset) * rowLength..<(footerRows.upperBound + footerOffset) * rowLength
+            ]
+        )
+        return pixels
     }
 
     private func makeCGImage(
