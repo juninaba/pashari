@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="420" viewBox="0 0 660 420">
+  <!-- Run render-background.sh after editing. Finder draws the icons and
+       their names, always in black, on top of this: see settings.py. The
+       title bar leaves only the top 388 pt visible. -->
+  <style>
+    @import url("https://fonts.googleapis.com/css2?family=Dela+Gothic+One&amp;family=Zen+Kaku+Gothic+New:wght@500;700&amp;display=block");
+    text { text-anchor: middle }
+    .title { font: 400 27px "Dela Gothic One"; fill: #2340d2 }
+    .hint { font: 500 13px "Zen Kaku Gothic New"; fill: #1d1411 }
+    .strong { font-weight: 700 }
+  </style>
+  <defs>
+    <radialGradient id="stage" cx=".3" cy=".15" r="1.1">
+      <stop offset="0" stop-color="#fbd13a"/>
+      <stop offset=".6" stop-color="#f7c31b"/>
+      <stop offset="1" stop-color="#e9b10e"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="7" stdDeviation="8" flood-color="#5a3500" flood-opacity=".32"/>
+    </filter>
+    <rect id="paper" y="88" width="200" height="184" rx="10" fill="#fbf8f1"/>
+    <rect id="picture" y="98" width="180" height="148" rx="4"/>
+  </defs>
+
+  <rect width="660" height="420" fill="url(#stage)"/>
+  <text class="title" x="330" y="58">Drag Pashari to Applications.</text>
+
+  <g filter="url(#shadow)"><use href="#paper" x="65" transform="rotate(-7 165 180)"/></g>
+  <g filter="url(#shadow)"><use href="#paper" x="65" transform="rotate(4.5 165 180)"/></g>
+  <g filter="url(#shadow)"><use href="#paper" x="65"/></g>
+  <use href="#picture" x="75" fill="#8fd0f2"/>
+
+  <g filter="url(#shadow)"><use href="#paper" x="395"/></g>
+  <use href="#picture" x="405" fill="#f9a9bd"/>
+
+  <path d="M288 186C308 164 338 160 368 174M352 153L371 176L343 186" fill="none" stroke="#d8321f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <text class="hint strong" x="330" y="330">If macOS blocks Pashari the first time</text>
+  <text class="hint" x="330" y="351">Close the alert, then click Open Anyway in System Settings → Privacy &amp; Security.</text>
+</svg>

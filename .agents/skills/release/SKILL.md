@@ -18,7 +18,7 @@ git fetch origin --tags
 git rev-parse origin/main                     # the commit you will show
 gh release view --json tagName --jq .tagName  # the last release, e.g. v0.2.0
 git log --first-parent --format='%h %s%n    %b' <last release>..origin/main
-git diff --stat <last release> origin/main -- Pashari project.yml Config Scripts/package-release.sh
+git diff --stat <last release> origin/main -- Pashari project.yml Config Scripts
 ```
 
 The log lists the pull requests merged since the last release. The diff

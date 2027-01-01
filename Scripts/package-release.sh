@@ -24,11 +24,8 @@ version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/C
 # --norsrc prevents ._ files from breaking the app's signature after extraction.
 ditto -c -k --norsrc --keepParent "$app" "$out/Pashari-$version.zip"
 
-dmg_root="$out/dmg"
-mkdir "$dmg_root"
-ditto --norsrc "$app" "$dmg_root/Pashari.app"
-ln -s /Applications "$dmg_root/Applications"
-hdiutil create -volname Pashari -srcfolder "$dmg_root" -format UDZO "$out/Pashari-$version.dmg"
-rm -rf "$dmg_root"
+python3 -m venv build/dmgbuild
+build/dmgbuild/bin/pip install --quiet --require-hashes --requirement Scripts/dmg/requirements.txt
+build/dmgbuild/bin/dmgbuild --settings Scripts/dmg/settings.py -D app="$app" Pashari "$out/Pashari-$version.dmg"
 
 echo "Packed $out/Pashari-$version.dmg and $out/Pashari-$version.zip"
