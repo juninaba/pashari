@@ -168,6 +168,18 @@ struct LostNoticeTests {
         #expect(labelFrame(for: area, avoiding: barOverIt).minY == area.maxY + 12)
     }
 
+    @Test(arguments: [
+        // A short area at the bottom of the screen, with the bar over it.
+        (CGRect(x: 400, y: 780, width: 120, height: 20), CGRect(x: 260, y: 610, width: 400, height: 158)),
+        // The whole screen, with the bar moved to where the label would be.
+        (CGRect(x: 0, y: 0, width: 1000, height: 800), CGRect(x: 300, y: 5, width: 400, height: 158)),
+    ])
+    func theLabelStaysInSightWhereverTheBarIs(area: CGRect, bar: CGRect) {
+        let frame = labelFrame(for: area, avoiding: bar)
+        #expect(bounds.contains(frame))
+        #expect(!frame.intersects(bar))
+    }
+
     private func labelFrame(for area: CGRect, avoiding bar: CGRect? = nil) -> CGRect {
         LostNoticeView.labelFrame(ofSize: labelSize, for: area, in: bounds, avoiding: bar)
     }

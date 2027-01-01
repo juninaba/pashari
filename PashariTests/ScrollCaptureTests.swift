@@ -282,6 +282,15 @@ struct ScrollRecorderTests {
         try await wait(until: notice.isShown)
         #expect(page.area.contains(notice.labelFrame))
         try await Task.sleep(for: .milliseconds(300))
+        let configuration = SCStreamConfiguration()
+        configuration.sourceRect = page.area
+        configuration.width = Int(page.area.width)
+        configuration.height = Int(page.area.height)
+        let recorded = try await SCScreenshotManager.captureImage(
+            contentFilter: ScreenCapturer.recordingFilter(for: screen),
+            configuration: configuration
+        )
+        #expect(!hasYellow(recorded), "The page has no yellow of its own")
         page.scroll(to: 80)
         try await wait(until: !notice.isShown)
 
@@ -291,7 +300,6 @@ struct ScrollRecorderTests {
         bar.onDone?()
         let image = try #require(try await capture.value).image
         #expect(image.height == Int((page.area.height + 80) * screen.backingScaleFactor))
-        #expect(!hasYellow(image), "The page has no yellow of its own")
     }
 
     private func hasYellow(_ image: CGImage) -> Bool {

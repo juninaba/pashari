@@ -160,7 +160,8 @@ final class LostNoticeView: NSView {
     }
 
     /// Inside the area at the top, unless the label would cover much of a small
-    /// area. Then it goes over or under the area. Coordinates run downwards.
+    /// area. Then it goes over or under the area. It is never behind the bar,
+    /// which the user can move. Coordinates run downwards.
     static func labelFrame(
         ofSize size: CGSize,
         for area: CGRect,
@@ -169,20 +170,25 @@ final class LostNoticeView: NSView {
     ) -> CGRect {
         let gap: CGFloat = 12
         let limits = room.insetBy(dx: gap, dy: gap)
+        let x = min(max(area.midX - size.width / 2, limits.minX), limits.maxX - size.width)
         func frame(y: CGFloat) -> CGRect {
-            let x = min(max(area.midX - size.width / 2, limits.minX), limits.maxX - size.width)
-            return CGRect(origin: CGPoint(x: x.rounded(), y: y.rounded()), size: size)
+            CGRect(origin: CGPoint(x: x.rounded(.down), y: y.rounded()), size: size)
         }
 
-        let visibleArea = area.intersection(room)
-        let inside = frame(y: visibleArea.minY + gap)
-        let fitsInside = visibleArea.width >= size.width + 2 * gap
-            && visibleArea.height >= 4 * size.height
-        let over = frame(y: area.minY - gap - size.height)
-        let under = frame(y: area.maxY + gap)
-
-        let candidates = (fitsInside ? [inside] : []) + [over, under].filter(limits.contains)
-        return candidates.first { bar?.intersects($0) != true } ?? inside
+        let top = max(area.minY, room.minY)
+        let inside = frame(y: top + gap)
+        var candidates = [
+            frame(y: area.minY - gap - size.height),
+            frame(y: area.maxY + gap),
+            inside,
+        ]
+        if area.width >= size.width + 2 * gap, area.maxY - top >= 4 * size.height {
+            candidates.insert(inside, at: 0)
+        }
+        if let bar {
+            candidates += [frame(y: bar.maxY + gap), frame(y: bar.minY - gap - size.height)]
+        }
+        return candidates.first { limits.contains($0) && bar?.intersects($0) != true } ?? inside
     }
 }
 
