@@ -101,7 +101,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         let previewFrame = ThumbnailLayout.previewFrame(inCardOf: size)
         self.previewFrame = previewFrame
         self.isCutout = isCutout
-        isTorn = ThumbnailLayout.showsOnlyTheTop(of: imageSize)
+        isTorn = ThumbnailLayout.previewedPart(of: imageSize) != nil
         previewView = ThumbnailPreviewView(frame: previewFrame)
         toolbar = NSView(frame: CGRect(x: 0, y: 0, width: size.width, height: ThumbnailLayout.toolbarHeight))
         self.duration = duration
@@ -422,7 +422,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         paper.addSublayer(tag.layer)
         var area = tagArea
         if let durationTag {
-            area.size.height = area.maxY - durationTag.layer.frame.maxY - 4
             area.origin.y = durationTag.layer.frame.maxY + 4
         }
         tag.show(Self.heightTagText(height), withMark: true, in: area)
@@ -433,7 +432,6 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         var area = previewFrame.insetBy(dx: 5, dy: 5)
         if isTorn {
             area.origin.y += ThumbnailTear.depth
-            area.size.height -= ThumbnailTear.depth
         }
         return area
     }

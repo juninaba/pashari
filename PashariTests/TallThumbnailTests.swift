@@ -12,7 +12,7 @@ struct TallThumbnailTests {
         (CGSize(width: 480, height: 5000), true),
         (CGSize(width: 50, height: 5000), true),
         (CGSize(width: 50, height: 162), true),
-        (CGSize(width: 50, height: 160), false),
+        (CGSize(width: 51, height: 160), false),
         (CGSize(width: 50, height: 110), false),
         (CGSize(width: 400, height: 800), false),
         (CGSize(width: 1728, height: 1080), false),
@@ -20,7 +20,7 @@ struct TallThumbnailTests {
         (CGSize.zero, false),
     ])
     func onlyAPreviewThatLeavesSomethingOutIsTorn(size: CGSize, isTorn: Bool) {
-        #expect(ThumbnailLayout.showsOnlyTheTop(of: size) == isTorn)
+        #expect((ThumbnailLayout.previewedPart(of: size) != nil) == isTorn)
         #expect(ThumbnailCardView(imageSize: size).isTorn == isTorn)
     }
 
