@@ -30,9 +30,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     let paper = CALayer()
     private let picture = CALayer()
-    private var durationTag: CALayer?
-    private var durationTagLabel: CATextLayer?
-    private var durationTagPlayMark: CAShapeLayer?
+    private var durationTag: Tag?
     private let badge = CALayer()
     private let badgeLabel = CATextLayer()
     private(set) var badgeCount: Int?
@@ -351,63 +349,73 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
     }
 
     private func setUpDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
-        let tag = CALayer()
-        tag.backgroundColor = CGColor(gray: 0, alpha: 0.6)
-        tag.cornerRadius = 5
-        tag.cornerCurve = .continuous
-
-        let mark = CGSize(width: 7, height: 8)
+        let size = CGSize(width: 7, height: 8)
         let triangle = CGMutablePath()
         triangle.move(to: CGPoint(x: 0, y: 0))
-        triangle.addLine(to: CGPoint(x: mark.width, y: mark.height / 2))
-        triangle.addLine(to: CGPoint(x: 0, y: mark.height))
+        triangle.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+        triangle.addLine(to: CGPoint(x: 0, y: size.height))
         triangle.closeSubpath()
         let playMark = CAShapeLayer()
         playMark.path = triangle
         playMark.fillColor = CGColor(gray: 1, alpha: 1)
-        playMark.frame = CGRect(x: 6, y: (18 - mark.height) / 2, width: mark.width, height: mark.height)
-        tag.addSublayer(playMark)
+        playMark.bounds.size = size
 
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-        let label = CATextLayer()
-        label.font = font
-        label.fontSize = font.pointSize
-        label.foregroundColor = CGColor(gray: 1, alpha: 1)
-        label.contentsScale = 2
-        label.truncationMode = .end
-        tag.addSublayer(label)
-        paper.addSublayer(tag)
-
+        let tag = Tag(mark: playMark)
+        paper.addSublayer(tag.layer)
         durationTag = tag
-        durationTagLabel = label
-        durationTagPlayMark = playMark
         updateDurationTag(duration, format: format)
     }
 
     private func updateDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
-        guard let tag = durationTag, let label = durationTagLabel, let playMark = durationTagPlayMark else { return }
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         let text = isConvertingGIF
             ? String(localized: "Converting to GIF…")
             : Self.durationTagText(duration, format: format)
-        let showsPlayMark = !isConvertingGIF && format == .mp4
-        let height: CGFloat = 18
-        let markWidth: CGFloat = 7
-        let textOriginX: CGFloat = showsPlayMark ? 6 + markWidth + 4 : 6
-        let maxTagWidth = max(40, previewFrame.width - 10)
-        let maxTextWidth = max(12, maxTagWidth - textOriginX - 6)
-        let textWidth = min(ceil((text as NSString).size(withAttributes: [.font: font]).width), maxTextWidth)
-        let width = textOriginX + textWidth + 6
-        let lineHeight = ceil(font.ascender - font.descender)
+        durationTag?.show(text, withMark: !isConvertingGIF && format == .mp4, in: previewFrame.insetBy(dx: 5, dy: 5))
+    }
 
-        playMark.isHidden = !showsPlayMark
-        label.string = text
-        label.frame = CGRect(x: textOriginX, y: (height - lineHeight) / 2, width: textWidth, height: lineHeight)
-        tag.frame = CGRect(x: previewFrame.maxX - 5 - width, y: previewFrame.minY + 5, width: width, height: height)
+    private struct Tag {
+        let layer = CALayer()
+        private let mark: CAShapeLayer
+        private let label = CATextLayer()
+        private static let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        private static let height: CGFloat = 18
+
+        var text: String? { label.string as? String }
+
+        init(mark: CAShapeLayer) {
+            self.mark = mark
+            layer.backgroundColor = CGColor(gray: 0, alpha: 0.6)
+            layer.cornerRadius = 5
+            layer.cornerCurve = .continuous
+            mark.frame.origin = CGPoint(x: 6, y: (Self.height - mark.bounds.height) / 2)
+            layer.addSublayer(mark)
+
+            label.font = Self.font
+            label.fontSize = Self.font.pointSize
+            label.foregroundColor = CGColor(gray: 1, alpha: 1)
+            label.contentsScale = 2
+            label.truncationMode = .end
+            layer.addSublayer(label)
+        }
+
+        func show(_ text: String, withMark showsMark: Bool, in area: CGRect) {
+            let textOriginX: CGFloat = showsMark ? 6 + mark.bounds.width + 4 : 6
+            let maxTextWidth = max(12, max(40, area.width) - textOriginX - 6)
+            let textWidth = min(ceil((text as NSString).size(withAttributes: [.font: Self.font]).width), maxTextWidth)
+            let width = textOriginX + textWidth + 6
+            let lineHeight = ceil(Self.font.ascender - Self.font.descender)
+
+            mark.isHidden = !showsMark
+            label.string = text
+            label.frame = CGRect(
+                x: textOriginX, y: (Self.height - lineHeight) / 2, width: textWidth, height: lineHeight
+            )
+            layer.frame = CGRect(x: area.maxX - width, y: area.minY, width: width, height: Self.height)
+        }
     }
 
     var durationTagDisplayText: String? {
-        durationTagLabel?.string as? String
+        durationTag?.text
     }
 
     static func durationText(_ duration: TimeInterval) -> String {
