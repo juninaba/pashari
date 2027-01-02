@@ -97,6 +97,9 @@ at one and its buttons appear, level with the pointer.
 Up to 24 captures spread out, fewer on a small screen. The badge counts the
 whole pile. As you dismiss thumbnails, older ones come into view.
 
+When a capture is too tall to show whole, its thumbnail shows the top with a
+torn lower edge and the full height in points.
+
 Each display has its own pile. Screenshots appear on the display you
 captured. Recordings appear on the display under the pointer when you stop.
 

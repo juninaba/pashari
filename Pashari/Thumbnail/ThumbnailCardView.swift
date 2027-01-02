@@ -30,9 +30,10 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     let paper = CALayer()
     private let picture = CALayer()
-    private var durationTag: CALayer?
-    private var durationTagLabel: CATextLayer?
-    private var durationTagPlayMark: CAShapeLayer?
+    let isTorn: Bool
+    private let tear = CALayer()
+    private var durationTag: Tag?
+    private var heightTag: Tag?
     private let badge = CALayer()
     private let badgeLabel = CATextLayer()
     private(set) var badgeCount: Int?
@@ -51,6 +52,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             guard showsButtons != oldValue else { return }
             toolbar.isHidden = !showsButtons || showsFeedback
             actionButtons.forEach { $0.isShown = showsButtons }
+            previewView.setAccessibilityElement(isTorn && showsButtons)
             updatePreviewToolTip()
         }
     }
@@ -99,6 +101,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         let previewFrame = ThumbnailLayout.previewFrame(inCardOf: size)
         self.previewFrame = previewFrame
         self.isCutout = isCutout
+        isTorn = ThumbnailLayout.previewedPart(of: imageSize) != nil
         previewView = ThumbnailPreviewView(frame: previewFrame)
         toolbar = NSView(frame: CGRect(x: 0, y: 0, width: size.width, height: ThumbnailLayout.toolbarHeight))
         self.duration = duration
@@ -111,12 +114,24 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         layer?.addSublayer(paper)
         CALayer.withoutAnimation {
             setUpPaper(previewFrame: previewFrame)
+            if isTorn {
+                setUpTear()
+            }
             if let duration, let effectiveFormat {
                 setUpDurationTag(duration, format: effectiveFormat)
+            }
+            if isTorn {
+                setUpHeightTag(imageSize.height)
             }
             setUpBadge()
         }
         updateColors()
+        if isTorn {
+            previewView.isTorn = true
+            previewView.setAccessibilityRole(.image)
+            previewView.setAccessibilityLabel(Self.spokenDescription(forHeight: imageSize.height))
+            previewView.setAccessibilityElement(true)
+        }
         addSubview(previewView)
         addSubview(toolbar)
         makeButtons()
@@ -346,68 +361,141 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             paper.borderColor = colors.edge
             picture.backgroundColor = colors.pictureBackground
             picture.borderColor = colors.pictureEdge
+            if isTorn {
+                tear.contents = ThumbnailTear.strip(for: previewFrame, colors: colors)
+            }
             badge.borderColor = colors.paper
         }
     }
 
-    private func setUpDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
-        let tag = CALayer()
-        tag.backgroundColor = CGColor(gray: 0, alpha: 0.6)
-        tag.cornerRadius = 5
-        tag.cornerCurve = .continuous
+    private func setUpTear() {
+        tear.name = "tear"
+        tear.frame = ThumbnailTear.stripFrame(for: previewFrame)
+        paper.addSublayer(tear)
+    }
 
-        let mark = CGSize(width: 7, height: 8)
+    private func setUpDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
+        let size = CGSize(width: 7, height: 8)
         let triangle = CGMutablePath()
         triangle.move(to: CGPoint(x: 0, y: 0))
-        triangle.addLine(to: CGPoint(x: mark.width, y: mark.height / 2))
-        triangle.addLine(to: CGPoint(x: 0, y: mark.height))
+        triangle.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+        triangle.addLine(to: CGPoint(x: 0, y: size.height))
         triangle.closeSubpath()
         let playMark = CAShapeLayer()
         playMark.path = triangle
         playMark.fillColor = CGColor(gray: 1, alpha: 1)
-        playMark.frame = CGRect(x: 6, y: (18 - mark.height) / 2, width: mark.width, height: mark.height)
-        tag.addSublayer(playMark)
+        playMark.bounds.size = size
 
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-        let label = CATextLayer()
-        label.font = font
-        label.fontSize = font.pointSize
-        label.foregroundColor = CGColor(gray: 1, alpha: 1)
-        label.contentsScale = 2
-        label.truncationMode = .end
-        tag.addSublayer(label)
-        paper.addSublayer(tag)
-
+        let tag = Tag(mark: playMark)
+        paper.addSublayer(tag.layer)
         durationTag = tag
-        durationTagLabel = label
-        durationTagPlayMark = playMark
         updateDurationTag(duration, format: format)
     }
 
     private func updateDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
-        guard let tag = durationTag, let label = durationTagLabel, let playMark = durationTagPlayMark else { return }
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         let text = isConvertingGIF
             ? String(localized: "Converting to GIF…")
             : Self.durationTagText(duration, format: format)
-        let showsPlayMark = !isConvertingGIF && format == .mp4
-        let height: CGFloat = 18
-        let markWidth: CGFloat = 7
-        let textOriginX: CGFloat = showsPlayMark ? 6 + markWidth + 4 : 6
-        let maxTagWidth = max(40, previewFrame.width - 10)
-        let maxTextWidth = max(12, maxTagWidth - textOriginX - 6)
-        let textWidth = min(ceil((text as NSString).size(withAttributes: [.font: font]).width), maxTextWidth)
-        let width = textOriginX + textWidth + 6
-        let lineHeight = ceil(font.ascender - font.descender)
+        durationTag?.show(text, withMark: !isConvertingGIF && format == .mp4, in: tagArea)
+    }
 
-        playMark.isHidden = !showsPlayMark
-        label.string = text
-        label.frame = CGRect(x: textOriginX, y: (height - lineHeight) / 2, width: textWidth, height: lineHeight)
-        tag.frame = CGRect(x: previewFrame.maxX - 5 - width, y: previewFrame.minY + 5, width: width, height: height)
+    private func setUpHeightTag(_ height: CGFloat) {
+        let size = CGSize(width: 6, height: 10)
+        let arrow = CGMutablePath()
+        arrow.move(to: CGPoint(x: size.width / 2, y: 0))
+        arrow.addLine(to: CGPoint(x: size.width / 2, y: size.height))
+        for (tip, tail) in [(0, 2.75), (size.height, size.height - 2.75)] {
+            arrow.addLines(between: [
+                CGPoint(x: 0.25, y: tail), CGPoint(x: size.width / 2, y: tip), CGPoint(x: size.width - 0.25, y: tail),
+            ])
+        }
+        let mark = CAShapeLayer()
+        mark.path = arrow
+        mark.fillColor = nil
+        mark.strokeColor = CGColor(gray: 1, alpha: 1)
+        mark.lineWidth = 1.25
+        mark.lineCap = .round
+        mark.lineJoin = .round
+        mark.bounds.size = size
+
+        let tag = Tag(mark: mark)
+        paper.addSublayer(tag.layer)
+        var area = tagArea
+        if let durationTag {
+            area.origin.y = durationTag.layer.frame.maxY + 4
+        }
+        tag.show(Self.heightTagText(height), withMark: true, in: area)
+        heightTag = tag
+    }
+
+    private var tagArea: CGRect {
+        var area = previewFrame.insetBy(dx: 5, dy: 5)
+        if isTorn {
+            area.origin.y += ThumbnailTear.depth
+        }
+        return area
+    }
+
+    private struct Tag {
+        let layer = CALayer()
+        private let mark: CAShapeLayer
+        private let label = CATextLayer()
+        private static let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        private static let height: CGFloat = 18
+
+        var text: String? { label.string as? String }
+
+        init(mark: CAShapeLayer) {
+            self.mark = mark
+            layer.backgroundColor = CGColor(gray: 0, alpha: 0.6)
+            layer.cornerRadius = 5
+            layer.cornerCurve = .continuous
+            mark.frame.origin = CGPoint(x: 6, y: (Self.height - mark.bounds.height) / 2)
+            layer.addSublayer(mark)
+
+            label.font = Self.font
+            label.fontSize = Self.font.pointSize
+            label.foregroundColor = CGColor(gray: 1, alpha: 1)
+            label.contentsScale = 2
+            label.truncationMode = .end
+            layer.addSublayer(label)
+        }
+
+        func show(_ text: String, withMark showsMark: Bool, in area: CGRect) {
+            let textOriginX: CGFloat = showsMark ? 6 + mark.bounds.width + 4 : 6
+            let maxTextWidth = max(12, max(40, area.width) - textOriginX - 6)
+            let textWidth = min(ceil((text as NSString).size(withAttributes: [.font: Self.font]).width), maxTextWidth)
+            let width = textOriginX + textWidth + 6
+            let lineHeight = ceil(Self.font.ascender - Self.font.descender)
+
+            mark.isHidden = !showsMark
+            label.string = text
+            label.frame = CGRect(
+                x: textOriginX, y: (Self.height - lineHeight) / 2, width: textWidth, height: lineHeight
+            )
+            layer.frame = CGRect(x: area.maxX - width, y: area.minY, width: width, height: Self.height)
+        }
     }
 
     var durationTagDisplayText: String? {
-        durationTagLabel?.string as? String
+        durationTag?.text
+    }
+
+    var heightTagDisplayText: String? {
+        heightTag?.text
+    }
+
+    static func spokenDescription(forHeight height: CGFloat) -> String {
+        let height = Int(height.rounded()).formatted()
+        return String(localized: "Tall capture, \(height) points high. Only the top is shown.")
+    }
+
+    var tagFrames: [CGRect] {
+        [durationTag, heightTag].compactMap { $0?.layer.frame }
+    }
+
+    static func heightTagText(_ height: CGFloat) -> String {
+        "\(Int(height.rounded()).formatted()) pt"
     }
 
     static func durationText(_ duration: TimeInterval) -> String {

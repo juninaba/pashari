@@ -21,7 +21,8 @@ enum ThumbnailLayout {
         guard fittedWidth < whole.width / 2 else { return nil }
         let factor = min(maximumPreviewSize.width / imageSize.width, 1)
         let height = maximumPreviewSize.height / factor
-        return CGRect(x: 0, y: 0, width: imageSize.width, height: min(height, imageSize.height))
+        guard height < imageSize.height else { return nil }
+        return CGRect(x: 0, y: 0, width: imageSize.width, height: height)
     }
 
     private static func fittedSize(for imageSize: CGSize) -> CGSize {
