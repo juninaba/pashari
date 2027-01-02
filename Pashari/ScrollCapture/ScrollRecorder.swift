@@ -7,23 +7,27 @@ nonisolated final class ScrollRecorder: NSObject, SCStreamOutput, SCStreamDelega
         var isLost = false
         var isFull = false
         var preview: CGImage?
+        var overview: ScrollOverview?
 
         static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.pictureHeight == rhs.pictureHeight
                 && lhs.isLost == rhs.isLost
                 && lhs.isFull == rhs.isFull
                 && lhs.preview === rhs.preview
+                && lhs.overview == rhs.overview
         }
     }
 
     struct ProgressTracker {
         private(set) var progress = Progress(pictureHeight: 0)
         private let previewTailRows: Int
+        private var overviewMaker: ScrollOverviewMaker?
         private var lastPreviewContentHeight = 0
         private var lastFrameOverlappedTail = false
 
-        init(previewTailRows: Int) {
+        init(previewTailRows: Int, overviewMaker: ScrollOverviewMaker? = nil) {
             self.previewTailRows = previewTailRows
+            self.overviewMaker = overviewMaker
         }
 
         mutating func update(
@@ -74,6 +78,15 @@ nonisolated final class ScrollRecorder: NSObject, SCStreamOutput, SCStreamDelega
                 }
             }
 
+            switch outcome {
+            case .lost, .ignored:
+                break
+            case .full where progress.isFull:
+                break
+            case .started, .unchanged, .scrolled, .changedInPlace, .full:
+                newProgress.overview = overviewMaker?.update(from: stitcher, colorSpace: colorSpace)
+            }
+
             guard newProgress != progress else { return nil }
             progress = newProgress
             return newProgress
@@ -116,6 +129,7 @@ nonisolated final class ScrollRecorder: NSObject, SCStreamOutput, SCStreamDelega
         of display: SCDisplay,
         filter: SCContentFilter,
         previewSize: CGSize,
+        overviewSize: CGSize = .zero,
         onProgress: @escaping @Sendable (Progress) -> Void,
         onFailure: @escaping @Sendable (Error) -> Void
     ) {
@@ -137,7 +151,11 @@ nonisolated final class ScrollRecorder: NSObject, SCStreamOutput, SCStreamDelega
             ignoringRightColumns: Int((Self.scrollBarWidth * scale).rounded())
         )
         let previewTailRows = Self.previewRows(forAreaWidth: area.width, scale: scale, previewSize: previewSize)
-        progressTracker = ProgressTracker(previewTailRows: previewTailRows)
+        let overviewMaker = overviewSize == .zero ? nil : ScrollOverviewMaker(
+            pictureWidth: configuration.width,
+            maximumSize: CGSize(width: overviewSize.width * scale, height: overviewSize.height * scale)
+        )
+        progressTracker = ProgressTracker(previewTailRows: previewTailRows, overviewMaker: overviewMaker)
         fallbackColorSpace = CGDisplayCopyColorSpace(display.displayID)
         self.onProgress = onProgress
         self.onFailure = onFailure

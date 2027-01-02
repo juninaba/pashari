@@ -12,7 +12,8 @@ final class ScrollCaptureControlPanel: NSPanel {
     var onDone: (() -> Void)?
     var onCancel: (() -> Void)?
 
-    var previewSize: CGSize { previewView.bounds.size }
+    let showsPreview: Bool
+    var previewSize: CGSize { showsPreview ? previewView.bounds.size : .zero }
     var previewImage: CGImage? { previewView.image }
 
     private let sizeLabel = NSTextField(labelWithString: "")
@@ -25,7 +26,8 @@ final class ScrollCaptureControlPanel: NSPanel {
     private static let scrollHint = String(localized: "Scroll to capture more")
     private static let lostHint = String(localized: "Scroll back a little, then more slowly")
 
-    init() {
+    init(showsPreview: Bool = true) {
+        self.showsPreview = showsPreview
         super.init(
             contentRect: CGRect(x: 0, y: 0, width: 400, height: 160),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -82,13 +84,7 @@ final class ScrollCaptureControlPanel: NSPanel {
     }
 
     private func makeContent() -> NSView {
-        let background = NSVisualEffectView()
-        background.material = .hudWindow
-        background.blendingMode = .behindWindow
-        background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = 10
-        background.layer?.masksToBounds = true
+        let background = NSVisualEffectView.controlPanelBackground()
 
         sizeLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         sizeLabel.textColor = .labelColor
@@ -109,9 +105,6 @@ final class ScrollCaptureControlPanel: NSPanel {
         stack.translatesAutoresizingMaskIntoConstraints = false
         background.addSubview(stack)
 
-        previewView.translatesAutoresizingMaskIntoConstraints = false
-        background.addSubview(previewView)
-
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: background.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: background.trailingAnchor),
@@ -120,6 +113,15 @@ final class ScrollCaptureControlPanel: NSPanel {
             hintLabel.widthAnchor.constraint(
                 equalToConstant: Self.width(of: [Self.preparingHint, Self.scrollHint, Self.lostHint], in: hintLabel)
             ),
+        ])
+
+        guard showsPreview else {
+            stack.bottomAnchor.constraint(equalTo: background.bottomAnchor).isActive = true
+            return background
+        }
+        previewView.translatesAutoresizingMaskIntoConstraints = false
+        background.addSubview(previewView)
+        NSLayoutConstraint.activate([
             previewView.topAnchor.constraint(equalTo: stack.bottomAnchor),
             previewView.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 10),
             previewView.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -10),

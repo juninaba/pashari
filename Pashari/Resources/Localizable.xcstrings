@@ -1071,6 +1071,16 @@
         }
       }
     },
+    "Overview" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全体"
+          }
+        }
+      }
+    },
     "Pashari Settings" : {
       "localizations" : {
         "ja" : {
