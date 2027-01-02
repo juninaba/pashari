@@ -87,7 +87,7 @@ nonisolated struct ScrollOverviewMaker {
         if dots.count > length {
             dots.removeLast(dots.count - length)
         } else {
-            dots.append(contentsOf: repeatElement(0, count: length - dots.count))
+            dots += [UInt8](repeating: 0, count: length - dots.count)
         }
         lineCount = count
     }
