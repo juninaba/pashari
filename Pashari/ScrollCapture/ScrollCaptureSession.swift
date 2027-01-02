@@ -13,6 +13,7 @@ final class ScrollCaptureSession {
     private var overlay: OverlayPanel?
     private var controls: ScrollCaptureControlPanel?
     private var lostNotice: LostNotice?
+    private var overview: ScrollOverviewView?
     private var spaceObserver: SpaceChangeObserver?
     private var recorder: ScrollRecorder?
     private var areaSize = CGSize.zero
@@ -91,6 +92,7 @@ final class ScrollCaptureSession {
             of: display,
             filter: ScreenCapturer.displayFilter(of: display, in: content),
             previewSize: controls?.previewSize ?? .zero,
+            overviewSize: overview.map { ScrollOverviewView.stripRoom(in: $0.frame.size).size } ?? .zero,
             onProgress: { [weak self] progress in
                 self?.enqueue(progress)
             },
@@ -131,6 +133,9 @@ final class ScrollCaptureSession {
             preview: progress.preview,
             scale: recorder.scale
         )
+        if let overview = progress.overview {
+            self.overview?.show(overview, scale: recorder.scale)
+        }
         lostNotice?.update(isLost: progress.isLost)
         if progress.isFull {
             Log.capture.info("Scroll capture reached the height limit")
@@ -143,6 +148,7 @@ final class ScrollCaptureSession {
         self.ending = ending
         pendingProgress.withLock { $0 = nil }
         lostNotice?.stop()
+        overview?.stop()
         controls?.disableButtons()
         continuation?.resume(returning: ending)
         continuation = nil
@@ -168,22 +174,38 @@ final class ScrollCaptureSession {
             topInset: screen.safeAreaInsets.top
         )
         areaView.addSubview(lostNoticeView)
+        var room = screen.frame
+        room.size.height -= screen.safeAreaInsets.top
+        let (controls, overviewFrame) = Self.makeControls(
+            nextTo: areaOnScreen,
+            in: screen.visibleFrame.intersection(room)
+        )
+        if let overviewFrame {
+            let frame = overviewFrame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+            let overview = ScrollOverviewView(
+                frame: CGRect(
+                    x: frame.minX,
+                    y: screen.frame.height - frame.maxY,
+                    width: frame.width,
+                    height: frame.height
+                ),
+                pictureWidth: area.width
+            )
+            areaView.addSubview(overview, positioned: .below, relativeTo: lostNoticeView)
+            lostNoticeView.overviewFrame = overview.frame
+            self.overview = overview
+        }
         overlay.contentView = areaView
         overlay.onCancel = { [weak self] in self?.end(.interrupted) }
         overlay.orderFrontRegardless()
         self.overlay = overlay
-        lostNotice = LostNotice(view: lostNoticeView)
+        let lostNotice = LostNotice(view: lostNoticeView)
+        lostNotice.onChange = { [weak self] in self?.overview?.setLost($0) }
+        self.lostNotice = lostNotice
 
-        let controls = ScrollCaptureControlPanel()
         controls.onDone = { [weak self] in self?.end(.done) }
         controls.onCancel = { [weak self] in self?.end(.cancelled) }
         controls.show(size: area.size, status: .preparing)
-        let controlsFrame = ControlBarPlacement.frame(
-            ofSize: controls.frame.size,
-            nextTo: areaOnScreen,
-            in: screen.visibleFrame
-        )
-        controls.setFrame(controlsFrame, display: false)
         controls.orderFrontRegardless()
         controls.makeKey()
         self.controls = controls
@@ -194,11 +216,31 @@ final class ScrollCaptureSession {
         }
     }
 
+    static func makeControls(
+        nextTo area: CGRect,
+        in visibleFrame: CGRect
+    ) -> (controls: ScrollCaptureControlPanel, overviewFrame: CGRect?) {
+        func place(_ controls: ScrollCaptureControlPanel) {
+            let frame = ControlBarPlacement.frame(ofSize: controls.frame.size, nextTo: area, in: visibleFrame)
+            controls.setFrame(frame, display: false)
+        }
+        let compact = ScrollCaptureControlPanel(showsPreview: false)
+        place(compact)
+        if let frame = ScrollOverviewPlacement.frame(nextTo: area, avoiding: compact.frame, in: visibleFrame) {
+            return (compact, frame)
+        }
+        let withPreview = ScrollCaptureControlPanel()
+        place(withPreview)
+        return (withPreview, nil)
+    }
+
     private func hide() {
         spaceObserver?.stop()
         spaceObserver = nil
         lostNotice?.stop()
         lostNotice = nil
+        overview?.stop()
+        overview = nil
         overlay?.orderOut(nil)
         overlay = nil
         controls?.orderOut(nil)

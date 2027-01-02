@@ -144,8 +144,11 @@ image to the pile or click **Save** to keep it on disk.
    scrolling content and leave out stationary sidebars. Fixed headers and
    footers appear once.
 2. Wait for the bar to prompt you, then scroll down. The bar shows the size
-   in points and previews the last part added. If Pashari loses your place,
-   the border turns yellow. Scroll back a little and continue more slowly.
+   in points. An overview beside the selection shows everything captured so
+   far, with a frame around the part in view. Without room for it, the bar
+   previews the last part added instead. If Pashari loses your place, the
+   border turns yellow, and so does the frame in the overview, which marks
+   where to scroll back to. Then continue more slowly.
 3. Click **Done** or press Return to finish. Escape cancels. If you clicked
    another app, click the bar to give it keyboard focus again.
 

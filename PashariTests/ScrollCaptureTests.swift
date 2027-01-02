@@ -238,7 +238,6 @@ struct ScrollRecorderTests {
         let bar = try #require(
             NSApp.windows.compactMap { $0 as? ScrollCaptureControlPanel }.first { $0.isVisible }
         )
-        #expect(bar.previewImage != nil)
         let overlay = try #require(
             NSApp.windows.compactMap { $0 as? OverlayPanel }.first { panel in
                 panel.isVisible && (panel.contentView as? RecordedAreaOverlayView)?.area == page.area
@@ -302,6 +301,66 @@ struct ScrollRecorderTests {
         let image = try #require(try await capture.value).image
         #expect(image.height == Int((page.area.height + 80) * screen.backingScaleFactor))
         #expect(!hasYellow(image))
+    }
+
+    @Test func theOverviewFollowsTheContentWithoutGettingIntoARecording() async throws {
+        let page = try await ScrollingPage.show()
+        defer { page.close() }
+        let screen = try #require(page.window.screen)
+        let frozen = FrozenScreen(
+            screen: screen,
+            screenshot: Screenshot(image: TestImages.make(width: 4, height: 4), scale: 1, capturedAt: Date())
+        )
+        let capture = Task { try await ScrollCaptureSession().run(AreaSelection(frozen: frozen, rect: page.area)) }
+
+        try await waitForTheBar(saying: String(localized: "Scroll to capture more"))
+        let overlay = try #require(
+            NSApp.windows.compactMap { $0 as? OverlayPanel }.first { panel in
+                panel.isVisible && (panel.contentView as? RecordedAreaOverlayView)?.area == page.area
+            }
+        )
+        defer { overlay.onCancel?() }
+        let overview = try #require(overlay.contentView?.subviews.compactMap { $0 as? ScrollOverviewView }.first)
+        overview.movesAtOnce = true
+        #expect(!overview.frame.intersects(page.area))
+
+        let backdrop = NSWindow(
+            contentRect: overlay.convertToScreen(overview.convert(overview.bounds, to: nil)),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        backdrop.isReleasedWhenClosed = false
+        backdrop.animationBehavior = .none
+        backdrop.level = .modalPanel
+        backdrop.backgroundColor = .blue
+        backdrop.orderFrontRegardless()
+        defer { backdrop.orderOut(nil) }
+        try await waitUntilOnScreen(backdrop)
+
+        for offset in [40, 80, 120, 60] as [CGFloat] {
+            page.scroll(to: offset)
+            try await wait(until: overview.position?.visibleTop == offset)
+        }
+        #expect(overview.position?.pictureHeight == page.area.height + 120)
+        let configuration = SCStreamConfiguration()
+        configuration.sourceRect = overview.frame
+        configuration.width = Int(overview.frame.width)
+        configuration.height = Int(overview.frame.height)
+        let recorded = try await SCScreenshotManager.captureImage(
+            contentFilter: ScreenCapturer.recordingFilter(for: screen),
+            configuration: configuration
+        )
+        let samples = ColorPage.samples(of: recorded)
+        #expect(samples.allSatisfy { $0.blue > 200 && $0.red < 80 && $0.green < 80 }, "\(samples)")
+
+        let bar = try #require(
+            NSApp.windows.compactMap { $0 as? ScrollCaptureControlPanel }.first { $0.isVisible }
+        )
+        #expect(!bar.showsPreview)
+        bar.onDone?()
+        let image = try #require(try await capture.value).image
+        #expect(image.height == Int((page.area.height + 120) * screen.backingScaleFactor))
     }
 
     private func hasYellow(_ image: CGImage) -> Bool {
