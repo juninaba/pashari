@@ -65,7 +65,7 @@ final class ScrollOverviewView: NSView {
     private let visibleLayer = CAShapeLayer()
     private let dashGapLayer = CAShapeLayer()
     private var displayLink: CADisplayLink?
-    private var lastStep: CFTimeInterval = 0
+    private var lastFrameTime: CFTimeInterval?
 
     static func stripRoom(in size: CGSize) -> CGRect {
         CGRect(
@@ -103,9 +103,9 @@ final class ScrollOverviewView: NSView {
         }
         let titleSize = title.fittingSize
         title.frame = CGRect(
-            x: 4,
+            x: 1,
             y: bounds.maxY - (Self.titleHeight + titleSize.height) / 2,
-            width: bounds.width - 8,
+            width: bounds.width - 2,
             height: titleSize.height
         ).integral
         addStrip()
@@ -119,6 +119,13 @@ final class ScrollOverviewView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func isAccessibilityHidden() -> Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            stop()
+        }
+    }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
@@ -165,17 +172,17 @@ final class ScrollOverviewView: NSView {
     }
 
     private func startMoving() {
-        guard displayLink == nil else { return }
-        lastStep = CACurrentMediaTime()
+        guard displayLink == nil, window != nil else { return }
+        lastFrameTime = nil
         let link = displayLink(target: self, selector: #selector(displayLinkFired))
         link.add(to: .main, forMode: .common)
         displayLink = link
     }
 
     @objc private func displayLinkFired(_ link: CADisplayLink) {
-        let now = CACurrentMediaTime()
-        advance(by: now - lastStep)
-        lastStep = now
+        let time = link.targetTimestamp - (lastFrameTime ?? link.timestamp)
+        lastFrameTime = link.targetTimestamp
+        advance(by: time)
     }
 
     private func addStrip() {
