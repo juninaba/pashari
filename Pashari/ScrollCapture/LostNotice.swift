@@ -32,6 +32,7 @@ struct LostNoticeTiming {
 final class LostNotice {
     private let view: LostNoticeView
     private let announce: @MainActor (String) -> Void
+    var onChange: ((Bool) -> Void)?
     private var timing = LostNoticeTiming()
     private var timer: Task<Void, Never>?
 
@@ -63,6 +64,7 @@ final class LostNotice {
                 view.hide()
                 announce(String(localized: "Scroll to capture more"))
             }
+            onChange?(view.isShown)
         }
         guard let nextChange = timing.nextChange else { return }
         timer = Task { [weak self] in
@@ -86,6 +88,7 @@ final class LostNotice {
 /// covers its border.
 final class LostNoticeView: NSView {
     static let borderWidth: CGFloat = 4
+    static let yellow = NSColor(srgbRed: 1, green: 0.8, blue: 0, alpha: 1)
     private static let fadeDuration: TimeInterval = 0.15
 
     private(set) var isShown = false
@@ -102,6 +105,8 @@ final class LostNoticeView: NSView {
             )
         }
     }
+
+    var overviewFrame: CGRect?
 
     private let area: CGRect
     private let topInset: CGFloat
@@ -120,7 +125,7 @@ final class LostNoticeView: NSView {
         border.frame = Self.borderFrame(around: area, in: bounds)
         border.wantsLayer = true
         border.layer?.borderWidth = Self.borderWidth
-        border.layer?.borderColor = LostNoticeLabel.yellow.cgColor
+        border.layer?.borderColor = Self.yellow.cgColor
         addSubview(border)
         addSubview(label)
     }
@@ -150,7 +155,13 @@ final class LostNoticeView: NSView {
         var room = bounds
         room.origin.y += topInset
         room.size.height -= topInset
-        label.frame = Self.labelFrame(ofSize: label.fittingSize, for: area, in: room, avoiding: barFrame)
+        label.frame = Self.labelFrame(
+            ofSize: label.fittingSize,
+            for: area,
+            in: room,
+            avoiding: barFrame,
+            beside: overviewFrame
+        )
     }
 
     func hide() {
@@ -183,12 +194,13 @@ final class LostNoticeView: NSView {
         ofSize size: CGSize,
         for area: CGRect,
         in room: CGRect,
-        avoiding bar: CGRect?
+        avoiding bar: CGRect?,
+        beside overview: CGRect? = nil
     ) -> CGRect {
         let gap: CGFloat = 12
         let limits = room.insetBy(dx: gap, dy: gap)
-        let x = min(max(area.midX - size.width / 2, limits.minX), limits.maxX - size.width)
-        func frame(y: CGFloat) -> CGRect {
+        let middle = min(max(area.midX - size.width / 2, limits.minX), limits.maxX - size.width)
+        func frame(x: CGFloat = middle, y: CGFloat) -> CGRect {
             CGRect(origin: CGPoint(x: x.rounded(.down), y: y.rounded()), size: size)
         }
 
@@ -205,19 +217,24 @@ final class LostNoticeView: NSView {
         if let bar {
             candidates += [frame(y: bar.maxY + gap), frame(y: bar.minY - gap - size.height)]
         }
-        return candidates.first { limits.contains($0) && bar?.intersects($0) != true } ?? inside
+        if let overview {
+            let (left, right) = (overview.minX - gap - size.width, overview.maxX + gap)
+            candidates = candidates.flatMap { [$0, frame(x: left, y: $0.minY), frame(x: right, y: $0.minY)] }
+        }
+        return candidates.first { candidate in
+            limits.contains(candidate) && ![bar, overview].contains { $0?.intersects(candidate) == true }
+        } ?? inside
     }
 }
 
 private final class LostNoticeLabel: NSView {
-    static let yellow = NSColor(srgbRed: 1, green: 0.8, blue: 0, alpha: 1)
     private static let ink = NSColor(srgbRed: 0.15, green: 0.11, blue: 0, alpha: 1)
     private static let height: CGFloat = 30
 
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = Self.yellow.cgColor
+        layer?.backgroundColor = LostNoticeView.yellow.cgColor
         layer?.cornerRadius = Self.height / 2
         shadow = {
             let shadow = NSShadow()

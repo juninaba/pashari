@@ -180,6 +180,38 @@ struct LostNoticeTests {
         #expect(!frame.intersects(bar))
     }
 
+    @Test(arguments: [
+        (CGRect(x: 400, y: 300, width: 40, height: 200), CGRect(x: 452, y: 250, width: 100, height: 360)),
+        (CGRect(x: 400, y: 300, width: 40, height: 200), CGRect(x: 288, y: 250, width: 100, height: 360)),
+        (CGRect(x: 0, y: 300, width: 40, height: 200), CGRect(x: 52, y: 250, width: 100, height: 360)),
+        (CGRect(x: 960, y: 0, width: 40, height: 800), CGRect(x: 848, y: 12, width: 100, height: 776)),
+    ])
+    func theLabelStaysClearOfTheOverview(area: CGRect, overview: CGRect) {
+        let bar = CGRect(x: min(max(area.midX - 200, 12), 588), y: area.maxY + 12, width: 400, height: 44)
+        let frame = LostNoticeView.labelFrame(
+            ofSize: labelSize,
+            for: area,
+            in: bounds,
+            avoiding: bar,
+            beside: overview
+        )
+        #expect(bounds.contains(frame))
+        #expect(!frame.intersects(overview))
+        #expect(!frame.intersects(bar))
+    }
+
+    @Test func theNoticeTellsWhenItComesAndGoes() async throws {
+        let view = LostNoticeView(frame: bounds, area: CGRect(x: 200, y: 100, width: 600, height: 500), topInset: 0)
+        let notice = LostNotice(view: view, announce: { _ in })
+        var changes: [Bool] = []
+        notice.onChange = { changes.append($0) }
+
+        notice.update(isLost: true)
+        try await wait(until: changes == [true])
+        notice.update(isLost: false)
+        try await wait(until: changes == [true, false])
+    }
+
     @Test func theLabelMakesWayWhenTheBarIsMovedOverIt() {
         func makeWindow(_ frame: CGRect) -> NSWindow {
             let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
