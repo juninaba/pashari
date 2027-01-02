@@ -9,6 +9,8 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
 
     var onClick: (() -> Void)?
 
+    var isTorn = false
+
     private var image: CGImage?
     private var mouseDownEvent: NSEvent?
     private var hasMoved = false
@@ -71,6 +73,7 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
             CGSize(width: image.width, height: image.height),
             in: bounds
         )
+        let picture = isTorn ? ThumbnailTear.torn(image, shownIn: pictureFrame, of: bounds) ?? image : image
         let grabbed = convert(event.locationInWindow, from: nil)
         if !bounds.contains(grabbed) {
             pictureFrame.origin = CGPoint(
@@ -78,7 +81,7 @@ final class ThumbnailPreviewView: NSView, NSDraggingSource {
                 y: grabbed.y - pictureFrame.height / 2
             )
         }
-        item.setDraggingFrame(pictureFrame, contents: NSImage(cgImage: image, size: pictureFrame.size))
+        item.setDraggingFrame(pictureFrame, contents: NSImage(cgImage: picture, size: pictureFrame.size))
         isDragging = true
         beginDraggingSession(with: [item], event: event, source: self)
         return true

@@ -24,6 +24,11 @@ enum ThumbnailLayout {
         return CGRect(x: 0, y: 0, width: imageSize.width, height: min(height, imageSize.height))
     }
 
+    static func showsOnlyTheTop(of imageSize: CGSize) -> Bool {
+        guard let part = previewedPart(of: imageSize) else { return false }
+        return part.height < imageSize.height
+    }
+
     private static func fittedSize(for imageSize: CGSize) -> CGSize {
         guard imageSize.width > 0, imageSize.height > 0 else { return minimumPreviewSize }
         let factor = min(

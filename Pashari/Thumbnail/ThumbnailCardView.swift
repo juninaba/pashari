@@ -30,7 +30,10 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     let paper = CALayer()
     private let picture = CALayer()
+    let isTorn: Bool
+    private let tear = CALayer()
     private var durationTag: Tag?
+    private var heightTag: Tag?
     private let badge = CALayer()
     private let badgeLabel = CATextLayer()
     private(set) var badgeCount: Int?
@@ -97,6 +100,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         let previewFrame = ThumbnailLayout.previewFrame(inCardOf: size)
         self.previewFrame = previewFrame
         self.isCutout = isCutout
+        isTorn = ThumbnailLayout.showsOnlyTheTop(of: imageSize)
         previewView = ThumbnailPreviewView(frame: previewFrame)
         toolbar = NSView(frame: CGRect(x: 0, y: 0, width: size.width, height: ThumbnailLayout.toolbarHeight))
         self.duration = duration
@@ -109,12 +113,19 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         layer?.addSublayer(paper)
         CALayer.withoutAnimation {
             setUpPaper(previewFrame: previewFrame)
+            if isTorn {
+                setUpTear()
+            }
             if let duration, let effectiveFormat {
                 setUpDurationTag(duration, format: effectiveFormat)
+            }
+            if isTorn {
+                setUpHeightTag(imageSize.height)
             }
             setUpBadge()
         }
         updateColors()
+        previewView.isTorn = isTorn
         addSubview(previewView)
         addSubview(toolbar)
         makeButtons()
@@ -344,8 +355,17 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             paper.borderColor = colors.edge
             picture.backgroundColor = colors.pictureBackground
             picture.borderColor = colors.pictureEdge
+            if isTorn {
+                tear.contents = ThumbnailTear.strip(for: previewFrame, colors: colors)
+            }
             badge.borderColor = colors.paper
         }
+    }
+
+    private func setUpTear() {
+        tear.name = "tear"
+        tear.frame = ThumbnailTear.stripFrame(for: previewFrame)
+        paper.addSublayer(tear)
     }
 
     private func setUpDurationTag(_ duration: TimeInterval, format: RecordingFormat) {
@@ -370,7 +390,46 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
         let text = isConvertingGIF
             ? String(localized: "Converting to GIF…")
             : Self.durationTagText(duration, format: format)
-        durationTag?.show(text, withMark: !isConvertingGIF && format == .mp4, in: previewFrame.insetBy(dx: 5, dy: 5))
+        durationTag?.show(text, withMark: !isConvertingGIF && format == .mp4, in: tagArea)
+    }
+
+    private func setUpHeightTag(_ height: CGFloat) {
+        let size = CGSize(width: 6, height: 10)
+        let arrow = CGMutablePath()
+        arrow.move(to: CGPoint(x: size.width / 2, y: 0))
+        arrow.addLine(to: CGPoint(x: size.width / 2, y: size.height))
+        for (tip, tail) in [(0, 2.75), (size.height, size.height - 2.75)] {
+            arrow.addLines(between: [
+                CGPoint(x: 0.25, y: tail), CGPoint(x: size.width / 2, y: tip), CGPoint(x: size.width - 0.25, y: tail),
+            ])
+        }
+        let mark = CAShapeLayer()
+        mark.path = arrow
+        mark.fillColor = nil
+        mark.strokeColor = CGColor(gray: 1, alpha: 1)
+        mark.lineWidth = 1.25
+        mark.lineCap = .round
+        mark.lineJoin = .round
+        mark.bounds.size = size
+
+        let tag = Tag(mark: mark)
+        paper.addSublayer(tag.layer)
+        var area = tagArea
+        if let durationTag {
+            area.size.height = area.maxY - durationTag.layer.frame.maxY - 4
+            area.origin.y = durationTag.layer.frame.maxY + 4
+        }
+        tag.show(Self.heightTagText(height), withMark: true, in: area)
+        heightTag = tag
+    }
+
+    private var tagArea: CGRect {
+        var area = previewFrame.insetBy(dx: 5, dy: 5)
+        if isTorn {
+            area.origin.y += ThumbnailTear.depth
+            area.size.height -= ThumbnailTear.depth
+        }
+        return area
     }
 
     private struct Tag {
@@ -416,6 +475,18 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     var durationTagDisplayText: String? {
         durationTag?.text
+    }
+
+    var heightTagDisplayText: String? {
+        heightTag?.text
+    }
+
+    var tagFrames: [CGRect] {
+        [durationTag, heightTag].compactMap { $0?.layer.frame }
+    }
+
+    static func heightTagText(_ height: CGFloat) -> String {
+        "\(Int(height.rounded()).formatted()) pt"
     }
 
     static func durationText(_ duration: TimeInterval) -> String {
