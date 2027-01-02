@@ -52,6 +52,7 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             guard showsButtons != oldValue else { return }
             toolbar.isHidden = !showsButtons || showsFeedback
             actionButtons.forEach { $0.isShown = showsButtons }
+            previewView.setAccessibilityElement(isTorn && showsButtons)
             updatePreviewToolTip()
         }
     }
@@ -125,7 +126,12 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
             setUpBadge()
         }
         updateColors()
-        previewView.isTorn = isTorn
+        if isTorn {
+            previewView.isTorn = true
+            previewView.setAccessibilityRole(.image)
+            previewView.setAccessibilityLabel(Self.spokenDescription(forHeight: imageSize.height))
+            previewView.setAccessibilityElement(true)
+        }
         addSubview(previewView)
         addSubview(toolbar)
         makeButtons()
@@ -479,6 +485,11 @@ final class ThumbnailCardView: NSView, NSMenuDelegate {
 
     var heightTagDisplayText: String? {
         heightTag?.text
+    }
+
+    static func spokenDescription(forHeight height: CGFloat) -> String {
+        let height = Int(height.rounded()).formatted()
+        return String(localized: "Tall capture, \(height) points high. Only the top is shown.")
     }
 
     var tagFrames: [CGRect] {

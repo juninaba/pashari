@@ -1771,6 +1771,16 @@
         }
       }
     },
+    "Tall capture, %@ points high. Only the top is shown." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縦長のキャプチャ、高さ%@ポイント。上の部分だけを表示しています。"
+          }
+        }
+      }
+    },
     "Text" : {
       "localizations" : {
         "ja" : {

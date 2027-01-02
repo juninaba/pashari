@@ -30,6 +30,24 @@ struct TallThumbnailTests {
         #expect(ThumbnailCardView.heightTagText(1200.5) == "\(1201.formatted()) pt")
     }
 
+    @Test func voiceOverHearsThatACardIsTallWhileItsButtonsShow() {
+        let card = ThumbnailCardView(imageSize: Self.tall)
+        let whole = ThumbnailCardView(imageSize: Self.whole)
+
+        #expect(card.previewView.isAccessibilityElement())
+        #expect(card.previewView.accessibilityRole() == .image)
+        #expect(card.previewView.accessibilityLabel()?.contains(3240.formatted()) == true)
+        card.showsButtons = false
+        #expect(!card.previewView.isAccessibilityElement())
+        card.showsButtons = true
+        #expect(card.previewView.isAccessibilityElement())
+
+        #expect(!whole.previewView.isAccessibilityElement())
+        whole.showsButtons = false
+        whole.showsButtons = true
+        #expect(!whole.previewView.isAccessibilityElement())
+    }
+
     @Test(
         arguments: [Self.tall, CGSize(width: 50, height: 99_999)],
         [nil, .mp4, .gif] as [RecordingFormat?]
