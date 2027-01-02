@@ -5,7 +5,7 @@ import Testing
 @testable import Pashari
 
 struct ScrollOverviewMakerTests {
-    private let width = 24
+    private let width = 26
     private let frameHeight = 60
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
 
@@ -17,7 +17,7 @@ struct ScrollOverviewMakerTests {
 
         #expect(overview.pictureHeight == frameHeight)
         #expect(overview.visibleRows == 0..<frameHeight)
-        #expect(overview.image.width == 8)
+        #expect(overview.image.width == 9)
         #expect(overview.imageHeight == 60)
         try expectTheWholePicture(in: overview, of: capture)
     }
@@ -66,6 +66,17 @@ struct ScrollOverviewMakerTests {
 
         for (offset, footer) in [(0, nil), (50, nil), (40, tallFooter), (25, shortFooter), (60, shortFooter)]
             as [(Int, Document?)] {
+            let overview = try #require(capture.add(document.frame(at: offset, height: frameHeight, footer: footer)))
+            try expectTheWholePicture(in: overview, of: capture)
+        }
+    }
+
+    @Test func aFooterThatGoesAwayLeavesNoTraceInTheLastLine() throws {
+        let document = noise(height: 400)
+        let footer = noise(height: 10, seed: 4)
+        let capture = makeCapture()
+
+        for (offset, footer) in [(0, nil), (50, nil), (30, footer), (10, nil)] as [(Int, Document?)] {
             let overview = try #require(capture.add(document.frame(at: offset, height: frameHeight, footer: footer)))
             try expectTheWholePicture(in: overview, of: capture)
         }
@@ -201,14 +212,15 @@ struct ScrollOverviewMakerTests {
         for line in 0..<overview.image.height {
             let sourceRows = line * rows..<min((line + 1) * rows, picture.height)
             for dot in 0..<overview.image.width {
+                let sourceColumns = dot * columns..<min((dot + 1) * columns, width)
                 for channel in 0..<4 {
                     var sum = 0.0
                     for y in sourceRows {
-                        for x in dot * columns..<(dot + 1) * columns {
+                        for x in sourceColumns {
                             sum += Double(source[(y * width + x) * 4 + channel])
                         }
                     }
-                    let mean = sum / Double(sourceRows.count * columns)
+                    let mean = sum / Double(sourceRows.count * sourceColumns.count)
                     largest = max(largest, abs(mean - Double(drawn[(line * overview.image.width + dot) * 4 + channel])))
                 }
             }

@@ -32,7 +32,7 @@ nonisolated struct ScrollOverviewMaker {
         precondition(pictureWidth > 0 && maximumSize.width >= 1 && maximumSize.height >= 1)
         columnsPerDot = max(1, pictureWidth / Int(maximumSize.width))
         rowsPerLine = columnsPerDot
-        width = pictureWidth / columnsPerDot
+        width = (pictureWidth + columnsPerDot - 1) / columnsPerDot
         sourceRowLength = pictureWidth * 4
         maximumLineCount = Int(maximumSize.height) * 2
         columnFilter = (0...(columnsPerDot - 1) * 4).map { $0 % 4 == 0 ? 1 : 0 }
@@ -50,7 +50,8 @@ nonisolated struct ScrollOverviewMaker {
         let contentHeight = stitcher.stitchedContentHeight
         let seen = min(visibleRows.lowerBound, lastVisibleRows.lowerBound)
             ..< max(visibleRows.upperBound, lastVisibleRows.upperBound)
-        let end = min(contentHeight, lastContentHeight)..<pictureHeight
+        let lastKeptRow = max(0, min(contentHeight, lastContentHeight) - 1)
+        let end = lastKeptRow..<pictureHeight
         for changed in Self.joined(lineRange(of: seen), lineRange(of: end)) {
             drawLines(changed, of: stitcher)
         }
@@ -118,11 +119,12 @@ nonisolated struct ScrollOverviewMaker {
         let firstRow = lines.lowerBound * rowsPerLine
         let rows = firstRow..<min(lines.upperBound * rowsPerLine, stitcher.finishedHeight)
         let source = stitcher.finishedRows(rows)
-        let usedLength = width * columnsPerDot * 4
-        let (used, dotCount) = (vDSP_Length(usedLength), vDSP_Length(width))
-        let scratch = UnsafeMutablePointer<Float>.allocate(capacity: usedLength * 2 + width)
+        let paddedLength = width * columnsPerDot * 4
+        let lastDotWeight = Float(columnsPerDot * 4) / Float(sourceRowLength - (width - 1) * columnsPerDot * 4)
+        let (used, dotCount) = (vDSP_Length(sourceRowLength), vDSP_Length(width))
+        let scratch = UnsafeMutablePointer<Float>.allocate(capacity: paddedLength * 2 + width)
         defer { scratch.deallocate() }
-        let (row, sum, channel) = (scratch, scratch + usedLength, scratch + usedLength * 2)
+        let (row, sum, channel) = (scratch, scratch + paddedLength, scratch + paddedLength * 2)
 
         source.withUnsafeBytes { source in
             let source = source.bindMemory(to: UInt8.self).baseAddress!
@@ -131,7 +133,7 @@ nonisolated struct ScrollOverviewMaker {
                     let start = line * rowsPerLine - firstRow
                     let available = min(rowsPerLine, rows.count - start)
                     let samples = min(Self.sampledRows, available)
-                    vDSP_vclr(sum, 1, used)
+                    vDSP_vclr(sum, 1, vDSP_Length(paddedLength))
                     for sample in 0..<samples {
                         let y = start + (2 * sample + 1) * available / (2 * samples)
                         vDSP_vfltu8(source + y * sourceRowLength, 1, row, 1, used)
@@ -144,6 +146,7 @@ nonisolated struct ScrollOverviewMaker {
                             sum + index, vDSP_Stride(columnsPerDot * 4), columnFilter,
                             channel, dotCount, vDSP_Length(columnFilter.count)
                         )
+                        channel[width - 1] *= lastDotWeight
                         vDSP_vsmul(channel, 1, &weight, channel, 1, dotCount)
                         vDSP_vfixru8(channel, 1, output + index, 4, dotCount)
                     }

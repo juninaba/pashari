@@ -186,6 +186,7 @@ struct ScrollOverviewViewTests {
         view.movesAtOnce = true
         view.show(overview(height: 1600, visible: 1000..<1600), scale: 1)
         let frame = view.visibleFrame
+        let normal = edgeColors(of: frame, TestImages.pixelReader(for: try render(view)))
 
         view.setLost(true)
         #expect(view.visibleFrame == frame)
@@ -193,8 +194,7 @@ struct ScrollOverviewViewTests {
         #expect(edgeColors(of: frame, lost).contains { $0.red > 200 && $0.green > 150 && $0.blue < 90 })
 
         view.setLost(false)
-        let found = TestImages.pixelReader(for: try render(view))
-        #expect(!edgeColors(of: frame, found).contains { $0.red > 200 && $0.green > 150 && $0.blue < 90 })
+        #expect(edgeColors(of: frame, TestImages.pixelReader(for: try render(view))) == normal)
     }
 
     @Test func thePictureIsDrawnFromTopToBottom() throws {

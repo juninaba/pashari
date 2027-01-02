@@ -235,9 +235,6 @@ struct ScrollRecorderTests {
         let capture = Task { try await ScrollCaptureSession().run(AreaSelection(frozen: frozen, rect: page.area)) }
 
         try await waitForTheBar(saying: String(localized: "Scroll to capture more"))
-        let bar = try #require(
-            NSApp.windows.compactMap { $0 as? ScrollCaptureControlPanel }.first { $0.isVisible }
-        )
         let overlay = try #require(
             NSApp.windows.compactMap { $0 as? OverlayPanel }.first { panel in
                 panel.isVisible && (panel.contentView as? RecordedAreaOverlayView)?.area == page.area
@@ -344,6 +341,7 @@ struct ScrollRecorderTests {
         }
         #expect(overview.position?.pictureHeight == page.area.height + 120)
         let configuration = SCStreamConfiguration()
+        configuration.showsCursor = false
         configuration.sourceRect = overview.frame
         configuration.width = Int(overview.frame.width)
         configuration.height = Int(overview.frame.height)

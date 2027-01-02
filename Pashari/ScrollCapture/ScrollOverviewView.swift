@@ -143,7 +143,7 @@ final class ScrollOverviewView: NSView {
         )
         self.target = target
         imageHeight = CGFloat(overview.imageHeight) / scale
-        withoutAnimation { imageLayer.contents = overview.image }
+        CALayer.withoutAnimation { imageLayer.contents = overview.image }
         if movesAtOnce || position == nil {
             position = target
         } else {
@@ -157,7 +157,7 @@ final class ScrollOverviewView: NSView {
 
     func setLost(_ isLost: Bool) {
         self.isLost = isLost
-        withoutAnimation(showVisibleFrame)
+        CALayer.withoutAnimation(showVisibleFrame)
     }
 
     func advance(by seconds: TimeInterval) {
@@ -213,7 +213,7 @@ final class ScrollOverviewView: NSView {
             in: Self.stripRoom(in: bounds.size)
         )
         visibleFrame = ScrollOverviewLayout.visibleFrame(of: position, in: stripFrame)
-        withoutAnimation {
+        CALayer.withoutAnimation {
             stripLayer.frame = stripFrame
             imageLayer.frame = CGRect(
                 x: 0,
@@ -237,13 +237,6 @@ final class ScrollOverviewView: NSView {
         dashGapLayer.isHidden = !isLost
         visibleLayer.strokeColor = (isLost ? LostNoticeView.yellow : .controlAccentColor).cgColor
         visibleLayer.lineDashPattern = isLost ? [5, 3] : nil
-    }
-
-    private func withoutAnimation(_ changes: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        changes()
-        CATransaction.commit()
     }
 
     private final class Canvas: NSView {
